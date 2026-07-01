@@ -5,8 +5,6 @@ Licensed under the terms of GNU Affero GPL version 3 or later - see COPYING.
 Report issues to Kamila Szewczyk k@iczelia.net.
 Project homepage: https://github.com/iczelia/c-arbint
 
-[![CI](https://github.com/iczelia/c-arbint/actions/workflows/ci.yml/badge.svg?branch=trunk)](https://github.com/iczelia/c-arbint/actions/workflows/ci.yml)
-
 ![AGPLv3](contrib/agplv3.png)
 
 ## Requirements
