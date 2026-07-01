@@ -52,11 +52,6 @@ AS_CASE([$ac_cv_sizeof_void_p],
 AC_DEFINE_UNQUOTED([ARBINT_LIMB_BITS], [$arbint_limb_bits],
   [Number of bits in one arbint limb (autodetected by configure).])
 
-MAN_DATE=`date "+%B %Y"`
-AC_SUBST([MAN_DATE])
-AC_CHECK_PROGS([NROFF], [nroff], [])
-AM_CONDITIONAL([HAVE_NROFF], [test -n "$NROFF"])
-
 AC_ARG_ENABLE([warnings],
   [AS_HELP_STRING([--enable-warnings], [Enable extra compiler warnings])],
   [],
@@ -693,8 +688,6 @@ AC_CONFIG_FILES([
   Makefile
   src/Makefile
   include/Makefile
-  man/Makefile
-  man/c-arbint.3
   tests/Makefile
   c-arbint.pc
 ])

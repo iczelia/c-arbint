@@ -11,7 +11,6 @@ Project homepage: https://github.com/iczelia/c-arbint
 
 - C compiler with C99 support
 - autotools + libtool (`autoconf`, `automake`, `libtool`), `make` (for building)
-- `nroff` (for man page generation, optional)
 - `pkg-config` (for consumer integration)
 
 ## Build from git

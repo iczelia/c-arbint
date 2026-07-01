@@ -19,7 +19,6 @@ autom4te.cache/
 /Makefile.in
 /include/Makefile.in
 /src/Makefile.in
-/man/Makefile.in
 /doc/Makefile.in
 /tests/Makefile.in
 
@@ -37,13 +36,11 @@ autom4te.cache/
 *.tar.gz
 *.tar.xz
 build-aux/
-*.3
 
 # Configure outputs
 /Makefile
 /include/Makefile
 /src/Makefile
-/man/Makefile
 /doc/Makefile
 /tests/Makefile
 /config.log
