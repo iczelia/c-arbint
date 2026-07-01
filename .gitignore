@@ -20,7 +20,6 @@ autom4te.cache/
 /include/Makefile.in
 /src/Makefile.in
 /doc/Makefile.in
-/tests/Makefile.in
 
 # Build outputs
 */.deps/*
@@ -42,7 +41,6 @@ build-aux/
 /include/Makefile
 /src/Makefile
 /doc/Makefile
-/tests/Makefile
 /config.log
 /config.status
 /config.h
@@ -53,10 +51,6 @@ configure~
 config.h.in~
 
 # Test artifacts
-/tests/test-suite.log
-/tests/*.log
-/tests/*.trs
-/tests/__pycache__/
 perf.*
 
 # Miscellany

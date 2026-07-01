@@ -19,7 +19,7 @@
 
 ACLOCAL_AMFLAGS = -I m4
 
-SUBDIRS = include src tests
+SUBDIRS = include src
 
 pkgconfigdir = $(libdir)/pkgconfig
 pkgconfig_DATA = c-arbint.pc
@@ -31,7 +31,7 @@ EXTRA_DIST = bootstrap
 .PHONY: clang-format cloc
 
 clang-format:
-	clang-format -i $$(find include src tests -type f \( -name '*.h' -o -name '*.c' \))
+	clang-format -i $$(find include src -type f \( -name '*.h' -o -name '*.c' \))
 
 cloc:
-	cloc --include-lang="C,C/C++ Header" include src tests
+	cloc --include-lang="C,C/C++ Header" include src

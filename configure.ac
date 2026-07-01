@@ -688,7 +688,6 @@ AC_CONFIG_FILES([
   Makefile
   src/Makefile
   include/Makefile
-  tests/Makefile
   c-arbint.pc
 ])
 

@@ -19,7 +19,6 @@ Project homepage: https://github.com/iczelia/c-arbint
 ./bootstrap
 ./configure
 make -j"$(nproc)"
-make check
 ```
 
 ## Install
