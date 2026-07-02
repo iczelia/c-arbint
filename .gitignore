@@ -1,58 +1,37 @@
 # Autotools generated files
 /aclocal.m4
-/ar-lib
-/compile
-/config.guess
-/config.sub
-/config.h.in
+/autom4te.cache/
 /configure
-/depcomp
-/install-sh
-/ltmain.sh
-/missing
-/test-driver
-m4/lt*
-m4/libtool.m4
-autom4te.cache/
-
-# Make generated files
+/configure~
+/config.h.in
+/config.h.in~
 /Makefile.in
-/include/Makefile.in
-/src/Makefile.in
-/doc/Makefile.in
+/build-aux/
+
+# Configure outputs
+/Makefile
+/config.h
+/config.log
+/config.status
+/stamp-h1
+/c-arbint.pc
 
 # Build outputs
-*/.deps/*
-*/.libs/*
-*.lo
-*.Plo
+.deps/
+.dirstamp
 *.o
-*.la
 *.a
 *.so
 *.so.*
 *.wasm
-*.tar.gz
-*.tar.xz
-build-aux/
-
-# Configure outputs
-/Makefile
-/include/Makefile
-/src/Makefile
-/doc/Makefile
-/config.log
-/config.status
-/config.h
-/libtool
-/stamp-h1
-/c-arbint.pc
-configure~
-config.h.in~
 
 # Test artifacts
+/test-suite.log
+/tests/*.log
+/tests/*.trs
 perf.*
 
-# Miscellany
+# Release artifacts
+*.tar.gz
+*.tar.xz
 release-assets/
-src/Makefile.platform-rules.am
