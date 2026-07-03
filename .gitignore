@@ -1,4 +1,4 @@
-# Autotools generated files
+# Autotools generated files; build-aux keeps its scripts
 /aclocal.m4
 /autom4te.cache/
 /configure
@@ -6,7 +6,8 @@
 /config.h.in
 /config.h.in~
 /Makefile.in
-/build-aux/
+/build-aux/*
+!/build-aux/version.sh
 
 # Configure outputs
 /Makefile
