@@ -1,0 +1,63 @@
+/*  Copyright (C) 2026 Kamila Szewczyk
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
+
+#ifndef ARBINT_H
+#define ARBINT_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define AZ_VERSION_MAJOR 1
+#define AZ_VERSION_MINOR 0
+
+#if defined(ARBINT_SHARED) && defined(_WIN32)
+#define AZ_API __declspec(dllexport)
+#elif defined(ARBINT_SHARED) && defined(__GNUC__)
+#define AZ_API __attribute__((visibility("default")))
+#else
+#define AZ_API
+#endif
+
+#if UINTPTR_MAX > 0xFFFFFFFFu
+typedef uint64_t az_limb;
+#define AZ_LIMB_BITS 64
+#else
+typedef uint32_t az_limb;
+#define AZ_LIMB_BITS 32
+#endif
+
+/*  n is the number of limbs, negative for negative values.
+    An output may be the same object as an input.
+    Do not use an object on one thread while another writes it.  */
+typedef struct {
+  az_limb * d;
+  ptrdiff_t n;
+  size_t cap;
+} az_struct;
+
+typedef az_struct az_t[1];
+typedef az_struct * az_ptr;
+typedef const az_struct * az_srcptr;
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
