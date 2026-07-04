@@ -56,6 +56,18 @@ typedef az_struct az_t[1];
 typedef az_struct * az_ptr;
 typedef const az_struct * az_srcptr;
 
+/*  As malloc, realloc and free.  NULL restores the default.  */
+typedef void * (* az_alloc_fn)(size_t n);
+typedef void * (* az_realloc_fn)(void * p, size_t old_n, size_t new_n);
+typedef void (* az_free_fn)(void * p, size_t n);
+AZ_API void az_set_memory_functions(az_alloc_fn a, az_realloc_fn r,
+                                    az_free_fn f);
+
+/*  Called on division by zero and when out of memory.
+    Must not return, but may longjmp.  */
+typedef void (* az_error_fn)(const char * what);
+AZ_API void az_set_error_handler(az_error_fn f);
+
 #ifdef __cplusplus
 }
 #endif

@@ -86,4 +86,8 @@ typedef const az_limb * clp;
 #define LMAX (~(limb) 0)
 #define LHIGH ((limb) 1 << (LB - 1))
 
+/*  Calls the error handler.  */
+NORETURN void arb_fatal(const char * what);
+#define ARB_DIV0() arb_fatal("division by zero")
+
 #endif
