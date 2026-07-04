@@ -69,6 +69,16 @@ typedef ptrdiff_t sd;
 #define ARB_X64 0
 #endif
 
+#define Fi(n, ...) for (i = 0; i < (n); i++) {  __VA_ARGS__; }
+#define Fj(n, ...) for (j = 0; j < (n); j++) {  __VA_ARGS__; }
+#define Fk(n, ...) for (k = 0; k < (n); k++) {  __VA_ARGS__; }
+
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#define ABS(x) ((x) < 0 ? -(x) : (x))
+#define ARRAY_LEN(a) (sizeof (a) / sizeof *(a))
+#define SWAP(t, a, b) do { t swap_ = (a);  (a) = (b);  (b) = swap_; } while (0)
+
 typedef az_limb limb;
 typedef az_limb * lp;
 typedef const az_limb * clp;
