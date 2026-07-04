@@ -4,7 +4,7 @@ libdir=@libdir@
 includedir=@includedir@
 
 Name: c-arbint
-Description: Arbitrary-precision integer library in C
+Description: Arbitrary-precision integers
 Version: @PACKAGE_VERSION@
 Libs: -L${libdir} -larbint
-Cflags: -I${includedir} @ARBINT_PC_API_CFLAGS@
+Cflags: -I${includedir}

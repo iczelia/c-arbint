@@ -1,0 +1,38 @@
+##  Copyright (C) 2026 Kamila Szewczyk
+##
+##  This program is free software: you can redistribute it and/or modify
+##  it under the terms of the GNU Affero General Public License as published
+##  by the Free Software Foundation, either version 3 of the License, or
+##  (at your option) any later version.
+##
+##  This program is distributed in the hope that it will be useful,
+##  but WITHOUT ANY WARRANTY; without even the implied warranty of
+##  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+##  GNU Affero General Public License for more details.
+##
+##  You should have received a copy of the GNU Affero General Public License
+##  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+ACLOCAL_AMFLAGS = -I m4
+
+AM_CFLAGS = -std=c99
+AM_CPPFLAGS = -I$(top_builddir) -I$(top_srcdir)/src
+
+pkgconfigdir = $(libdir)/pkgconfig
+pkgconfig_DATA = c-arbint.pc
+include_HEADERS = src/arbint.h
+
+##  Sources by directory.
+ARB_SYS = src/sys/mem.c
+ARB_SOURCES = $(ARB_SYS)
+
+noinst_HEADERS = src/sys/common.h src/sys/mem.h
+
+lib_LIBRARIES = libarbint.a
+libarbint_a_SOURCES = $(ARB_SOURCES)
+
+EXTRA_DIST = bootstrap README.md build-aux/version.sh
+
+dist-hook:
+	@echo '$(VERSION)' > "$(distdir)/.tarball-version"
+	@echo '$(ARB_DATE)' > "$(distdir)/.tarball-date"
