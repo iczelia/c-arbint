@@ -38,6 +38,11 @@ AC_DEFINE_UNQUOTED([ARB_VERSION], ["$PACKAGE_VERSION"], [The version string])
 AC_SEARCH_LIBS([clock_gettime], [rt])
 AC_SEARCH_LIBS([sqrt], [m])
 
+AX_APPEND_COMPILE_FLAGS([-Wall -Wextra -Wshadow -Wpointer-arith -Wwrite-strings \
+  -Wmissing-prototypes -Wstrict-prototypes -Wredundant-decls \
+  -Wno-unused-parameter -Wvla -Wformat=2 -Wundef], [ARB_WARN_CFLAGS])
+AC_SUBST([ARB_WARN_CFLAGS])
+
 AX_APPEND_COMPILE_FLAGS([-fPIC], [ARB_PIC_CFLAGS])
 AC_SUBST([ARB_PIC_CFLAGS])
 
