@@ -24,10 +24,10 @@ pkgconfig_DATA = c-arbint.pc
 include_HEADERS = src/arbint.h
 
 ##  Sources by directory.
-ARB_SYS = src/sys/mem.c
+ARB_SYS = src/sys/mem.c src/sys/cpu.c
 ARB_SOURCES = $(ARB_SYS)
 
-noinst_HEADERS = src/sys/common.h src/sys/mem.h
+noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h
 
 lib_LIBRARIES = libarbint.a
 libarbint_a_SOURCES = $(ARB_SOURCES)
