@@ -38,6 +38,14 @@ AC_DEFINE_UNQUOTED([ARB_VERSION], ["$PACKAGE_VERSION"], [The version string])
 AC_SEARCH_LIBS([clock_gettime], [rt])
 AC_SEARCH_LIBS([sqrt], [m])
 
+dnl  Scratch memory is per thread.
+AC_CACHE_CHECK([for __thread], [arb_cv_tls],
+  [AC_LINK_IFELSE([AC_LANG_PROGRAM([[static __thread int arb_x;]],
+                                   [[arb_x = 1; return arb_x - 1;]])],
+                  [arb_cv_tls=yes], [arb_cv_tls=no])])
+AS_IF([test "x$arb_cv_tls" = xyes],
+  [AC_DEFINE([ARB_HAVE_TLS], [1], [Define when __thread works])])
+
 AX_APPEND_COMPILE_FLAGS([-Wall -Wextra -Wshadow -Wpointer-arith -Wwrite-strings \
   -Wmissing-prototypes -Wstrict-prototypes -Wredundant-decls \
   -Wno-unused-parameter -Wvla -Wformat=2 -Wundef], [ARB_WARN_CFLAGS])

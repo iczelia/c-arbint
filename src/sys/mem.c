@@ -63,3 +63,57 @@ void * arb_realloc(void * p, sz o, sz n) {
 }
 
 void arb_free(void * p, sz n) { if (p) arb_free_fn(p, n); }
+
+ARB_TLS arb_tstack arb_ts;
+
+#define CHUNK_MIN ((sz) 1 << 16)
+#define CHUNK_HDR ((sizeof (arb_chunk) + 63) & ~(sz) 63)
+
+static u8 * chunk_base(arb_chunk * c) { return (u8 *) c + CHUNK_HDR; }
+
+static arb_chunk * chunk_new(sz need, arb_chunk * prev) {
+  sz size = prev ? prev->size * 2 : CHUNK_MIN;
+  void * raw;
+  arb_chunk * c;
+  while (size < need) size *= 2;
+  raw = malloc(size + CHUNK_HDR + 64);
+  if (!raw) arb_fatal("out of memory");
+  c = (arb_chunk *) (((uintptr_t) raw + 63) & ~(uintptr_t) 63);
+  c->raw = raw;
+  c->prev = prev;  c->next = NULL;  c->size = size;
+  c->end = chunk_base(c) + size;
+  if (prev) prev->next = c;
+  else arb_ts.first = c;
+  return c;
+}
+
+void * arb_talloc_slow(sz n) {
+  arb_chunk * c = arb_ts.cur, * nx;
+  u8 * p;
+  if (c && arb_ts.top && (sz) (arb_ts.end - arb_ts.top) >= n) {
+    p = arb_ts.top;  arb_ts.top += n;
+    return p;
+  }
+  nx = c ? c->next : arb_ts.first;
+  if (nx && nx->size < n) {
+    while (nx) { arb_chunk * t = nx->next;  free(nx->raw);  nx = t; }
+    if (c) c->next = NULL;
+    else arb_ts.first = NULL;
+  }
+  if (!nx) nx = chunk_new(n, c);
+  arb_ts.cur = nx;
+  arb_ts.end = nx->end;
+  p = chunk_base(nx);
+  arb_ts.top = p + n;
+  return p;
+}
+
+void arb_tfree_slow(const arb_tmark * m) {
+  arb_chunk * c = m->cur;
+  if (!c && (c = arb_ts.first)) {
+    arb_ts.cur = c;  arb_ts.top = chunk_base(c);  arb_ts.end = c->end;  return;
+  }
+  arb_ts.cur = c;
+  arb_ts.top = m->top;
+  arb_ts.end = c ? c->end : NULL;
+}
