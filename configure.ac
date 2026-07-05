@@ -46,6 +46,18 @@ AC_CACHE_CHECK([for __thread], [arb_cv_tls],
 AS_IF([test "x$arb_cv_tls" = xyes],
   [AC_DEFINE([ARB_HAVE_TLS], [1], [Define when __thread works])])
 
+case "$host_cpu" in
+  x86_64*|amd64*) arb_is_x64=yes ;;
+  *)              arb_is_x64=no  ;;
+esac
+
+AC_ARG_ENABLE([asm],
+  [AS_HELP_STRING([--disable-asm], [build the portable C kernels only])],
+  [], [enable_asm=yes])
+AS_IF([test "x$enable_asm" = xno],
+  [AC_DEFINE([ARB_NO_ASM], [1], [Define to build the portable kernels only])
+   arb_is_x64=no])
+
 AX_APPEND_COMPILE_FLAGS([-Wall -Wextra -Wshadow -Wpointer-arith -Wwrite-strings \
   -Wmissing-prototypes -Wstrict-prototypes -Wredundant-decls \
   -Wno-unused-parameter -Wvla -Wformat=2 -Wundef], [ARB_WARN_CFLAGS])
@@ -72,4 +84,5 @@ AC_OUTPUT
 
 AC_MSG_NOTICE([
   c-arbint $PACKAGE_VERSION
+  x86-64 kernels:    $arb_is_x64
 ])
