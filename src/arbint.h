@@ -62,6 +62,8 @@ typedef void * (* az_realloc_fn)(void * p, size_t old_n, size_t new_n);
 typedef void (* az_free_fn)(void * p, size_t n);
 AZ_API void az_set_memory_functions(az_alloc_fn a, az_realloc_fn r,
                                     az_free_fn f);
+/*  Frees the temporary memory of the calling thread.  */
+AZ_API void az_scratch_release(void);
 
 /*  Called on division by zero and when out of memory.
     Must not return, but may longjmp.  */

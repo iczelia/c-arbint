@@ -117,3 +117,9 @@ void arb_tfree_slow(const arb_tmark * m) {
   arb_ts.top = m->top;
   arb_ts.end = c ? c->end : NULL;
 }
+
+void az_scratch_release(void) {
+  arb_chunk * c = arb_ts.first;
+  while (c) { arb_chunk * t = c->next;  free(c->raw);  c = t; }
+  arb_ts.cur = arb_ts.first = NULL;  arb_ts.top = arb_ts.end = NULL;
+}
