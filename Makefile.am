@@ -15,7 +15,8 @@
 
 ACLOCAL_AMFLAGS = -I m4
 
-AM_CFLAGS = -std=c99 $(ARB_WARN_CFLAGS)
+AM_CFLAGS = -std=c99 $(ARB_WARN_CFLAGS) $(ARB_SAN_CFLAGS)
+AM_LDFLAGS = $(ARB_SAN_LDFLAGS)
 AM_CPPFLAGS = -I$(top_builddir) -I$(top_srcdir)/src
 
 pkgconfigdir = $(libdir)/pkgconfig

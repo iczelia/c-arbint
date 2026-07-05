@@ -51,6 +51,19 @@ AX_APPEND_COMPILE_FLAGS([-Wall -Wextra -Wshadow -Wpointer-arith -Wwrite-strings 
   -Wno-unused-parameter -Wvla -Wformat=2 -Wundef], [ARB_WARN_CFLAGS])
 AC_SUBST([ARB_WARN_CFLAGS])
 
+AC_ARG_ENABLE([sanitizers],
+  [AS_HELP_STRING([--enable-sanitizers], [build with address and undefined sanitizers])],
+  [], [enable_sanitizers=no])
+ARB_SAN_CFLAGS=""
+ARB_SAN_LDFLAGS=""
+if test "x$enable_sanitizers" != xno; then
+  AX_APPEND_COMPILE_FLAGS([-fsanitize=address -fsanitize=undefined -fno-omit-frame-pointer],
+                          [ARB_SAN_CFLAGS])
+  AX_APPEND_LINK_FLAGS([-fsanitize=address -fsanitize=undefined], [ARB_SAN_LDFLAGS])
+fi
+AC_SUBST([ARB_SAN_CFLAGS])
+AC_SUBST([ARB_SAN_LDFLAGS])
+
 AX_APPEND_COMPILE_FLAGS([-fPIC], [ARB_PIC_CFLAGS])
 AC_SUBST([ARB_PIC_CFLAGS])
 
