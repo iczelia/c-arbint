@@ -53,13 +53,39 @@ static u32 probe(void) {
 static u32 probe(void) { return 0; }
 #endif
 
-static int decided;
+static int decided, tier;
 static u32 flags;
 
+#define AVX512_ALL (CPU_AVX512F | CPU_AVX512BW | CPU_AVX512VL | CPU_AVX512DQ | \
+                    CPU_IFMA | CPU_VBMI2)
+
 static void decide(void) {
+  const char * e = getenv("ARB_KERNELS");
+  int cap = CPU_AVX512, t = CPU_GENERIC;
   if (decided) return;
   flags = probe();
+#if ARB_X64
+  if (e && !strcmp(e, "avx2-noadx")) flags &= ~CPU_ADX;
+  t = CPU_X64;
+  if ((flags & CPU_BMI2) && (flags & CPU_AVX2F)) t = CPU_AVX2;
+#if defined(ARB_HAVE_AVX512)
+  if (t == CPU_AVX2 && (flags & CPU_ADX) && (flags & AVX512_ALL) == AVX512_ALL)
+    t = CPU_AVX512;
+#endif
+#endif
+  if (e && *e) {
+    if (!strcmp(e, "generic")) cap = CPU_GENERIC;
+    else if (!strcmp(e, "x64")) cap = CPU_X64;
+    else if (!strcmp(e, "avx2") || !strcmp(e, "avx2-noadx")) cap = CPU_AVX2;
+  }
+  tier = t < cap ? t : cap;
   decided = 1;
 }
 
 u32 arb_cpu_flags(void) { decide();  return flags; }
+int arb_cpu_tier(void) { decide();  return tier; }
+
+const char * arb_cpu_tier_name(int t) {
+  static const char * const names[] = { "generic", "x64", "avx2", "avx512" };
+  return t >= 0 && t <= CPU_AVX512 ? names[t] : "?";
+}

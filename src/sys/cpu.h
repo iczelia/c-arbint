@@ -18,6 +18,8 @@
 
 #include "sys/common.h"
 
+enum { CPU_GENERIC = 0, CPU_X64 = 1, CPU_AVX2 = 2, CPU_AVX512 = 3 };
+
 #define CPU_BMI2    0x001u
 #define CPU_ADX     0x002u
 #define CPU_AVX2F   0x004u
@@ -33,5 +35,7 @@
 #define CPU_POPCNT  0x1000u
 
 u32 arb_cpu_flags(void);
+int arb_cpu_tier(void);
+const char * arb_cpu_tier_name(int tier);
 
 #endif
