@@ -1,0 +1,78 @@
+/*  Copyright (C) 2026 Kamila Szewczyk
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
+
+#include "n/n.h"
+#include "sys/cpu.h"
+
+limb an_add_n_c(lp r, clp a, clp b, sz n) {
+  limb c = 0;
+  sz i;
+  Fi(n,
+    limb x = a[i], s = x + b[i], t = s + c;
+    c = (s < x) | (t < s);  r[i] = t);
+  return c;
+}
+
+limb an_sub_n_c(lp r, clp a, clp b, sz n) {
+  limb c = 0;
+  sz i;
+  Fi(n,
+    limb x = a[i], y = b[i], d = x - y, t = d - c;
+    c = (x < y) | (d < c);  r[i] = t);
+  return c;
+}
+
+static limb st_add_n(lp r, clp a, clp b, sz n) {
+  an_init();  return an_k.add_n(r, a, b, n);
+}
+
+static limb st_sub_n(lp r, clp a, clp b, sz n) {
+  an_init();  return an_k.sub_n(r, a, b, n);
+}
+
+an_kern an_k = {
+  st_add_n, st_sub_n,
+  -1
+};
+
+void an_kern_generic(an_kern * k) {
+  k->add_n = an_add_n_c;  k->sub_n = an_sub_n_c;
+  k->tier = CPU_GENERIC;
+}
+
+static int inited;
+
+void an_init(void) {
+  an_kern k;
+  int t;
+  if (inited) return;
+  t = arb_cpu_tier();
+  memset(&k, 0, sizeof k);
+  an_kern_generic(&k);
+  k.tier = t;
+  an_k = k;
+  inited = 1;
+}
+
+#if ARB_GNU
+__attribute__((__constructor__)) static void an_ctor(void) { an_init(); }
+#endif
+
+const char * an_kern_name(void) {
+  an_init();
+  return arb_cpu_tier_name(an_k.tier);
+}
+
+const char * az_kernels(void) { return an_kern_name(); }

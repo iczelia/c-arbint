@@ -70,6 +70,8 @@ AZ_API void az_scratch_release(void);
 typedef void (* az_error_fn)(const char * what);
 AZ_API void az_set_error_handler(az_error_fn f);
 
+AZ_API const char * az_kernels(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -25,9 +25,10 @@ include_HEADERS = src/arbint.h
 
 ##  Sources by directory.
 ARB_SYS = src/sys/mem.c src/sys/cpu.c
-ARB_SOURCES = $(ARB_SYS)
+ARB_N = src/n/basic.c
+ARB_SOURCES = $(ARB_SYS) $(ARB_N)
 
-noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h
+noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h src/n/n.h
 
 lib_LIBRARIES = libarbint.a
 libarbint_a_SOURCES = $(ARB_SOURCES)
