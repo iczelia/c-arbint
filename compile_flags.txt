@@ -1,0 +1,6 @@
+-std=c99
+-Isrc
+-I.
+-DHAVE_CONFIG_H
+-DARB_HAVE_TLS
+-DARB_HAVE_AVX512
