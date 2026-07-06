@@ -24,6 +24,9 @@ typedef limb (* an_aors_fn)(lp r, clp a, clp b, sz n);
 /*  add_n, sub_n: r may be a or b.  */
 typedef struct {
   an_aors_fn add_n, sub_n;
+  /*  n >= 1.  May overlap.  */
+  void (* copy)(lp r, clp a, sz n);
+  int (* cmp)(clp a, clp b, sz n);
   int tier;
 } an_kern;
 
@@ -37,5 +40,53 @@ const char * an_kern_name(void);
 
 limb an_add_n_c(lp r, clp a, clp b, sz n);
 limb an_sub_n_c(lp r, clp a, clp b, sz n);
+void an_copy_c(lp r, clp a, sz n);
+int an_cmp_c(clp a, clp b, sz n);
+
+static INLINE void an_copy(lp r, clp a, sz n) {
+  if (n == 1) r[0] = a[0];
+  else if (n) an_k.copy(r, a, n);
+}
+
+static INLINE void an_zero(lp r, sz n) {
+  if (n <= 2) { if (n) { r[0] = 0;  r[n - 1] = 0; } }
+  else memset(r, 0, n * sizeof (limb));
+}
+
+static INLINE sz an_norm(clp a, sz n) {
+  while (n && !a[n - 1]) n--;
+  return n;
+}
+
+#define AN_CMP_LONG 11
+static INLINE int an_cmp_s(clp a, clp b, sz n) {
+  if (n & 1) {
+    n--;
+    if (a[n] != b[n]) return a[n] > b[n] ? 1 : -1;
+  }
+  for (; n; n -= 2) {
+    if (a[n - 1] != b[n - 1]) return a[n - 1] > b[n - 1] ? 1 : -1;
+    if (a[n - 2] != b[n - 2]) return a[n - 2] > b[n - 2] ? 1 : -1;
+  }
+  return 0;
+}
+
+static INLINE int an_cmp(clp a, clp b, sz n) {
+  if (n > AN_CMP_LONG) {
+    if (a[n - 1] != b[n - 1]) return a[n - 1] > b[n - 1] ? 1 : -1;
+    return an_k.cmp(a, b, n - 1);
+  }
+  return an_cmp_s(a, b, n);
+}
+
+static INLINE int an_cmp2(clp a, sz an, clp b, sz bn) {
+  if (an != bn) return an > bn ? 1 : -1;
+  return an_cmp(a, b, an);
+}
+
+static INLINE int an_zero_p(clp a, sz n) {
+  while (n--) if (a[n]) return 0;
+  return 1;
+}
 
 #endif

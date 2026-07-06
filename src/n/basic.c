@@ -42,13 +42,17 @@ static limb st_sub_n(lp r, clp a, clp b, sz n) {
   an_init();  return an_k.sub_n(r, a, b, n);
 }
 
+static void st_copy(lp r, clp a, sz n) { an_init();  an_k.copy(r, a, n); }
+static int st_cmp(clp a, clp b, sz n) { an_init();  return an_k.cmp(a, b, n); }
+
 an_kern an_k = {
-  st_add_n, st_sub_n,
+  st_add_n, st_sub_n, st_copy, st_cmp,
   -1
 };
 
 void an_kern_generic(an_kern * k) {
   k->add_n = an_add_n_c;  k->sub_n = an_sub_n_c;
+  k->copy = an_copy_c;  k->cmp = an_cmp_c;
   k->tier = CPU_GENERIC;
 }
 
