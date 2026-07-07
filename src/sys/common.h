@@ -86,6 +86,47 @@ typedef const az_limb * clp;
 #define LMAX (~(limb) 0)
 #define LHIGH ((limb) 1 << (LB - 1))
 
+#if LB == 64 && defined(__SIZEOF_INT128__)
+typedef unsigned __int128 dlimb;
+#define ARB_DLIMB 1
+#elif LB == 32
+typedef uint64_t dlimb;
+#define ARB_DLIMB 1
+#else
+#define ARB_DLIMB 0
+#endif
+
+#if ARB_DLIMB
+#define UMUL(hi, lo, a, b) do { dlimb umul_ = (dlimb) (a) * (b); \
+  (lo) = (limb) umul_;  (hi) = (limb) (umul_ >> LB); } while (0)
+#else
+#define UMUL(hi, lo, a, b) do { limb ua_ = (a), ub_ = (b); \
+  limb a0_ = ua_ & 0xFFFFFFFFu, a1_ = ua_ >> 32, b0_ = ub_ & 0xFFFFFFFFu, \
+       b1_ = ub_ >> 32, p00_ = a0_ * b0_, p01_ = a0_ * b1_, p10_ = a1_ * b0_, \
+       p11_ = a1_ * b1_, m_ = (p00_ >> 32) + (p01_ & 0xFFFFFFFFu) + \
+                              (p10_ & 0xFFFFFFFFu); \
+  (lo) = (m_ << 32) | (p00_ & 0xFFFFFFFFu); \
+  (hi) = p11_ + (p01_ >> 32) + (p10_ >> 32) + (m_ >> 32); } while (0)
+#endif
+
+#if ARB_X64 && ARB_GNU && LB == 64
+#define ADD2(sh, sl, ah, al, bh, bl) \
+  __asm__("addq %[b0_], %[s0_]\n\tadcq %[b1_], %[s1_]" \
+          : [s1_] "=r" (sh), [s0_] "=&r" (sl) \
+          : "0" ((limb) (ah)), [b1_] "rme" ((limb) (bh)), "%1" ((limb) (al)), \
+          [b0_] "rme" ((limb) (bl)) : "cc")
+#define SUB2(sh, sl, ah, al, bh, bl) \
+  __asm__("subq %[b0_], %[s0_]\n\tsbbq %[b1_], %[s1_]" \
+          : [s1_] "=r" (sh), [s0_] "=&r" (sl) \
+          : "0" ((limb) (ah)), [b1_] "rme" ((limb) (bh)), "1" ((limb) (al)), \
+          [b0_] "rme" ((limb) (bl)) : "cc")
+#else
+#define ADD2(sh, sl, ah, al, bh, bl) do { limb add2l_ = (al) + (bl); \
+  (sh) = (ah) + (bh) + (add2l_ < (al));  (sl) = add2l_; } while (0)
+#define SUB2(sh, sl, ah, al, bh, bl) do { limb sub2l_ = (al) - (bl); \
+  (sh) = (ah) - (bh) - ((al) < (bl));  (sl) = sub2l_; } while (0)
+#endif
+
 /*  Calls the error handler.  */
 NORETURN void arb_fatal(const char * what);
 #define ARB_DIV0() arb_fatal("division by zero")
