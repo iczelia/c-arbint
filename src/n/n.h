@@ -89,4 +89,58 @@ static INLINE int an_zero_p(clp a, sz n) {
   return 1;
 }
 
+static INLINE limb an_add_1(lp r, clp a, sz n, limb b) {
+  sz i;
+  for (i = 0; i < n; i++) {
+    limb s = a[i] + b;
+    r[i] = s;
+    if (s >= b) {
+      if (r != a) an_copy(r + i + 1, a + i + 1, n - i - 1);
+      return 0;
+    }
+    b = 1;
+  }
+  return b;
+}
+
+static INLINE limb an_sub_1(lp r, clp a, sz n, limb b) {
+  sz i;
+  for (i = 0; i < n; i++) {
+    limb x = a[i];
+    r[i] = x - b;
+    if (x >= b) {
+      if (r != a) an_copy(r + i + 1, a + i + 1, n - i - 1);
+      return 0;
+    }
+    b = 1;
+  }
+  return b;
+}
+
+/*  an_incr and an_decr: the carry must stop inside the number.  */
+static INLINE void an_incr(lp r, limb b) {
+  limb x = *r + b;
+  *r = x;
+  if (x < b) while (++*++r == 0) ;
+}
+
+static INLINE void an_decr(lp r, limb b) {
+  limb x = *r;
+  *r = x - b;
+  if (x < b) while ((*++r)-- == 0) ;
+}
+
+/*  an >= bn.  r may be a or b.  */
+static INLINE limb an_add(lp r, clp a, sz an, clp b, sz bn) {
+  limb c = bn ? an_add_n(r, a, b, bn) : 0;
+  if (an > bn) c = an_add_1(r + bn, a + bn, an - bn, c);
+  return c;
+}
+
+static INLINE limb an_sub(lp r, clp a, sz an, clp b, sz bn) {
+  limb c = bn ? an_sub_n(r, a, b, bn) : 0;
+  if (an > bn) c = an_sub_1(r + bn, a + bn, an - bn, c);
+  return c;
+}
+
 #endif
