@@ -34,6 +34,31 @@ limb an_sub_n_c(lp r, clp a, clp b, sz n) {
   return c;
 }
 
+limb an_mul_1_c(lp r, clp a, sz n, limb b) {
+  limb c = 0, h, l;
+  sz i;
+  Fi(n, UMUL(h, l, a[i], b);  l += c;  c = h + (l < c);  r[i] = l);
+  return c;
+}
+
+limb an_addmul_1_c(lp r, clp a, sz n, limb b) {
+  limb c = 0, h, l, x;
+  sz i;
+  Fi(n,
+    UMUL(h, l, a[i], b);  l += c;  h += l < c;
+    x = r[i];  l += x;  c = h + (l < x);  r[i] = l);
+  return c;
+}
+
+limb an_submul_1_c(lp r, clp a, sz n, limb b) {
+  limb c = 0, h, l, x;
+  sz i;
+  Fi(n,
+    UMUL(h, l, a[i], b);  l += c;  h += l < c;
+    x = r[i];  c = h + (x < l);  r[i] = x - l);
+  return c;
+}
+
 static limb st_add_n(lp r, clp a, clp b, sz n) {
   an_init();  return an_k.add_n(r, a, b, n);
 }
@@ -42,16 +67,30 @@ static limb st_sub_n(lp r, clp a, clp b, sz n) {
   an_init();  return an_k.sub_n(r, a, b, n);
 }
 
+static limb st_mul_1(lp r, clp a, sz n, limb b) {
+  an_init();  return an_k.mul_1(r, a, n, b);
+}
+
+static limb st_addmul_1(lp r, clp a, sz n, limb b) {
+  an_init();  return an_k.addmul_1(r, a, n, b);
+}
+
+static limb st_submul_1(lp r, clp a, sz n, limb b) {
+  an_init();  return an_k.submul_1(r, a, n, b);
+}
+
 static void st_copy(lp r, clp a, sz n) { an_init();  an_k.copy(r, a, n); }
 static int st_cmp(clp a, clp b, sz n) { an_init();  return an_k.cmp(a, b, n); }
 
 an_kern an_k = {
-  st_add_n, st_sub_n, st_copy, st_cmp,
+  st_add_n, st_sub_n, st_mul_1, st_addmul_1, st_submul_1, st_copy, st_cmp,
   -1
 };
 
 void an_kern_generic(an_kern * k) {
   k->add_n = an_add_n_c;  k->sub_n = an_sub_n_c;
+  k->mul_1 = an_mul_1_c;  k->addmul_1 = an_addmul_1_c;
+  k->submul_1 = an_submul_1_c;
   k->copy = an_copy_c;  k->cmp = an_cmp_c;
   k->tier = CPU_GENERIC;
 }

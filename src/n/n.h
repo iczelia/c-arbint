@@ -20,10 +20,13 @@
 #include "sys/mem.h"
 
 typedef limb (* an_aors_fn)(lp r, clp a, clp b, sz n);
+typedef limb (* an_mul1_fn)(lp r, clp a, sz n, limb b);
 
-/*  add_n, sub_n: r may be a or b.  */
+/*  add_n, sub_n: r may be a or b.  mul_1: r may be a.
+    addmul_1, submul_1: r apart from a.  */
 typedef struct {
   an_aors_fn add_n, sub_n;
+  an_mul1_fn mul_1, addmul_1, submul_1;
   /*  n >= 1.  May overlap.  */
   void (* copy)(lp r, clp a, sz n);
   int (* cmp)(clp a, clp b, sz n);
@@ -37,9 +40,15 @@ const char * an_kern_name(void);
 
 #define an_add_n(r, a, b, n) an_k.add_n((r), (a), (b), (n))
 #define an_sub_n(r, a, b, n) an_k.sub_n((r), (a), (b), (n))
+#define an_mul_1(r, a, n, b) an_k.mul_1((r), (a), (n), (b))
+#define an_addmul_1(r, a, n, b) an_k.addmul_1((r), (a), (n), (b))
+#define an_submul_1(r, a, n, b) an_k.submul_1((r), (a), (n), (b))
 
 limb an_add_n_c(lp r, clp a, clp b, sz n);
 limb an_sub_n_c(lp r, clp a, clp b, sz n);
+limb an_mul_1_c(lp r, clp a, sz n, limb b);
+limb an_addmul_1_c(lp r, clp a, sz n, limb b);
+limb an_submul_1_c(lp r, clp a, sz n, limb b);
 void an_copy_c(lp r, clp a, sz n);
 int an_cmp_c(clp a, clp b, sz n);
 
