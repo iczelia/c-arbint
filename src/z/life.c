@@ -58,6 +58,24 @@ void az_clears(az_ptr x, ...) {
   va_end(ap);
 }
 
+void az_reserve(az_ptr x, size_t limbs) {
+  if (x->cap < limbs) {
+    x->d = (lp) arb_realloc(x->d, x->cap * sizeof (limb),
+                            limbs * sizeof (limb));
+    x->cap = limbs;
+  }
+}
+
+void az_shrink(az_ptr x) {
+  sz n = ZN(x);
+  if (!n) { az_clear(x);  return; }
+  if (x->cap > (size_t) n) {
+    x->d = (lp) arb_realloc(x->d, x->cap * sizeof (limb),
+                            (sz) n * sizeof (limb));
+    x->cap = (size_t) n;
+  }
+}
+
 void az_swap(az_ptr a, az_ptr b) {
   az_struct t = *a;
   *a = *b;  *b = t;

@@ -77,6 +77,8 @@ AZ_API void az_inits(az_ptr x, ...);
 AZ_API void az_init2(az_ptr x, size_t bits);
 AZ_API void az_clear(az_ptr x);
 AZ_API void az_clears(az_ptr x, ...);
+AZ_API void az_reserve(az_ptr x, size_t limbs);
+AZ_API void az_shrink(az_ptr x);
 AZ_API void az_swap(az_ptr a, az_ptr b);
 
 #ifdef __cplusplus
