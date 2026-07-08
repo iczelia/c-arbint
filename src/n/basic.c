@@ -83,6 +83,31 @@ limb an_rshift_c(lp r, clp a, sz n, unsigned s) {
   return out;
 }
 
+void an_mul_bc_c(lp r, clp a, sz an, clp b, sz bn) {
+  sz j;
+  r[an] = an_mul_1(r, a, an, b[0]);
+  for (j = 1; j < bn; j++) r[an + j] = an_addmul_1(r + j, a, an, b[j]);
+}
+
+void an_sqr_bc_c(lp r, clp a, sz n) {
+  limb h, l, c;
+  sz i;
+  if (n == 1) { UMUL(r[1], r[0], a[0], a[0]);  return; }
+  r[n] = an_mul_1(r + 1, a + 1, n - 1, a[0]);
+  r[0] = 0;
+  for (i = 1; i + 1 < n; i++)
+    r[n + i] = an_addmul_1(r + 2 * i + 1, a + i + 1, n - i - 1, a[i]);
+  r[2 * n - 1] = an_lshift(r + 1, r + 1, 2 * n - 2, 1);
+  c = 0;
+  Fi(n,
+    limb x0 = r[2 * i], x1 = r[2 * i + 1];
+    UMUL(h, l, a[i], a[i]);
+    l += c;  h += l < c;
+    x0 += l;  h += x0 < l;
+    x1 += h;  c = x1 < h;
+    r[2 * i] = x0;  r[2 * i + 1] = x1);
+}
+
 static limb st_add_n(lp r, clp a, clp b, sz n) {
   an_init();  return an_k.add_n(r, a, b, n);
 }
@@ -111,12 +136,18 @@ static limb st_rshift(lp r, clp a, sz n, unsigned s) {
   an_init();  return an_k.rshift(r, a, n, s);
 }
 
+static void st_mul_bc(lp r, clp a, sz an, clp b, sz bn) {
+  an_init();  an_k.mul_bc(r, a, an, b, bn);
+}
+
+static void st_sqr_bc(lp r, clp a, sz n) { an_init();  an_k.sqr_bc(r, a, n); }
+
 static void st_copy(lp r, clp a, sz n) { an_init();  an_k.copy(r, a, n); }
 static int st_cmp(clp a, clp b, sz n) { an_init();  return an_k.cmp(a, b, n); }
 
 an_kern an_k = {
   st_add_n, st_sub_n, st_mul_1, st_addmul_1, st_submul_1, st_lshift,
-  st_rshift, st_copy, st_cmp,
+  st_rshift, st_mul_bc, st_sqr_bc, st_copy, st_cmp,
   -1
 };
 
@@ -125,6 +156,7 @@ void an_kern_generic(an_kern * k) {
   k->mul_1 = an_mul_1_c;  k->addmul_1 = an_addmul_1_c;
   k->submul_1 = an_submul_1_c;
   k->lshift = an_lshift_c;  k->rshift = an_rshift_c;
+  k->mul_bc = an_mul_bc_c;  k->sqr_bc = an_sqr_bc_c;
   k->copy = an_copy_c;  k->cmp = an_cmp_c;
   k->tier = CPU_GENERIC;
 }

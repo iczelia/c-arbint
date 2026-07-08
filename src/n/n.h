@@ -22,6 +22,8 @@
 typedef limb (* an_aors_fn)(lp r, clp a, clp b, sz n);
 typedef limb (* an_mul1_fn)(lp r, clp a, sz n, limb b);
 typedef limb (* an_shift_fn)(lp r, clp a, sz n, unsigned s);
+typedef void (* an_mulbc_fn)(lp r, clp a, sz an, clp b, sz bn);
+typedef void (* an_sqrbc_fn)(lp r, clp a, sz n);
 
 /*  add_n, sub_n: r may be a or b.  mul_1: r may be a.
     lshift: r >= a.  rshift: r <= a.  addmul_1, submul_1: r apart from a.  */
@@ -29,6 +31,8 @@ typedef struct {
   an_aors_fn add_n, sub_n;
   an_mul1_fn mul_1, addmul_1, submul_1;
   an_shift_fn lshift, rshift;
+  an_mulbc_fn mul_bc;
+  an_sqrbc_fn sqr_bc;
   /*  n >= 1.  May overlap.  */
   void (* copy)(lp r, clp a, sz n);
   int (* cmp)(clp a, clp b, sz n);
@@ -55,6 +59,8 @@ limb an_addmul_1_c(lp r, clp a, sz n, limb b);
 limb an_submul_1_c(lp r, clp a, sz n, limb b);
 limb an_lshift_c(lp r, clp a, sz n, unsigned s);
 limb an_rshift_c(lp r, clp a, sz n, unsigned s);
+void an_mul_bc_c(lp r, clp a, sz an, clp b, sz bn);
+void an_sqr_bc_c(lp r, clp a, sz n);
 void an_copy_c(lp r, clp a, sz n);
 int an_cmp_c(clp a, clp b, sz n);
 
@@ -157,5 +163,16 @@ static INLINE limb an_sub(lp r, clp a, sz an, clp b, sz bn) {
   if (an > bn) c = an_sub_1(r + bn, a + bn, an - bn, c);
   return c;
 }
+
+void an_mul_any(lp r, clp a, sz an, clp b, sz bn);
+void an_sqr_any(lp r, clp a, sz n);
+
+static INLINE void an_mul(lp r, clp a, sz an, clp b, sz bn) {
+  an_mul_any(r, a, an, b, bn);
+}
+
+static INLINE void an_sqr(lp r, clp a, sz n) { an_sqr_any(r, a, n); }
+
+void an_mul_n(lp r, clp a, clp b, sz n);
 
 #endif
