@@ -127,6 +127,59 @@ typedef uint64_t dlimb;
   (sh) = (ah) - (bh) - ((al) < (bl));  (sl) = sub2l_; } while (0)
 #endif
 
+static INLINE int arb_clz(limb x) {
+#if ARB_GNU && LB == 64
+  return __builtin_clzll(x);
+#elif ARB_GNU
+  return __builtin_clz(x);
+#else
+  int n = 0;
+  while (!(x & LHIGH)) { x <<= 1;  n++; }
+  return n;
+#endif
+}
+
+static INLINE int arb_ctz(limb x) {
+#if ARB_GNU && LB == 64
+  return __builtin_ctzll(x);
+#elif ARB_GNU
+  return __builtin_ctz(x);
+#else
+  int n = 0;
+  while (!(x & 1)) { x >>= 1;  n++; }
+  return n;
+#endif
+}
+
+static INLINE int arb_popc(limb x) {
+#if ARB_GNU && defined(__POPCNT__) && LB == 64
+  return __builtin_popcountll(x);
+#elif ARB_GNU && defined(__POPCNT__)
+  return __builtin_popcount(x);
+#elif LB == 64
+  x -= (x >> 1) & UINT64_C(0x5555555555555555);
+  x = (x & UINT64_C(0x3333333333333333)) +
+      ((x >> 2) & UINT64_C(0x3333333333333333));
+  x = (x + (x >> 4)) & UINT64_C(0x0F0F0F0F0F0F0F0F);
+  return (int) ((x * UINT64_C(0x0101010101010101)) >> 56);
+#else
+  x -= (x >> 1) & 0x55555555u;
+  x = (x & 0x33333333u) + ((x >> 2) & 0x33333333u);
+  x = (x + (x >> 4)) & 0x0F0F0F0Fu;
+  return (int) ((x * 0x01010101u) >> 24);
+#endif
+}
+
+static INLINE int arb_ilog2(u64 x) {
+#if ARB_GNU
+  return 63 - __builtin_clzll(x);
+#else
+  int n = -1;
+  while (x) { x >>= 1;  n++; }
+  return n;
+#endif
+}
+
 /*  Calls the error handler.  */
 NORETURN void arb_fatal(const char * what);
 #define ARB_DIV0() arb_fatal("division by zero")
