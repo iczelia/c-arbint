@@ -59,6 +59,30 @@ limb an_submul_1_c(lp r, clp a, sz n, limb b) {
   return c;
 }
 
+limb an_lshift_c(lp r, clp a, sz n, unsigned s) {
+  limb hi = a[n - 1], out = hi >> (LB - s);
+  sz i;
+  for (i = n - 1; i > 0; i--) {
+    limb lo = a[i - 1];
+    r[i] = (hi << s) | (lo >> (LB - s));
+    hi = lo;
+  }
+  r[0] = hi << s;
+  return out;
+}
+
+limb an_rshift_c(lp r, clp a, sz n, unsigned s) {
+  limb lo = a[0], out = lo << (LB - s);
+  sz i;
+  for (i = 0; i + 1 < n; i++) {
+    limb hi = a[i + 1];
+    r[i] = (lo >> s) | (hi << (LB - s));
+    lo = hi;
+  }
+  r[n - 1] = lo >> s;
+  return out;
+}
+
 static limb st_add_n(lp r, clp a, clp b, sz n) {
   an_init();  return an_k.add_n(r, a, b, n);
 }
@@ -79,11 +103,20 @@ static limb st_submul_1(lp r, clp a, sz n, limb b) {
   an_init();  return an_k.submul_1(r, a, n, b);
 }
 
+static limb st_lshift(lp r, clp a, sz n, unsigned s) {
+  an_init();  return an_k.lshift(r, a, n, s);
+}
+
+static limb st_rshift(lp r, clp a, sz n, unsigned s) {
+  an_init();  return an_k.rshift(r, a, n, s);
+}
+
 static void st_copy(lp r, clp a, sz n) { an_init();  an_k.copy(r, a, n); }
 static int st_cmp(clp a, clp b, sz n) { an_init();  return an_k.cmp(a, b, n); }
 
 an_kern an_k = {
-  st_add_n, st_sub_n, st_mul_1, st_addmul_1, st_submul_1, st_copy, st_cmp,
+  st_add_n, st_sub_n, st_mul_1, st_addmul_1, st_submul_1, st_lshift,
+  st_rshift, st_copy, st_cmp,
   -1
 };
 
@@ -91,6 +124,7 @@ void an_kern_generic(an_kern * k) {
   k->add_n = an_add_n_c;  k->sub_n = an_sub_n_c;
   k->mul_1 = an_mul_1_c;  k->addmul_1 = an_addmul_1_c;
   k->submul_1 = an_submul_1_c;
+  k->lshift = an_lshift_c;  k->rshift = an_rshift_c;
   k->copy = an_copy_c;  k->cmp = an_cmp_c;
   k->tier = CPU_GENERIC;
 }
