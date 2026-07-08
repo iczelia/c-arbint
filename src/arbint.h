@@ -72,6 +72,13 @@ AZ_API void az_set_error_handler(az_error_fn f);
 
 AZ_API const char * az_kernels(void);
 
+AZ_API void az_init(az_ptr x);
+AZ_API void az_inits(az_ptr x, ...);
+AZ_API void az_init2(az_ptr x, size_t bits);
+AZ_API void az_clear(az_ptr x);
+AZ_API void az_clears(az_ptr x, ...);
+AZ_API void az_swap(az_ptr a, az_ptr b);
+
 #ifdef __cplusplus
 }
 #endif
