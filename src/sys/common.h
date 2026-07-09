@@ -180,6 +180,34 @@ static INLINE int arb_ilog2(u64 x) {
 #endif
 }
 
+static INLINE limb arb_inv(limb d) {
+#if ARB_X64
+  limb q, r;
+  __asm__("divq %4" : "=a" (q), "=d" (r) : "0" (LMAX), "1" (~d), "r" (d));
+  return q;
+#elif ARB_DLIMB
+  return (limb) ((((dlimb) ~d << LB) | LMAX) / d);
+#else
+  limb q = 0, r = ~d, n = LMAX, b;
+  int i;
+  for (i = LB - 1; i >= 0; i--) {
+    b = r >> (LB - 1);
+    r = (r << 1) | ((n >> i) & 1);
+    if (b || r >= d) { r -= d;  q |= (limb) 1 << i; }
+  }
+  return q;
+#endif
+}
+
+#define DIV21(q, r, nh, nl, d, di) do { limb d21h_, d21l_, d21r_, d21m_; \
+  UMUL(d21h_, d21l_, (nh), (di)); \
+  ADD2(d21h_, d21l_, d21h_, d21l_, (nh) + 1, (nl)); \
+  d21r_ = (nl) - d21h_ * (d); \
+  d21m_ = -(limb) (d21r_ > d21l_); \
+  d21h_ += d21m_;  d21r_ += d21m_ & (d); \
+  if (UNLIKELY(d21r_ >= (d))) { d21r_ -= (d);  d21h_++; } \
+  (r) = d21r_;  (q) = d21h_; } while (0)
+
 /*  Calls the error handler.  */
 NORETURN void arb_fatal(const char * what);
 #define ARB_DIV0() arb_fatal("division by zero")

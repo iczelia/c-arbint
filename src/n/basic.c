@@ -108,6 +108,43 @@ void an_sqr_bc_c(lp r, clp a, sz n) {
     r[2 * i] = x0;  r[2 * i + 1] = x1);
 }
 
+static limb divrem_1_chain(lp q, clp a, sz n, limb d) {
+  int s = arb_clz(d);
+  limb di, r = 0, x;
+  sz i;
+  if (!n) return 0;
+  d <<= s;  di = arb_inv(d);
+  i = n;
+  if (!s) {
+    x = a[n - 1];
+    if (x >= d) { r = x - d;  if (q) q[n - 1] = 1; }
+    else { r = x;  if (q) q[n - 1] = 0; }
+    i = n - 1;
+    while (i--) {
+      limb qq;
+      DIV21(qq, r, r, a[i], d, di);
+      if (q) q[i] = qq;
+    }
+    return r;
+  }
+  r = a[n - 1] >> (LB - s);
+  while (i--) {
+    limb qq;
+    x = (a[i] << s) | (i ? a[i - 1] >> (LB - s) : 0);
+    DIV21(qq, r, r, x, d, di);
+    if (q) q[i] = qq;
+  }
+  return r >> s;
+}
+
+limb an_mod_1_c(clp a, sz n, limb d) {
+  return divrem_1_chain(NULL, a, n, d);
+}
+
+limb an_divrem_1_c(lp q, clp a, sz n, limb d) {
+  return divrem_1_chain(q, a, n, d);
+}
+
 static limb st_add_n(lp r, clp a, clp b, sz n) {
   an_init();  return an_k.add_n(r, a, b, n);
 }
@@ -141,13 +178,20 @@ static void st_mul_bc(lp r, clp a, sz an, clp b, sz bn) {
 }
 
 static void st_sqr_bc(lp r, clp a, sz n) { an_init();  an_k.sqr_bc(r, a, n); }
+static limb st_divrem_1(lp q, clp a, sz n, limb d) {
+  an_init();  return an_k.divrem_1(q, a, n, d);
+}
+
+static limb st_mod_1(clp a, sz n, limb d) {
+  an_init();  return an_k.mod_1(a, n, d);
+}
 
 static void st_copy(lp r, clp a, sz n) { an_init();  an_k.copy(r, a, n); }
 static int st_cmp(clp a, clp b, sz n) { an_init();  return an_k.cmp(a, b, n); }
 
 an_kern an_k = {
   st_add_n, st_sub_n, st_mul_1, st_addmul_1, st_submul_1, st_lshift,
-  st_rshift, st_mul_bc, st_sqr_bc, st_copy, st_cmp,
+  st_rshift, st_mul_bc, st_sqr_bc, st_divrem_1, st_mod_1, st_copy, st_cmp,
   -1
 };
 
@@ -157,6 +201,7 @@ void an_kern_generic(an_kern * k) {
   k->submul_1 = an_submul_1_c;
   k->lshift = an_lshift_c;  k->rshift = an_rshift_c;
   k->mul_bc = an_mul_bc_c;  k->sqr_bc = an_sqr_bc_c;
+  k->divrem_1 = an_divrem_1_c;  k->mod_1 = an_mod_1_c;
   k->copy = an_copy_c;  k->cmp = an_cmp_c;
   k->tier = CPU_GENERIC;
 }

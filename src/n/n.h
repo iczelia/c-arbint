@@ -24,6 +24,8 @@ typedef limb (* an_mul1_fn)(lp r, clp a, sz n, limb b);
 typedef limb (* an_shift_fn)(lp r, clp a, sz n, unsigned s);
 typedef void (* an_mulbc_fn)(lp r, clp a, sz an, clp b, sz bn);
 typedef void (* an_sqrbc_fn)(lp r, clp a, sz n);
+typedef limb (* an_div1_fn)(lp q, clp a, sz n, limb d);
+typedef limb (* an_mod1_fn)(clp a, sz n, limb d);
 
 /*  add_n, sub_n: r may be a or b.  mul_1: r may be a.
     lshift: r >= a.  rshift: r <= a.  addmul_1, submul_1: r apart from a.  */
@@ -33,6 +35,8 @@ typedef struct {
   an_shift_fn lshift, rshift;
   an_mulbc_fn mul_bc;
   an_sqrbc_fn sqr_bc;
+  an_div1_fn divrem_1;
+  an_mod1_fn mod_1;
   /*  n >= 1.  May overlap.  */
   void (* copy)(lp r, clp a, sz n);
   int (* cmp)(clp a, clp b, sz n);
@@ -51,6 +55,8 @@ const char * an_kern_name(void);
 #define an_submul_1(r, a, n, b) an_k.submul_1((r), (a), (n), (b))
 #define an_lshift(r, a, n, s) an_k.lshift((r), (a), (n), (s))
 #define an_rshift(r, a, n, s) an_k.rshift((r), (a), (n), (s))
+#define an_divrem_1(q, a, n, d) an_k.divrem_1((q), (a), (n), (d))
+#define an_mod_1(a, n, d) an_k.mod_1((a), (n), (d))
 
 limb an_add_n_c(lp r, clp a, clp b, sz n);
 limb an_sub_n_c(lp r, clp a, clp b, sz n);
@@ -61,6 +67,8 @@ limb an_lshift_c(lp r, clp a, sz n, unsigned s);
 limb an_rshift_c(lp r, clp a, sz n, unsigned s);
 void an_mul_bc_c(lp r, clp a, sz an, clp b, sz bn);
 void an_sqr_bc_c(lp r, clp a, sz n);
+limb an_divrem_1_c(lp q, clp a, sz n, limb d);
+limb an_mod_1_c(clp a, sz n, limb d);
 void an_copy_c(lp r, clp a, sz n);
 int an_cmp_c(clp a, clp b, sz n);
 

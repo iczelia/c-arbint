@@ -60,6 +60,21 @@ int main(void) {
     CHECK(c1 == c2 && !memcmp(r1, r2, n * sizeof (limb)));
     c1 = an_rshift(r1, a, n, s);  c2 = an_rshift_c(r2, a, n, s);
     CHECK(c1 == c2 && !memcmp(r1, r2, n * sizeof (limb)));
+    if (l) {
+      c1 = an_divrem_1(r1, a, n, l);  c2 = an_divrem_1_c(r2, a, n, l);
+      CHECK(c1 == c2 && !memcmp(r1, r2, n * sizeof (limb)));
+      CHECK(an_mod_1(a, n, l) == c2);
+    }
+    { limb dl = l >> (az_rand_u64(&g) % LB);
+      sz j;
+      if (!dl) dl = 1 + (l & 7);
+      for (j = 1; j <= n && j <= 40; j++) {
+        c2 = an_divrem_1_c(r2, a, j, dl);
+        CHECK_MSG(an_mod_1(a, j, dl) == c2, "mod_1 kept %zu", (size_t) j);
+        c1 = an_divrem_1(r1, a, j, dl);
+        CHECK_MSG(c1 == c2 && !memcmp(r1, r2, j * sizeof (limb)), "divrem_1 kept %zu", (size_t) j);
+      }
+    }
     if (n <= 800) {
       an_k.mul_bc(r1, a, n, b, m);
       an_mul_bc_c(r2, a, n, b, m);
