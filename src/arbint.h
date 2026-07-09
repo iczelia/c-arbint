@@ -71,6 +71,7 @@ typedef void (* az_error_fn)(const char * what);
 AZ_API void az_set_error_handler(az_error_fn f);
 
 AZ_API const char * az_kernels(void);
+AZ_API const char * az_version(void);
 
 AZ_API void az_init(az_ptr x);
 AZ_API void az_inits(az_ptr x, ...);

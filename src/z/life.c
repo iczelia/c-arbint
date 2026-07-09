@@ -80,3 +80,5 @@ void az_swap(az_ptr a, az_ptr b) {
   az_struct t = *a;
   *a = *b;  *b = t;
 }
+
+const char * az_version(void) { return ARB_VERSION; }
