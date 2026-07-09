@@ -34,6 +34,11 @@ noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h src/n/n.h src/z/z.
 lib_LIBRARIES = libarbint.a
 libarbint_a_SOURCES = $(ARB_SOURCES)
 
+check_PROGRAMS = tests/t_n
+TESTS = tests/t_n
+tests_t_n_SOURCES = tests/t_n.c tests/t_harness.h
+tests_t_n_LDADD = libarbint.a
+
 EXTRA_DIST = bootstrap README.md build-aux/version.sh
 
 dist-hook:
