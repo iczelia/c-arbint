@@ -82,6 +82,10 @@ AZ_API void az_reserve(az_ptr x, size_t limbs);
 AZ_API void az_shrink(az_ptr x);
 AZ_API void az_swap(az_ptr a, az_ptr b);
 
+typedef struct { uint64_t s[4]; } az_rand_t;
+AZ_API void az_rand_init(az_rand_t * g, uint64_t seed);
+AZ_API uint64_t az_rand_u64(az_rand_t * g);
+
 #ifdef __cplusplus
 }
 #endif
