@@ -82,6 +82,14 @@ AZ_API void az_reserve(az_ptr x, size_t limbs);
 AZ_API void az_shrink(az_ptr x);
 AZ_API void az_swap(az_ptr a, az_ptr b);
 
+AZ_API void az_set(az_ptr r, az_srcptr a);
+AZ_API void az_set_u64(az_ptr r, uint64_t v);
+AZ_API void az_set_i64(az_ptr r, int64_t v);
+AZ_API void az_init_set(az_ptr r, az_srcptr a);
+AZ_API void az_init_set_u64(az_ptr r, uint64_t v);
+AZ_API void az_init_set_i64(az_ptr r, int64_t v);
+AZ_API void az_set_limbs(az_ptr r, const az_limb * p, size_t n, int neg);
+
 typedef struct { uint64_t s[4]; } az_rand_t;
 AZ_API void az_rand_init(az_rand_t * g, uint64_t seed);
 AZ_API uint64_t az_rand_u64(az_rand_t * g);

@@ -114,4 +114,35 @@ static INLINE void z_copy_few(lp r, clp a, sz n) {
 }
 #endif
 
+static INLINE void z_fix(az_ptr x, sz n, int neg) {
+  n = an_norm(x->d, n);
+  x->n = neg ? -(ptrdiff_t) n : (ptrdiff_t) n;
+}
+
+static INLINE void z_setmag(az_ptr x, clp p, sz n, int neg) {
+  lp d;
+  n = an_norm(p, n);
+  d = z_room(x, n);
+  if (d != p) an_copy(d, p, n);
+  x->n = neg ? -(ptrdiff_t) n : (ptrdiff_t) n;
+}
+
+static INLINE sz z_u64(limb * t, u64 v) {
+#if LB == 64
+  t[0] = v;
+  return v != 0;
+#else
+  t[0] = (limb) v;  t[1] = (limb) (v >> 32);
+  return t[1] ? 2 : t[0] != 0;
+#endif
+}
+
+static INLINE u64 z_low64(clp p, sz n) {
+#if LB == 64
+  return n ? p[0] : 0;
+#else
+  return n == 0 ? 0 : n == 1 ? p[0] : p[0] | (u64) p[1] << 32;
+#endif
+}
+
 #endif
