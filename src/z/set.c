@@ -69,3 +69,41 @@ int (az_fits_i64)(az_srcptr a) {
   v = z_low64(a->d, n);
   return ZNEG(a) ? v <= (u64) 1 << 63 : v < (u64) 1 << 63;
 }
+
+static INLINE int cmp_top(clp a, clp b, sz n) {
+  if (!n) return 0;
+  n--;
+  if (a[n] != b[n]) return a[n] > b[n] ? 1 : -1;
+  return an_cmp(a, b, n);
+}
+
+int az_cmp(az_srcptr a, az_srcptr b) {
+  if (a->n != b->n) return a->n > b->n ? 1 : -1;
+  if (a->n < 0) { az_srcptr t = a;  a = b;  b = t; }
+  return cmp_top(a->d, b->d, ZN(a));
+}
+
+int az_cmpabs(az_srcptr a, az_srcptr b) {
+  ptrdiff_t x = a->n, y = b->n, mx = -(ptrdiff_t) (x < 0),
+            my = -(ptrdiff_t) (y < 0);
+  sz an = (sz) ((x ^ mx) - mx), bn = (sz) ((y ^ my) - my);
+  if (an != bn) return an < bn ? -1 : 1;
+  return cmp_top(a->d, b->d, an);
+}
+
+int az_cmpabs_u64(az_srcptr a, u64 b) {
+  limb t[2];
+  sz bn = z_u64(t, b);
+  return an_cmp2(a->d, ZN(a), t, bn);
+}
+
+int (az_cmp_u64)(az_srcptr a, u64 b) {
+  if (a->n < 0) return -1;
+  return az_cmpabs_u64(a, b);
+}
+
+int az_cmp_i64(az_srcptr a, i64 b) {
+  if (b >= 0) return az_cmp_u64(a, (u64) b);
+  if (a->n >= 0) return 1;
+  return -az_cmpabs_u64(a, -(u64) b);
+}

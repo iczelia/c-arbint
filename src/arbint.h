@@ -96,6 +96,17 @@ AZ_API int64_t az_get_i64(az_srcptr a);
 AZ_API int az_fits_u64(az_srcptr a);
 AZ_API int az_fits_i64(az_srcptr a);
 
+AZ_API int az_cmp(az_srcptr a, az_srcptr b);
+AZ_API int az_cmpabs(az_srcptr a, az_srcptr b);
+AZ_API int az_cmp_u64(az_srcptr a, uint64_t b);
+AZ_API int az_cmp_i64(az_srcptr a, int64_t b);
+AZ_API int az_cmpabs_u64(az_srcptr a, uint64_t b);
+#define az_sgn(a) ((a)->n > 0 ? 1 : (a)->n < 0 ? -1 : 0)
+#define az_size(a) ((size_t) ((a)->n < 0 ? -(a)->n : (a)->n))
+#define az_odd_p(a) ((a)->n != 0 && ((a)->d[0] & 1))
+#define az_even_p(a) (!az_odd_p(a))
+#define az_limbs(a) ((const az_limb *) (a)->d)
+
 typedef struct { uint64_t s[4]; } az_rand_t;
 AZ_API void az_rand_init(az_rand_t * g, uint64_t seed);
 AZ_API uint64_t az_rand_u64(az_rand_t * g);
