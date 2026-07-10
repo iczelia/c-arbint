@@ -50,3 +50,22 @@ void az_init_set_i64(az_ptr r, i64 v) { az_init(r);  az_set_i64(r, v); }
 void az_set_limbs(az_ptr r, const az_limb * p, size_t n, int neg) {
   z_setmag(r, p, (sz) n, neg);
 }
+
+u64 (az_get_u64)(az_srcptr a) {
+  u64 v = z_low64(a->d, ZN(a));
+  return ZNEG(a) ? -v : v;
+}
+
+i64 (az_get_i64)(az_srcptr a) { return (i64) az_get_u64(a); }
+
+int (az_fits_u64)(az_srcptr a) {
+  return a->n >= 0 && (sz) a->n <= 64 / LB;
+}
+
+int (az_fits_i64)(az_srcptr a) {
+  sz n = ZN(a);
+  u64 v;
+  if (n > 64 / LB) return 0;
+  v = z_low64(a->d, n);
+  return ZNEG(a) ? v <= (u64) 1 << 63 : v < (u64) 1 << 63;
+}

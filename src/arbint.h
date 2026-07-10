@@ -90,6 +90,12 @@ AZ_API void az_init_set_u64(az_ptr r, uint64_t v);
 AZ_API void az_init_set_i64(az_ptr r, int64_t v);
 AZ_API void az_set_limbs(az_ptr r, const az_limb * p, size_t n, int neg);
 
+/*  The low 64 bits in two's complement.  */
+AZ_API uint64_t az_get_u64(az_srcptr a);
+AZ_API int64_t az_get_i64(az_srcptr a);
+AZ_API int az_fits_u64(az_srcptr a);
+AZ_API int az_fits_i64(az_srcptr a);
+
 typedef struct { uint64_t s[4]; } az_rand_t;
 AZ_API void az_rand_init(az_rand_t * g, uint64_t seed);
 AZ_API uint64_t az_rand_u64(az_rand_t * g);
