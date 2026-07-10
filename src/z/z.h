@@ -39,4 +39,79 @@ static INLINE lp z_room(az_ptr x, sz n) {
   return x->d;
 }
 
+#if ARB_X64 && LB == 64
+#define ZC_LD(k) __m128i v##k = _mm_loadu_si128((const __m128i *) a + k)
+#define ZC_ST(k) _mm_storeu_si128((__m128i *) r + k, v##k)
+#define ZC16 do { \
+  ZC_LD(0);  ZC_LD(1);  ZC_LD(2);  ZC_LD(3);  ZC_LD(4);  ZC_LD(5);  ZC_LD(6); \
+  ZC_LD(7);  ZC_ST(0);  ZC_ST(1);  ZC_ST(2);  ZC_ST(3);  ZC_ST(4);  ZC_ST(5); \
+  ZC_ST(6);  ZC_ST(7);  a += 128;  r += 128; } while (0)
+static INLINE void z_copyb(void * rv, const void * av, sz n) {
+  u8 * r = (u8 *) rv;
+  const u8 * a = (const u8 *) av;
+  sz k;
+  if (n >= 16 && ((uintptr_t) r & 8)) {
+    memcpy(r, a, 8);  r += 8;  a += 8;  n--;
+  }
+  for (k = n >> 4; k; k--) ZC16;
+  if (n & 8) {
+    ZC_LD(0);  ZC_LD(1);  ZC_LD(2);  ZC_LD(3);
+    ZC_ST(0);  ZC_ST(1);  ZC_ST(2);  ZC_ST(3);
+    a += 64;  r += 64;
+  }
+  if (n & 4) { ZC_LD(0);  ZC_LD(1);  ZC_ST(0);  ZC_ST(1);  a += 32;  r += 32; }
+  if (n & 2) { ZC_LD(0);  ZC_ST(0);  a += 16;  r += 16; }
+  if (n & 1) memcpy(r, a, 8);
+}
+#undef ZC16
+#undef ZC_ST
+#undef ZC_LD
+static INLINE void z_copy(lp r, clp a, sz n) {
+  if (n >= 48) an_copy(r, a, n);
+  else z_copyb(r, a, n);
+}
+
+static INLINE void z_copy_few(lp r, clp a, sz n) {
+  if (n < 4) {
+    if (n >= 2) {
+      __m128i u0 = _mm_loadu_si128((const __m128i *) a);
+      __m128i w0 = _mm_loadu_si128((const __m128i *) (a + n - 2));
+      _mm_storeu_si128((__m128i *) r, u0);
+      _mm_storeu_si128((__m128i *) (r + n - 2), w0);
+    } else if (n) r[0] = a[0];
+  } else {
+    __m128i u0 = _mm_loadu_si128((const __m128i *) a);
+    __m128i u1 = _mm_loadu_si128((const __m128i *) (a + 2));
+    __m128i w0 = _mm_loadu_si128((const __m128i *) (a + n - 4));
+    __m128i w1 = _mm_loadu_si128((const __m128i *) (a + n - 2));
+    _mm_storeu_si128((__m128i *) r, u0);
+    _mm_storeu_si128((__m128i *) (r + 2), u1);
+    _mm_storeu_si128((__m128i *) (r + n - 4), w0);
+    _mm_storeu_si128((__m128i *) (r + n - 2), w1);
+  }
+}
+#else
+static INLINE void z_copyb(void * r, const void * a, sz n) {
+  memcpy(r, a, (size_t) n * sizeof (limb));
+}
+
+static INLINE void z_copy(lp r, clp a, sz n) {
+  sz i = 0;
+  if (n > 32) { an_copy(r, a, n);  return; }
+  for (; i + 4 <= n; i += 4) {
+    limb w = a[i], x = a[i + 1], y = a[i + 2], z = a[i + 3];
+    r[i] = w;  r[i + 1] = x;  r[i + 2] = y;  r[i + 3] = z;
+  }
+  if (i + 2 <= n) {
+    limb w = a[i], x = a[i + 1];  r[i] = w;  r[i + 1] = x;  i += 2;
+  }
+  if (i < n) r[i] = a[i];
+}
+
+static INLINE void z_copy_few(lp r, clp a, sz n) {
+  sz i;
+  Fi(n, r[i] = a[i]);
+}
+#endif
+
 #endif
