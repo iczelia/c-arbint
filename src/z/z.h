@@ -145,4 +145,12 @@ static INLINE u64 z_low64(clp p, sz n) {
 #endif
 }
 
+static INLINE void z_view(az_struct * v, clp p, sz n, int neg) {
+  v->d = (lp) p;  v->n = neg ? -(ptrdiff_t) n : (ptrdiff_t) n;  v->cap = 0;
+}
+
+#define Z_U64(name, val) \
+  limb name##_l[2];  az_struct name[1]; \
+  z_view(name, name##_l, z_u64(name##_l, (val)), 0)
+
 #endif
