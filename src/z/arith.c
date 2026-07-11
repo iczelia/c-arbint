@@ -50,3 +50,15 @@ static void aors(az_ptr r, az_srcptr a, az_srcptr b, int flip) {
 
 void az_add(az_ptr r, az_srcptr a, az_srcptr b) { aors(r, a, b, 0); }
 void az_sub(az_ptr r, az_srcptr a, az_srcptr b) { aors(r, a, b, 1); }
+
+void az_neg(az_ptr r, az_srcptr a) {
+  ptrdiff_t n = a->n;
+  if (r != a) z_copy(z_room(r, ZN(a)), a->d, ZN(a));
+  r->n = -n;
+}
+
+void az_abs(az_ptr r, az_srcptr a) {
+  ptrdiff_t n = a->n;
+  if (r != a) z_copy(z_room(r, ZN(a)), a->d, ZN(a));
+  r->n = n < 0 ? -n : n;
+}
