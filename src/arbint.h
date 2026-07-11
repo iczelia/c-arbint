@@ -107,6 +107,9 @@ AZ_API int az_cmpabs_u64(az_srcptr a, uint64_t b);
 #define az_even_p(a) (!az_odd_p(a))
 #define az_limbs(a) ((const az_limb *) (a)->d)
 
+AZ_API void az_add(az_ptr r, az_srcptr a, az_srcptr b);
+AZ_API void az_sub(az_ptr r, az_srcptr a, az_srcptr b);
+
 typedef struct { uint64_t s[4]; } az_rand_t;
 AZ_API void az_rand_init(az_rand_t * g, uint64_t seed);
 AZ_API uint64_t az_rand_u64(az_rand_t * g);
