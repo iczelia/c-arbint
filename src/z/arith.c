@@ -155,3 +155,109 @@ void az_abs(az_ptr r, az_srcptr a) {
   if (r != a) z_copy(z_room(r, ZN(a)), a->d, ZN(a));
   r->n = n < 0 ? -n : n;
 }
+
+static NOINLINE void mul_rest(az_ptr r, az_srcptr a, az_srcptr b);
+
+void az_mul(az_ptr r, az_srcptr a, az_srcptr b) { mul_rest(r, a, b); }
+
+static NOINLINE void mul_rest(az_ptr r, az_srcptr a, az_srcptr b) {
+  sz an = ZN(a), bn = ZN(b), rn;
+  int neg = (a->n ^ b->n) < 0;
+  lp rp;
+  TMP_DECL;
+  if (!an || !bn) { r->n = 0;  return; }
+  if (an < bn) { az_srcptr t = a;  a = b;  b = t;  SWAP(sz, an, bn); }
+  rn = an + bn;
+#if LB != 64
+  if (an == 1) {
+    limb h, l;
+    UMUL(h, l, a->d[0], b->d[0]);
+    rp = z_need(r, 2);
+    rp[0] = l;  rp[1] = h;
+    rn = 1 + (h != 0);
+    r->n = neg ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+    return;
+  }
+  if (bn == 1 && an == 2) {
+    limb x0 = a->d[0], x1 = a->d[1], y = b->d[0], h0, l0, h1, l1;
+    UMUL(h0, l0, x0, y);  UMUL(h1, l1, x1, y);
+    l1 += h0;  h1 += l1 < h0;
+    rp = z_need(r, 3);
+    rp[0] = l0;  rp[1] = l1;  rp[2] = h1;
+    rn = 2 + (h1 != 0);
+    r->n = neg ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+    return;
+  }
+  if (bn == 1) {
+    limb c, y = b->d[0];
+    rp = z_need(r, rn);
+    r->n = neg ? -(ptrdiff_t) an : (ptrdiff_t) an;
+    c = an_mul_1(rp, a->d, an, y);
+    if (c) {
+      an = ZN(r);
+      r->d[an] = c;
+      r->n += r->n < 0 ? -1 : 1;
+    }
+    return;
+  }
+#endif
+#if ARB_DLIMB
+  if (an == 2 && bn == 2) {
+    limb x0 = a->d[0], x1 = a->d[1], y0 = b->d[0], y1 = b->d[1], m1, m2;
+    dlimb p = (dlimb) x0 * y0, q = (dlimb) x1 * y0 + (limb) (p >> LB);
+    m1 = (limb) q;  m2 = (limb) (q >> LB);
+    q = (dlimb) x0 * y1 + m1;
+    rp = z_need(r, 4);
+    rp[0] = (limb) p;  rp[1] = (limb) q;
+    p = (dlimb) x1 * y1 + m2 + (limb) (q >> LB);
+    rp[2] = (limb) p;  rp[3] = (limb) (p >> LB);
+    rn = 4 - (rp[3] == 0);
+    r->n = neg ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+    return;
+  }
+#endif
+  if (r != a && r != b) {
+    int z = arb_clz(a->d[an - 1]) + arb_clz(b->d[bn - 1]);
+    rp = z_room(r, rn);
+    if (z != LB - 1) {
+      rn -= z >= LB;
+      r->n = neg ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+      if (a == b) an_sqr(rp, a->d, an);
+      else an_mul(rp, a->d, an, b->d, bn);
+      return;
+    }
+    if (a == b) an_sqr(rp, a->d, an);
+    else an_mul(rp, a->d, an, b->d, bn);
+  } else {
+    lp t;
+    TMP_MARK;
+    t = TMP_LIMBS(rn);
+    if (a == b) an_sqr(t, a->d, an);
+    else an_mul(t, a->d, an, b->d, bn);
+    rp = z_room(r, rn);
+    an_copy(rp, t, rn);
+    TMP_FREE;
+  }
+  rn -= rp[rn - 1] == 0;
+  r->n = neg ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+}
+
+void az_sqr(az_ptr r, az_srcptr a) {
+  sz an = ZN(a), rn = 2 * an;
+  lp rp;
+  TMP_DECL;
+  if (!an) { r->n = 0;  return; }
+  if (r != a) {
+    rp = z_room(r, rn);
+    an_sqr(rp, a->d, an);
+  } else {
+    lp t;
+    TMP_MARK;
+    t = TMP_LIMBS(rn);
+    an_sqr(t, a->d, an);
+    rp = z_room(r, rn);
+    an_copy(rp, t, rn);
+    TMP_FREE;
+  }
+  r->n = (ptrdiff_t) (rn - (rp[rn - 1] == 0));
+}

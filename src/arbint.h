@@ -109,6 +109,8 @@ AZ_API int az_cmpabs_u64(az_srcptr a, uint64_t b);
 
 AZ_API void az_add(az_ptr r, az_srcptr a, az_srcptr b);
 AZ_API void az_sub(az_ptr r, az_srcptr a, az_srcptr b);
+AZ_API void az_mul(az_ptr r, az_srcptr a, az_srcptr b);
+AZ_API void az_sqr(az_ptr r, az_srcptr a);
 AZ_API void az_add_u64(az_ptr r, az_srcptr a, uint64_t b);
 AZ_API void az_sub_u64(az_ptr r, az_srcptr a, uint64_t b);
 AZ_API void az_u64_sub(az_ptr r, uint64_t a, az_srcptr b);
