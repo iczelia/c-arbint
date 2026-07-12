@@ -261,3 +261,61 @@ void az_sqr(az_ptr r, az_srcptr a) {
   }
   r->n = (ptrdiff_t) (rn - (rp[rn - 1] == 0));
 }
+
+#if LB == 64
+static NOINLINE void mul_u64_short(az_ptr r, az_srcptr a, u64 b, int neg) {
+  ptrdiff_t as = a->n;
+  sz an = ZN(a);
+  limb c, l, x0, x1, h1, l1;
+  lp rp;
+  if (!an || !b) { r->n = 0;  return; }
+  x0 = a->d[0];
+  if (an == 1) {
+    UMUL(c, l, x0, b);
+    rp = z_need(r, 2);
+    rp[0] = l;  rp[1] = c;
+    an = 1 + (c != 0);
+    r->n = (as < 0) ^ neg ? -(ptrdiff_t) an : (ptrdiff_t) an;
+    return;
+  }
+  x1 = a->d[1];
+  UMUL(c, l, x0, b);
+  UMUL(h1, l1, x1, b);
+  l1 += c;  h1 += l1 < c;
+  rp = z_need(r, 3);
+  rp[0] = l;  rp[1] = l1;  rp[2] = h1;
+  an = an == 1 ? 1 + (l1 != 0) : 2 + (h1 != 0);
+  r->n = (as < 0) ^ neg ? -(ptrdiff_t) an : (ptrdiff_t) an;
+}
+#endif
+
+#if LB == 64
+static INLINE void mul_u64(az_ptr r, az_srcptr a, u64 b, int neg) {
+  sz an = ZN(a);
+  limb c;
+  lp rp;
+  if (an <= 2 || !b) { mul_u64_short(r, a, b, neg);  return; }
+  neg ^= a->n < 0;
+  rp = z_need(r, an + 1);
+  r->n = neg ? -(ptrdiff_t) an - 1 : (ptrdiff_t) an + 1;
+  rp += an;
+  c = an_mul_1(rp - an, a->d, an, b);
+  *rp = c;
+  if (UNLIKELY(!c)) r->n += r->n < 0 ? 1 : -1;
+}
+
+void az_mul_u64(az_ptr r, az_srcptr a, u64 b) { mul_u64(r, a, b, 0); }
+void az_mul_i64(az_ptr r, az_srcptr a, i64 b) {
+  mul_u64(r, a, b < 0 ? -(u64) b : (u64) b, b < 0);
+}
+#else
+void az_mul_u64(az_ptr r, az_srcptr a, u64 b) {
+  Z_U64(t, b);
+  az_mul(r, a, t);
+}
+
+void az_mul_i64(az_ptr r, az_srcptr a, i64 b) {
+  az_mul_u64(r, a, b < 0 ? -(u64) b : (u64) b);
+  if (b < 0) r->n = -r->n;
+}
+#endif

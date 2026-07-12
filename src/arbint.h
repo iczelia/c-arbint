@@ -115,6 +115,8 @@ AZ_API void az_add_u64(az_ptr r, az_srcptr a, uint64_t b);
 AZ_API void az_sub_u64(az_ptr r, az_srcptr a, uint64_t b);
 AZ_API void az_u64_sub(az_ptr r, uint64_t a, az_srcptr b);
 AZ_API void az_add_i64(az_ptr r, az_srcptr a, int64_t b);
+AZ_API void az_mul_u64(az_ptr r, az_srcptr a, uint64_t b);
+AZ_API void az_mul_i64(az_ptr r, az_srcptr a, int64_t b);
 AZ_API void az_neg(az_ptr r, az_srcptr a);
 AZ_API void az_abs(az_ptr r, az_srcptr a);
 
