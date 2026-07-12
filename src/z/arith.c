@@ -319,3 +319,78 @@ void az_mul_i64(az_ptr r, az_srcptr a, i64 b) {
   if (b < 0) r->n = -r->n;
 }
 #endif
+
+static NOINLINE void mul_2exp_any(az_ptr r, az_srcptr a, sz w, unsigned s) {
+  sz an = ZN(a), rn = an + w;
+  lp rp;
+  ptrdiff_t as = a->n;
+  if (an <= 2 && s) {
+    limb x = a->d[0], y = an > 1 ? a->d[1] : 0;
+    rp = z_need(r, rn + 1);
+    rp[w] = x << s;
+    if (an > 1) rp[w + 1] = (y << s) | (x >> (LB - s));
+    rp[rn] = (an > 1 ? y : x) >> (LB - s);
+    rn += rp[rn] != 0;
+    an_zero(rp, w);
+    r->n = as < 0 ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+    return;
+  }
+  rp = z_need(r, rn + 1);
+  if (s) {
+    limb c = an_lshift(rp + w, a->d, an, s);
+    rp[rn] = c;
+    rn += c != 0;
+  } else if (w) memmove(rp + w, a->d, an * sizeof (limb));
+  else if (rp != a->d) an_copy(rp, a->d, an);
+  an_zero(rp, w);
+  r->n = as < 0 ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+}
+
+void az_mul_2exp(az_ptr r, az_srcptr a, u64 k) {
+  sz an = ZN(a);
+  unsigned s = (unsigned) k;
+  if (k < LB && k && an && an <= 4) {
+    limb x = a->d[0], y = an > 1 ? a->d[1] : 0, t;
+    ptrdiff_t as = a->n;
+    lp rp;
+    if (an < 3) {
+      rp = z_need(r, 3);
+      rp[0] = x << s;
+      rp[1] = (y << s) | (x >> (LB - s));
+      rp[2] = t = y >> (LB - s);
+      an += (an > 1 ? t : rp[1]) != 0;
+    } else if (an == 3) {
+      limb w = a->d[2];
+      rp = z_need(r, 4);
+      rp[0] = x << s;
+      rp[1] = (y << s) | (x >> (LB - s));
+      rp[2] = (w << s) | (y >> (LB - s));
+      rp[3] = t = w >> (LB - s);
+      an += t != 0;
+    } else {
+      limb w = a->d[2], v = a->d[3];
+      rp = z_need(r, 5);
+      rp[0] = x << s;
+      rp[1] = (y << s) | (x >> (LB - s));
+      rp[2] = (w << s) | (y >> (LB - s));
+      rp[3] = (v << s) | (w >> (LB - s));
+      rp[4] = t = v >> (LB - s);
+      an += t != 0;
+    }
+    r->n = as < 0 ? -(ptrdiff_t) an : (ptrdiff_t) an;
+    return;
+  }
+  if (LIKELY(k < LB && k && an > 2)) {
+    ptrdiff_t as = a->n;
+    lp rp = z_need(r, an + 1);
+    clp ap = a->d;
+    limb c = ap[an - 1] >> (LB - s);
+    sz rn = an + (c != 0);
+    rp[an] = c;
+    r->n = as < 0 ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+    an_lshift(rp, ap, an, s);
+    return;
+  }
+  if (!an) { r->n = 0;  return; }
+  mul_2exp_any(r, a, (sz) (k / LB), (unsigned) (k % LB));
+}

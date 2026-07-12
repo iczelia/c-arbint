@@ -119,6 +119,7 @@ AZ_API void az_mul_u64(az_ptr r, az_srcptr a, uint64_t b);
 AZ_API void az_mul_i64(az_ptr r, az_srcptr a, int64_t b);
 AZ_API void az_neg(az_ptr r, az_srcptr a);
 AZ_API void az_abs(az_ptr r, az_srcptr a);
+AZ_API void az_mul_2exp(az_ptr r, az_srcptr a, uint64_t k);
 
 typedef struct { uint64_t s[4]; } az_rand_t;
 AZ_API void az_rand_init(az_rand_t * g, uint64_t seed);
