@@ -53,6 +53,12 @@ static void aors(az_ptr r, az_srcptr a, az_srcptr b, int flip) {
 void az_add(az_ptr r, az_srcptr a, az_srcptr b) { aors(r, a, b, 0); }
 void az_sub(az_ptr r, az_srcptr a, az_srcptr b) { aors(r, a, b, 1); }
 
+void z_addmag(az_ptr r, clp b, sz bn, int neg) {
+  az_struct v;
+  z_view(&v, b, bn, neg);
+  aors(r, r, &v, 0);
+}
+
 #if LB == 64
 static INLINE void aors_1(az_ptr r, az_srcptr a, limb b, int sub) {
   ptrdiff_t as = a->n;
@@ -319,6 +325,202 @@ void az_mul_i64(az_ptr r, az_srcptr a, i64 b) {
   if (b < 0) r->n = -r->n;
 }
 #endif
+
+static void addmul_gen(az_ptr r, az_srcptr a, az_srcptr b, int sub) {
+  sz an = ZN(a), bn = ZN(b), tn, rn;
+  int neg = ((a->n ^ b->n) < 0) ^ sub, big;
+  limb sb[16];
+  lp t = sb, rp;
+  TMP_DECL;
+  if (!an || !bn) return;
+  if (an < bn) { az_srcptr x = a;  a = b;  b = x;  SWAP(sz, an, bn); }
+  tn = an + bn;
+  big = tn > 16;
+  if (big) { TMP_MARK;  t = TMP_LIMBS(tn); }
+  if (bn == 1) t[an] = an_mul_1(t, a->d, an, b->d[0]);
+  else an_mul(t, a->d, an, b->d, bn);
+  tn -= t[tn - 1] == 0;
+  rn = ZN(r);
+  if (rn > tn) {
+    if ((r->n < 0) == neg) {
+      limb c;
+      rp = z_need(r, rn + 1);
+      c = an_add(rp, rp, rn, t, tn);
+      rp[rn] = c;
+      rn += c != 0;
+    } else {
+      rp = r->d;
+      an_sub(rp, rp, rn, t, tn);
+      while (!rp[rn - 1]) rn--;
+    }
+    r->n = r->n < 0 ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+  } else z_addmag(r, t, tn, neg);
+  if (big) TMP_FREE;
+}
+
+static NOINLINE void addmul_u64_any(az_ptr r, az_srcptr a, u64 b, int sub) {
+  Z_U64(t, b);
+  addmul_gen(r, a, t, sub);
+}
+
+#if LB == 64
+static INLINE void addmul_fin(az_ptr r, lp rp, sz an, sz rn, limb c) {
+  if (rn > an) c = an_add_1(rp + an, rp + an, rn - an, c);
+  rp[rn] = c;
+  rn += c != 0;
+  r->n = r->n < 0 ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+}
+
+static INLINE void submul_fin(az_ptr r, lp rp, sz an, sz rn, limb c) {
+  c = an_sub_1(rp + an, rp + an, rn - an, c);
+  if (UNLIKELY(c)) {
+    sz i;
+    for (i = 0; !rp[i]; i++) {}
+    rp[i] = -rp[i];
+    for (i++; i < rn; i++) rp[i] = ~rp[i];
+    r->n = -r->n;
+  }
+  while (!rp[rn - 1]) if (!--rn) break;
+  r->n = r->n < 0 ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+}
+#endif
+
+static NOINLINE void addmul_u64_gen(az_ptr r, az_srcptr a, u64 b, int sub) {
+#if LB == 64
+  sz an = ZN(a), rn = ZN(r);
+  int neg = (a->n < 0) ^ sub;
+  lp rp;
+  limb c, h, l, x;
+  sz i;
+  if (an && b && r != a && rn > an && ((r->n < 0) != neg)) {
+    rp = r->d;
+    if (an <= 3) {
+      c = 0;
+      for (i = 0; i < an; i++) {
+        UMUL(h, l, a->d[i], b);
+        l += c;  h += l < c;
+        x = rp[i];  rp[i] = x - l;  c = h + (x < l);
+      }
+    } else {
+      c = an_submul_1(rp, a->d, an, b);
+      rp = r->d;  rn = ZN(r);
+    }
+    submul_fin(r, rp, an, rn, c);
+    return;
+  }
+  if (an && b && r != a && rn >= an && ((r->n < 0) == neg)) {
+    rp = z_need(r, rn + 1);
+    if (an <= 3) {
+      c = 0;
+      for (i = 0; i < an; i++) {
+        UMUL(h, l, a->d[i], b);
+        l += c;  h += l < c;
+        x = rp[i];  l += x;  h += l < x;
+        rp[i] = l;  c = h;
+      }
+    } else {
+      c = an_addmul_1(rp, a->d, an, b);
+      rp = r->d;  rn = ZN(r);
+    }
+    addmul_fin(r, rp, an, rn, c);
+    return;
+  }
+#endif
+  addmul_u64_any(r, a, b, sub);
+}
+
+#if LB == 64
+static NOINLINE void addmul_kern(az_ptr r, az_srcptr a, sz an, u64 b) {
+  limb c = an_addmul_1(r->d, a->d, an, b);
+  addmul_fin(r, r->d, an, ZN(r), c);
+}
+
+static NOINLINE void submul_kern(az_ptr r, az_srcptr a, sz an, sz rn, u64 b) {
+  limb c = an_submul_1(r->d, a->d, an, b);
+  submul_fin(r, r->d, an, rn, c);
+}
+
+static NOINLINE void addmul_12(az_ptr r, az_srcptr a, sz an, sz rn, u64 b) {
+  lp rp = r->d;
+  limb c, h, l, x;
+  UMUL(c, l, a->d[0], b);
+  x = rp[0];  l += x;  c += l < x;  rp[0] = l;
+  if (an > 1) {
+    UMUL(h, l, a->d[1], b);
+    l += c;  h += l < c;
+    x = rp[1];  l += x;  h += l < x;  rp[1] = l;  c = h;
+  }
+  addmul_fin(r, rp, an, rn, c);
+}
+
+static NOINLINE void submul_12(az_ptr r, az_srcptr a, sz an, sz rn, u64 b) {
+  lp rp = r->d;
+  limb c, h, l, x;
+  UMUL(c, l, a->d[0], b);
+  x = rp[0];  rp[0] = x - l;  c += x < l;
+  if (an > 1) {
+    UMUL(h, l, a->d[1], b);
+    l += c;  h += l < c;
+    x = rp[1];  rp[1] = x - l;  c = h + (x < l);
+  }
+  submul_fin(r, rp, an, rn, c);
+}
+#endif
+
+void az_addmul_u64(az_ptr r, az_srcptr a, u64 b) {
+#if LB == 64
+  sz an = ZN(a), rn = ZN(r);
+  if (LIKELY(an && b && r != a)) {
+    if ((r->n ^ a->n) >= 0) {
+      if (LIKELY(rn >= an && r->cap > rn)) {
+        if (an < 3) addmul_12(r, a, an, rn, b);
+        else addmul_kern(r, a, an, b);
+        return;
+      }
+    } else if (LIKELY(rn > an || (rn == an && r->cap > rn))) {
+      if (rn == an) r->d[rn++] = 0;
+      if (an < 3) submul_12(r, a, an, rn, b);
+      else submul_kern(r, a, an, rn, b);
+      return;
+    }
+  }
+#endif
+  addmul_u64_gen(r, a, b, 0);
+}
+
+void az_submul_u64(az_ptr r, az_srcptr a, u64 b) {
+#if LB == 64
+  sz an = ZN(a), rn = ZN(r);
+  if (LIKELY(an && b && r != a)) {
+    if ((r->n ^ a->n) >= 0) {
+      if (LIKELY(rn > an || (rn == an && r->cap > rn))) {
+        if (rn == an) r->d[rn++] = 0;
+        if (an < 3) submul_12(r, a, an, rn, b);
+        else submul_kern(r, a, an, rn, b);
+        return;
+      }
+    } else if (LIKELY(rn >= an && r->cap > rn)) {
+      if (an < 3) addmul_12(r, a, an, rn, b);
+      else addmul_kern(r, a, an, b);
+      return;
+    }
+  }
+#endif
+  addmul_u64_gen(r, a, b, 1);
+}
+
+static void addmul(az_ptr r, az_srcptr a, az_srcptr b, int sub) {
+  if (b->n == 1 || b->n == -1) {
+    if (sub ^ (b->n < 0)) az_submul_u64(r, a, b->d[0]);
+    else az_addmul_u64(r, a, b->d[0]);
+  } else if (a->n == 1 || a->n == -1) {
+    if (sub ^ (a->n < 0)) az_submul_u64(r, b, a->d[0]);
+    else az_addmul_u64(r, b, a->d[0]);
+  } else addmul_gen(r, a, b, sub);
+}
+
+void az_addmul(az_ptr r, az_srcptr a, az_srcptr b) { addmul(r, a, b, 0); }
+void az_submul(az_ptr r, az_srcptr a, az_srcptr b) { addmul(r, a, b, 1); }
 
 static NOINLINE void mul_2exp_any(az_ptr r, az_srcptr a, sz w, unsigned s) {
   sz an = ZN(a), rn = an + w;

@@ -153,4 +153,6 @@ static INLINE void z_view(az_struct * v, clp p, sz n, int neg) {
   limb name##_l[2];  az_struct name[1]; \
   z_view(name, name##_l, z_u64(name##_l, (val)), 0)
 
+void z_addmag(az_ptr r, clp b, sz bn, int neg);
+
 #endif
