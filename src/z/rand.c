@@ -33,3 +33,44 @@ u64 az_rand_u64(az_rand_t * g) {
   s[2] ^= t;  s[3] = rotl(s[3], 45);
   return r;
 }
+
+void az_urandomb(az_ptr r, az_rand_t * g, size_t bits) {
+  sz n = (sz) ((bits + LB - 1) / LB), i;
+  lp p = z_room(r, n);
+#if LB == 64
+  Fi(n, p[i] = az_rand_u64(g));
+#else
+  Fi(n, p[i] = (limb) (az_rand_u64(g) >> 32));
+#endif
+  if (bits % LB) p[n - 1] &= ((limb) 1 << (bits % LB)) - 1;
+  z_fix(r, n, 0);
+}
+
+void az_urandomm(az_ptr r, az_rand_t * g, az_srcptr n) {
+  size_t bits = az_nbits(n);
+  az_t t;
+  if (n->n <= 0) arb_fatal("az_urandomm: bound not positive");
+  az_init(t);
+  do az_urandomb(t, g, bits); while (az_cmpabs(t, n) >= 0);
+  az_swap(r, t);
+  az_clear(t);
+}
+
+void az_rrandomb(az_ptr r, az_rand_t * g, size_t bits) {
+  sz n = (sz) ((bits + LB - 1) / LB);
+  size_t pos = bits;
+  int one = 1;
+  lp p;
+  if (!bits) { r->n = 0;  return; }
+  p = z_room(r, n);
+  an_zero(p, n);
+  while (pos) {
+    size_t len = (size_t) (az_rand_u64(g) % (bits < 64 ? bits : 64)) + 1, k;
+    if (len > pos) len = pos;
+    if (one) for (k = pos - len; k < pos; k++) p[k / LB] |= (limb)
+      1 << (k % LB);
+    pos -= len;
+    one ^= 1;
+  }
+  z_fix(r, n, 0);
+}

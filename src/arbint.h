@@ -130,6 +130,9 @@ AZ_API size_t az_nbits(az_srcptr a);
 typedef struct { uint64_t s[4]; } az_rand_t;
 AZ_API void az_rand_init(az_rand_t * g, uint64_t seed);
 AZ_API uint64_t az_rand_u64(az_rand_t * g);
+AZ_API void az_urandomb(az_ptr r, az_rand_t * g, size_t bits);
+AZ_API void az_urandomm(az_ptr r, az_rand_t * g, az_srcptr n);
+AZ_API void az_rrandomb(az_ptr r, az_rand_t * g, size_t bits);
 
 #ifdef __cplusplus
 }
