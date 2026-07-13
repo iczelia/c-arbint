@@ -1,0 +1,174 @@
+/*  Copyright (C) 2026 Kamila Szewczyk
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
+
+#include "n/n.h"
+#include <math.h>
+
+typedef struct { limb big;  int per, bits; } radix;
+
+static void radix_of(radix * r, int base) {
+  limb b = 1;
+  int k = 0;
+#if LB == 64
+  if (base == 10) {
+    r->big = UINT64_C(10000000000000000000);  r->per = 19;  r->bits = 0;
+    return;
+  }
+#endif
+  r->bits = 0;
+  if (!(base & (base - 1))) r->bits = arb_ctz((limb) base);
+  while (b <= LMAX / (limb) base) { b *= (limb) base;  k++; }
+  r->big = b;  r->per = k;
+}
+
+sz an_sizeinbase(clp a, sz n, int base) {
+  sz bits;
+  radix r;
+  n = an_norm(a, n);
+  if (!n) return 1;
+  bits = n * LB - (sz) arb_clz(a[n - 1]);
+  if (base == 10) return (sz) ((double) bits * 0.30102999566398121) + 1;
+  radix_of(&r, base);
+  if (r.bits) return (bits + (sz) r.bits - 1) / (sz) r.bits;
+  return (sz) ((double) bits * (log(2.0) / log((double) base))) + 1;
+}
+
+static const char DIG2[201] =
+  "0001020304050607080910111213141516171819202122232425262728293031323334353637"
+  "3839"
+  "4041424344454647484950515253545556575859606162636465666768697071727374757677"
+  "7879"
+  "8081828384858687888990919293949596979899";
+
+#if LB == 64
+static INLINE void dec4(char * s, unsigned v) {
+  unsigned h = v / 100;
+  memcpy(s, DIG2 + 2 * h, 2);  memcpy(s + 2, DIG2 + 2 * (v - h * 100), 2);
+}
+
+static INLINE void dec8(char * s, unsigned v) {
+  unsigned h = v / 10000;
+  dec4(s, h);  dec4(s + 4, v - h * 10000);
+}
+#endif
+
+static INLINE void chunk_chars(char * s, limb x, int base, int k,
+                               const char * tab) {
+#if LB == 64
+  if (base == 10) {
+    char t[20];
+    limb a = x / 100000000, a2 = a / 100000000;
+    unsigned c = (unsigned) (x - a * 100000000),
+           b = (unsigned) (a - a2 * 100000000), h = (unsigned) a2 / 100;
+    t[0] = (char) ('0' + h);
+    memcpy(t + 1, DIG2 + 2 * ((unsigned) a2 - h * 100), 2);
+    dec8(t + 3, b);  dec8(t + 11, c);
+    if (k == 19) memcpy(s, t, 19);
+    else memcpy(s, t + 19 - k, (size_t) k);
+    return;
+  }
+#endif
+  if (base == 10) {
+    while (k >= 2) {
+      limb q = x / 100;
+      unsigned d = (unsigned) (x - q * 100);
+      k -= 2;
+      memcpy(s + k, DIG2 + 2 * d, 2);
+      x = q;
+    }
+    if (k) s[0] = (char) ('0' + x);
+    return;
+  }
+  while (k--) { s[k] = tab[x % (limb) base];  x /= (limb) base; }
+}
+
+static INLINE int ndigits(limb x, int base) {
+  int k = 0;
+#if LB == 64
+  if (base == 10) {
+    static const limb P10[20] = {
+      UINT64_C(1), UINT64_C(10), UINT64_C(100), UINT64_C(1000), UINT64_C(10000),
+      UINT64_C(100000), UINT64_C(1000000), UINT64_C(10000000),
+      UINT64_C(100000000), UINT64_C(1000000000), UINT64_C(10000000000),
+      UINT64_C(100000000000), UINT64_C(1000000000000), UINT64_C(10000000000000),
+      UINT64_C(100000000000000), UINT64_C(1000000000000000),
+      UINT64_C(10000000000000000), UINT64_C(100000000000000000),
+      UINT64_C(1000000000000000000),
+      UINT64_C(10000000000000000000) };
+    if (!x) return 0;
+    k = ((LB - arb_clz(x)) * 1233) >> 12;
+    return k + (x >= P10[k]);
+  }
+#endif
+  while (x) { x /= (limb) base;  k++; }
+  return k;
+}
+
+static sz gs_basecase(char * s, lp a, sz n, int base, const radix * r, sz pad,
+                      const char * tab) {
+  char * buf, * e;
+  sz cap = 0, len;
+  limb top;
+  int k;
+  TMP_DECL;
+  n = an_norm(a, n);
+  TMP_MARK;
+  if (pad) { buf = s;  e = s + pad; }
+  else {
+    cap = (n * LB / (sz) arb_ilog2(r->big) + 2) * (sz) r->per;
+    buf = (char *) TMP_BYTES(cap);
+    e = buf + cap;
+  }
+  while (n > 1 || (n == 1 && a[0] >= r->big)) {
+    limb x = an_divrem_1(a, a, n, r->big);
+    n -= !a[n - 1];
+    e -= r->per;
+    chunk_chars(e, x, base, r->per, tab);
+  }
+  top = n ? a[0] : 0;
+  k = ndigits(top, base);
+  e -= k;
+  chunk_chars(e, top, base, k, tab);
+  if (pad) { memset(s, '0', (size_t) (e - s));  TMP_FREE;  return pad; }
+  if (e == buf + cap) { s[0] = '0';  TMP_FREE;  return 1; }
+  if (!k) while (*e == '0') e++;
+  len = (sz) (buf + cap - e);
+  memcpy(s, e, (size_t) len);
+  TMP_FREE;
+  return len;
+}
+
+static sz gs_pow2(char * s, clp a, sz n, int bits, const char * tab) {
+  sz nbits = n * LB - (sz) arb_clz(a[n - 1]),
+   nd = (nbits + (sz) bits - 1) / (sz) bits, i;
+  limb mask = ((limb) 1 << bits) - 1;
+  for (i = 0; i < nd; i++) {
+    sz bit = (nd - 1 - i) * (sz) bits, w = bit / LB;
+    unsigned o = (unsigned) (bit % LB);
+    limb v = a[w] >> o;
+    if (o + (unsigned) bits > LB && w + 1 < n) v |= a[w + 1] << (LB - o);
+    s[i] = tab[v & mask];
+  }
+  return nd;
+}
+
+sz an_get_str(char * s, int base, const char * tab, lp a, sz n) {
+  radix r;
+  n = an_norm(a, n);
+  if (!n) { s[0] = '0';  return 1; }
+  radix_of(&r, base);
+  if (r.bits) return gs_pow2(s, a, n, r.bits, tab);
+  return gs_basecase(s, a, n, base, &r, 0, tab);
+}
