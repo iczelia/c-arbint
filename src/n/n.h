@@ -184,6 +184,10 @@ static INLINE void an_sqr(lp r, clp a, sz n) { an_sqr_any(r, a, n); }
 void an_mul_n(lp r, clp a, clp b, sz n);
 
 sz an_get_str(char * s, int base, const char * tab, lp a, sz n);
+/*  s holds digit values, not characters.  */
+sz an_set_str(lp r, const u8 * s, sz len, int base);
+/*  base <= 10.  */
+sz an_set_str_text(lp r, const char * s, sz len, int base);
 sz an_sizeinbase(clp a, sz n, int base);
 
 #endif

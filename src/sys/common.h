@@ -208,6 +208,25 @@ static INLINE limb arb_inv(limb d) {
   if (UNLIKELY(d21r_ >= (d))) { d21r_ -= (d);  d21h_++; } \
   (r) = d21r_;  (q) = d21h_; } while (0)
 
+#if (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) || \
+    defined(_M_X64) || defined(_M_IX86) || defined(_M_ARM64)
+#define ARB_LE 1
+#else
+#define ARB_LE 0
+#endif
+
+static INLINE u64 arb_ld64le(const void * p) {
+  u64 x;
+#if ARB_LE
+  memcpy(&x, p, 8);
+#else
+  const unsigned char * b = (const unsigned char *) p;
+  x = (u64) b[0] | (u64) b[1] << 8 | (u64) b[2] << 16 | (u64) b[3] << 24 |
+      (u64) b[4] << 32 | (u64) b[5] << 40 | (u64) b[6] << 48 | (u64) b[7] << 56;
+#endif
+  return x;
+}
+
 /*  Calls the error handler.  */
 NORETURN void arb_fatal(const char * what);
 #define ARB_DIV0() arb_fatal("division by zero")

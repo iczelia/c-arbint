@@ -172,3 +172,71 @@ sz an_get_str(char * s, int base, const char * tab, lp a, sz n) {
   if (r.bits) return gs_pow2(s, a, n, r.bits, tab);
   return gs_basecase(s, a, n, base, &r, 0, tab);
 }
+
+#if LB == 64
+static INLINE u64 dig8(const u8 * s, unsigned off) {
+  u64 x = arb_ld64le(s) - off * UINT64_C(0x0101010101010101);
+  x = (x * 10 + (x >> 8)) & UINT64_C(0x00FF00FF00FF00FF);
+  x = (x * 100 + (x >> 16)) & UINT64_C(0x0000FFFF0000FFFF);
+  return (x * 10000 + (x >> 32)) & UINT64_C(0xFFFFFFFF);
+}
+#endif
+
+static sz ss_basecase(lp r, const u8 * s, sz len, int base, const radix * rx,
+                      unsigned off) {
+  sz rn = 0, i = 0, first = len % (sz) rx->per;
+  int j;
+  if (!first) first = (sz) rx->per;
+  while (i < len) {
+    sz take = i == 0 ? first : (sz) rx->per;
+    limb v = 0, m = 1, c;
+#if LB == 64
+    if (base == 10 && take == 19) {
+      v = (limb) dig8(s + i, off) * UINT64_C(100000000000) +
+          (limb) dig8(s + i + 8, off) * 1000 +
+          (limb) s[i + 16] * 100 + (limb) s[i + 17] * 10 + s[i + 18] - off *
+              111;
+      m = rx->big;
+    } else
+#endif
+    for (j = 0; j < (int) take; j++) {
+      v = v * (limb) base + s[i + (sz) j] - off;  m *= (limb) base;
+    }
+    i += take;
+    if (!rn) { if (v) { r[0] = v;  rn = 1; } continue; }
+    c = an_mul_1(r, r, rn, m);
+    c += an_add_1(r, r, rn, v);
+    if (c) r[rn++] = c;
+  }
+  return rn;
+}
+
+static sz ss_pow2(lp r, const u8 * s, sz len, int bits, unsigned off) {
+  sz rn = (len * (sz) bits + LB - 1) / LB, i;
+  an_zero(r, rn);
+  for (i = 0; i < len; i++) {
+    sz bit = (len - 1 - i) * (sz) bits, w = bit / LB;
+    unsigned o = (unsigned) (bit % LB);
+    limb v = s[i] - off;
+    r[w] |= v << o;
+    if (o + (unsigned) bits > LB) r[w + 1] |= v >> (LB - o);
+  }
+  return an_norm(r, rn);
+}
+
+static sz set_str(lp r, const u8 * s, sz len, int base, unsigned off) {
+  radix rx;
+  while (len && *s == off) { s++;  len--; }
+  if (!len) return 0;
+  radix_of(&rx, base);
+  if (rx.bits) return ss_pow2(r, s, len, rx.bits, off);
+  return ss_basecase(r, s, len, base, &rx, off);
+}
+
+sz an_set_str(lp r, const u8 * s, sz len, int base) {
+  return set_str(r, s, len, base, 0);
+}
+
+sz an_set_str_text(lp r, const char * s, sz len, int base) {
+  return set_str(r, (const u8 *) s, len, base, '0');
+}
