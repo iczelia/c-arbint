@@ -227,6 +227,16 @@ static INLINE u64 arb_ld64le(const void * p) {
   return x;
 }
 
+static INLINE void arb_st64le(void * p, u64 x) {
+#if ARB_LE
+  memcpy(p, &x, 8);
+#else
+  unsigned char * b = (unsigned char *) p;
+  int i;
+  for (i = 0; i < 8; i++) b[i] = (unsigned char) (x >> 8 * i);
+#endif
+}
+
 /*  Calls the error handler.  */
 NORETURN void arb_fatal(const char * what);
 #define ARB_DIV0() arb_fatal("division by zero")
