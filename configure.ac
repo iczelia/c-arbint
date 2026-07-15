@@ -58,6 +58,45 @@ AS_IF([test "x$enable_asm" = xno],
   [AC_DEFINE([ARB_NO_ASM], [1], [Define to build the portable kernels only])
    arb_is_x64=no])
 
+dnl  GNU MP is used by the tests and benchmarks only.
+AC_ARG_WITH([gmp],
+  [AS_HELP_STRING([--with-gmp=PREFIX],
+    [test and benchmark against the GNU MP at PREFIX (default: the system's, if any)])],
+  [], [with_gmp=check])
+GMP_CPPFLAGS=""
+GMP_LIBS=""
+arb_gmp=no
+if test "x$with_gmp" != xno; then
+  arb_save_CPPFLAGS=$CPPFLAGS
+  arb_save_LIBS=$LIBS
+  if test "x$with_gmp" != xcheck && test "x$with_gmp" != xyes; then
+    GMP_CPPFLAGS="-I$with_gmp/include"
+    if test -f "$with_gmp/lib/libgmp.a"; then
+      GMP_LIBS="$with_gmp/lib/libgmp.a"
+    else
+      GMP_LIBS="-L$with_gmp/lib -lgmp"
+    fi
+  else
+    GMP_LIBS="-lgmp"
+  fi
+  CPPFLAGS="$CPPFLAGS $GMP_CPPFLAGS"
+  LIBS="$GMP_LIBS $LIBS"
+  AC_MSG_CHECKING([for GNU MP])
+  AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <gmp.h>]],
+                                  [[mpz_t a; mpz_init(a); mpz_clear(a);]])],
+    [arb_gmp=yes], [arb_gmp=no])
+  AC_MSG_RESULT([$arb_gmp])
+  CPPFLAGS=$arb_save_CPPFLAGS
+  LIBS=$arb_save_LIBS
+  if test "x$arb_gmp" = xno && test "x$with_gmp" != xcheck; then
+    AC_MSG_ERROR([GNU MP not found at $with_gmp])
+  fi
+fi
+AS_IF([test "x$arb_gmp" = xno], [GMP_CPPFLAGS=""; GMP_LIBS=""])
+AC_SUBST([GMP_CPPFLAGS])
+AC_SUBST([GMP_LIBS])
+AM_CONDITIONAL([ARB_GMP], [test "x$arb_gmp" = xyes])
+
 AX_APPEND_COMPILE_FLAGS([-Wall -Wextra -Wshadow -Wpointer-arith -Wwrite-strings \
   -Wmissing-prototypes -Wstrict-prototypes -Wredundant-decls \
   -Wno-unused-parameter -Wvla -Wformat=2 -Wundef], [ARB_WARN_CFLAGS])
@@ -85,4 +124,5 @@ AC_OUTPUT
 AC_MSG_NOTICE([
   c-arbint $PACKAGE_VERSION
   x86-64 kernels:    $arb_is_x64
+  GNU MP for tests:  $arb_gmp
 ])
