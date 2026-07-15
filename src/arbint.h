@@ -85,6 +85,9 @@ AZ_API void az_swap(az_ptr a, az_ptr b);
 AZ_API void az_set(az_ptr r, az_srcptr a);
 AZ_API void az_set_u64(az_ptr r, uint64_t v);
 AZ_API void az_set_i64(az_ptr r, int64_t v);
+/*  base is 2 to 62, or 0 to read a C prefix.
+    Returns 0, or -1 on bad input.  */
+AZ_API int az_set_str(az_ptr r, const char * s, int base);
 AZ_API void az_init_set(az_ptr r, az_srcptr a);
 AZ_API void az_init_set_u64(az_ptr r, uint64_t v);
 AZ_API void az_init_set_i64(az_ptr r, int64_t v);

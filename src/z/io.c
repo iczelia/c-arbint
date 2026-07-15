@@ -16,6 +16,23 @@
 #include "z/z.h"
 #include <ctype.h>
 
+static u8 dval[2][256];
+static int dval_ready;
+
+static void dval_make(void) {
+  int t, c;
+  for (t = 0; t < 2; t++)
+    for (c = 0; c < 256; c++) {
+      int v = 0xFF;
+      if (c >= '0' && c <= '9') v = c - '0';
+      else if (c >= 'A' && c <= 'Z') v = c - 'A' + 10;
+      else if (c >= 'a' && c <= 'z') v = c - 'a' + (t ? 36 : 10);
+      else if (isspace(c)) v = 0xFE;
+      dval[t][c] = (u8) v;
+    }
+  __atomic_store_n(&dval_ready, 1, __ATOMIC_RELEASE);
+}
+
 #if LB == 64
 #define HX_L UINT64_C(0x0101010101010101)
 
@@ -30,6 +47,52 @@ static INLINE u64 hex8(u32 v, u64 c) {
 }
 
 #endif
+
+int az_set_str(az_ptr r, const char * s, int base) {
+  int neg = 0, v;
+  sz len, i, cap, rn;
+  u8 * dig;
+  lp t;
+  TMP_DECL;
+  if (base != 0 && (base < 2 || base > 62)) return -1;
+  if ((unsigned) (*s - '0') >= 10) {
+    while (isspace((unsigned char) *s)) s++;
+    if (*s == '-') { neg = 1;  s++; }
+  }
+  if (!__atomic_load_n(&dval_ready, __ATOMIC_ACQUIRE)) dval_make();
+  if (dval[base > 36][(unsigned char) *s] >= (base ? base : 10)) return -1;
+  if (!base) {
+    base = 10;
+    if (*s == '0') {
+      if (s[1] == 'x' || s[1] == 'X') { base = 16;  s += 2; }
+      else if (s[1] == 'b' || s[1] == 'B') { base = 2;  s += 2; }
+      else { base = 8;  s++; }
+      if (!*s) { r->n = 0;  return 0; }
+    }
+  }
+  len = (sz) strlen(s);
+  TMP_MARK;
+  dig = TMP_BYTES(len + 1);
+  cap = 0;
+  { const u8 * tv = dval[base > 36];
+    u8 bad = 0;
+    for (i = 0; i < len; i++) {
+      u8 x = tv[(unsigned char) s[i]];
+      if (x == 0xFE) continue;
+      bad |= (u8) (x >= (u8) base);
+      dig[cap++] = x;
+    }
+    if (bad) { TMP_FREE;  return -1; }
+  }
+  (void) v;
+  if (!cap) { r->n = 0;  TMP_FREE;  return 0; }
+  rn = (sz) ((double) cap * 5.96 / LB) + 2;
+  t = TMP_LIMBS(rn);
+  rn = an_set_str(t, dig, cap, base);
+  z_setmag(r, t, rn, neg);
+  TMP_FREE;
+  return 0;
+}
 
 size_t az_sizeinbase(az_srcptr a, int base) {
   ptrdiff_t s = a->n;
