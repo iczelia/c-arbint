@@ -102,6 +102,7 @@ AZ_API char * az_get_str(char * s, int base, az_srcptr a);
 AZ_API size_t az_sizeinbase(az_srcptr a, int base);
 AZ_API int az_fits_u64(az_srcptr a);
 AZ_API int az_fits_i64(az_srcptr a);
+AZ_API size_t az_out_str(FILE * f, int base, az_srcptr a);
 
 AZ_API int az_cmp(az_srcptr a, az_srcptr b);
 AZ_API int az_cmpabs(az_srcptr a, az_srcptr b);

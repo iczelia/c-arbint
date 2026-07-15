@@ -168,3 +168,15 @@ char * az_get_str(char * s, int base, az_srcptr a) {
   }
   return s;
 }
+
+size_t az_out_str(FILE * f, int base, az_srcptr a) {
+  char * s;
+  size_t n, w;
+  if (!f) f = stdout;
+  s = az_get_str(NULL, base, a);
+  if (!s) return 0;
+  n = strlen(s);
+  w = fwrite(s, 1, n, f);
+  arb_free(s, (sz) n + 1);
+  return w;
+}
