@@ -26,6 +26,7 @@
 *.so.*
 *.wasm
 /tests/t_n
+/tests/t_z
 
 # Test artifacts
 /test-suite.log
