@@ -27,6 +27,7 @@
 *.wasm
 /tests/t_n
 /tests/t_z
+/tests/t_gmp
 
 # Test artifacts
 /test-suite.log

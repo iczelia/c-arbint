@@ -47,4 +47,21 @@ T_UNUSED static uint64_t t_env(const char * name, uint64_t def) {
   return e && *e ? strtoull(e, NULL, 0) : def;
 }
 
+T_UNUSED static void t_rand(az_ptr r, az_rand_t * g, size_t maxlimbs, int sgn) {
+  uint64_t x = az_rand_u64(g);
+  size_t bits = (size_t) (az_rand_u64(g) % (maxlimbs * AZ_LIMB_BITS + 1));
+  if ((x & 15) == 0) bits = (size_t) (x >> 8) % 8;
+  if (x & 16) az_rrandomb(r, g, bits);
+  else az_urandomb(r, g, bits);
+  if (sgn && (x & 32)) az_neg(r, r);
+}
+
+T_UNUSED static size_t t_size(az_rand_t * g, size_t big) {
+  uint64_t x = az_rand_u64(g) % 100;
+  if (x < 50) return 1 + (size_t) (az_rand_u64(g) % 8);
+  if (x < 80) return 1 + (size_t) (az_rand_u64(g) % 60);
+  if (x < 95) return 1 + (size_t) (az_rand_u64(g) % 400);
+  return 1 + (size_t) (az_rand_u64(g) % big);
+}
+
 #endif

@@ -1,0 +1,174 @@
+/*  Copyright (C) 2026 Kamila Szewczyk
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
+
+#include "t_harness.h"
+#include <gmp.h>
+#include <math.h>
+
+static void to_mpz(mpz_t m, az_srcptr a) {
+  mpz_import(m, az_size(a), -1, sizeof (az_limb), 0, 0, az_limbs(a));
+  if (az_sgn(a) < 0) mpz_neg(m, m);
+}
+
+static void set_u64(mpz_ptr m, uint64_t v) { mpz_import(m, 1, -1, sizeof v, 0, 0, &v); }
+
+static void set_i64(mpz_ptr m, int64_t v) {
+  set_u64(m, v < 0 ? -(uint64_t) v : (uint64_t) v);
+  if (v < 0) mpz_neg(m, m);
+}
+
+static uint64_t low64(mpz_srcptr m) {
+  uint64_t v = mpz_getlimbn(m, 0);
+  if (GMP_LIMB_BITS == 32) v |= (uint64_t) mpz_getlimbn(m, 1) << 16 << 16;
+  return v;
+}
+
+static int fits64(mpz_srcptr m) { return mpz_sizeinbase(m, 2) <= 64; }
+
+static int same(az_srcptr a, mpz_srcptr m) {
+  size_t n = az_size(a);
+  if (az_sgn(a) != mpz_sgn(m) || n != mpz_size(m)) return 0;
+  return !n || !memcmp(az_limbs(a), mpz_limbs_read(m), n * sizeof (az_limb));
+}
+
+static void from_mpz(az_ptr a, mpz_srcptr m) {
+  char * s = mpz_get_str(NULL, 16, m);
+  az_set_str(a, s, 16);
+  free(s);
+}
+
+static void show(const char * what, az_srcptr a, mpz_srcptr m) {
+  char * s = az_get_str(NULL, 16, a), * t = mpz_get_str(NULL, 16, m);
+  fprintf(stderr, "  %s: arbint %.160s\n", what, s);
+  fprintf(stderr, "  %s: gmp    %.160s\n", what, t);
+  free(s);  free(t);
+}
+
+#define SAME(a, m, ...) do { t_count++;  if (!same((a), (m))) { t_fail++; \
+  if (t_fail < 2000) { fprintf(stderr, "%s:%d: mismatch: ", __FILE__, __LINE__); \
+  fprintf(stderr, __VA_ARGS__);  fputc('\n', stderr); \
+  if (t_fail < 20) show("result", (a), (m)); } } } while (0)
+
+static az_rand_t g;
+static size_t big;
+
+int main(void) {
+  uint64_t seed = t_env("ARB_SEED", 1), iters = t_env("ARB_ITERS", 3000), it;
+  az_t a, b, c, d, q, r, x, y;
+  mpz_t A, B, C, D, Q, R, X, Y, U, T;
+  big = (size_t) t_env("ARB_BIG", 3000);
+  az_rand_init(&g, seed);
+  az_inits(a, b, c, d, q, r, x, y, NULL);
+  mpz_inits(A, B, C, D, Q, R, X, Y, U, T, NULL);
+  for (it = 0; it < iters; it++) {
+    size_t an = t_size(&g, big), bn = t_size(&g, big);
+    uint64_t u = az_rand_u64(&g), u2 = az_rand_u64(&g);
+    unsigned k = (unsigned) (az_rand_u64(&g) % 300);
+    if (u2 & 1) u >>= (u2 >> 1) % 64;
+    t_rand(a, &g, an, 1);  t_rand(b, &g, bn, 1);  t_rand(c, &g, 1 + an % 8, 1);
+    to_mpz(A, a);  to_mpz(B, b);  to_mpz(C, c);  set_u64(U, u);
+
+    az_add(x, a, b);  mpz_add(X, A, B);  SAME(x, X, "add %zu %zu", an, bn);
+    az_sub(x, a, b);  mpz_sub(X, A, B);  SAME(x, X, "sub");
+    az_set(x, a);  az_add(x, x, x);  mpz_add(X, A, A);  SAME(x, X, "add aliased");
+    az_set(x, a);  az_sub(x, b, x);  mpz_sub(X, B, A);  SAME(x, X, "sub aliased");
+    az_mul(x, a, b);  mpz_mul(X, A, B);  SAME(x, X, "mul %zu %zu", an, bn);
+    az_set(x, a);  az_mul(x, x, b);  SAME(x, X, "mul aliased");
+    az_set(x, a);  az_mul(x, x, x);  mpz_mul(X, A, A);  SAME(x, X, "mul self %zu", an);
+    az_sqr(x, b);  mpz_mul(X, B, B);  SAME(x, X, "sqr %zu", bn);
+    az_set(x, c);  az_addmul(x, a, b);  mpz_set(X, C);  mpz_addmul(X, A, B);  SAME(x, X, "addmul");
+    az_set(x, c);  az_submul(x, a, b);  mpz_set(X, C);  mpz_submul(X, A, B);  SAME(x, X, "submul");
+    az_set(x, b);  az_addmul_u64(x, a, u);  mpz_set(X, B);  mpz_addmul(X, A, U);  SAME(x, X, "addmul_u64");
+    az_set(x, b);  az_submul_u64(x, a, u);  mpz_set(X, B);  mpz_submul(X, A, U);  SAME(x, X, "submul_u64");
+    az_mul_u64(x, a, u);  mpz_mul(X, A, U);  SAME(x, X, "mul_u64");
+    az_add_u64(x, a, u);  mpz_add(X, A, U);  SAME(x, X, "add_u64");
+    az_sub_u64(x, a, u);  mpz_sub(X, A, U);  SAME(x, X, "sub_u64");
+    az_u64_sub(x, u, a);  mpz_sub(X, U, A);  SAME(x, X, "u64_sub");
+    az_mul_2exp(x, a, k);  mpz_mul_2exp(X, A, k);  SAME(x, X, "mul_2exp %u", k);
+    az_set(x, a);  az_mul_2exp(x, x, k);  SAME(x, X, "mul_2exp aliased");
+    az_neg(x, a);  mpz_neg(X, A);  SAME(x, X, "neg");
+    CHECK(az_cmp(a, b) == (mpz_cmp(A, B) > 0) - (mpz_cmp(A, B) < 0));
+    CHECK(az_cmpabs(a, b) == (mpz_cmpabs(A, B) > 0) - (mpz_cmpabs(A, B) < 0));
+    az_mul_i64(x, a, (int64_t) u);  set_i64(X, (int64_t) u);  mpz_mul(X, A, X);  SAME(x, X, "mul_i64");
+
+    if (az_sgn(b)) {
+      SAME(q, Q, "tdiv q %zu %zu", an, bn);  SAME(r, R, "tdiv r %zu %zu", an, bn);
+      az_mul(y, b, c);  az_add_u64(y, y, u2 & 3);  if (u2 & 4) az_sub_u64(y, y, u2 & 7);
+      if (u2 & 8) az_add(y, y, b);
+      if (u2 & 16) az_sub(y, y, b);
+      to_mpz(Y, y);
+    }
+    if (u) {
+      uint64_t r1, r2;
+      CHECK(r1 == r2);  SAME(q, Q, "tdiv_qr_u64");  SAME(r, R, "tdiv_qr_u64 r");
+      CHECK(r1 == r2);  SAME(q, Q, "fdiv_qr_u64");  SAME(r, R, "fdiv_qr_u64 r");
+      CHECK(r1 == r2);  SAME(q, Q, "cdiv_q_u64");
+    }
+
+    az_abs(x, a);  mpz_abs(X, A);
+    az_sqr(y, q);  mpz_mul(Y, Q, Q);
+
+    az_mul(y, a, c);  az_mul(d, b, c);  to_mpz(Y, y);  to_mpz(D, d);
+    SAME(x, X, "gcdext g %zu %zu", an, bn);  SAME(q, Q, "gcdext s");  SAME(r, R, "gcdext t");
+    if (it % 64 == 0) {
+      to_mpz(Y, y);
+      az_abs(d, c);  az_mul_2exp(d, d, 3);  az_add_u64(d, d, 5);  to_mpz(D, d);
+    }
+
+    CHECK(az_nbits(a) == (az_sgn(a) ? mpz_sizeinbase(A, 2) : 0));
+
+    { static const int bases[] = { 2, 3, 7, 8, 10, 16, 36, 62, -16 };
+      int base = bases[it % 9];
+      char * s1 = az_get_str(NULL, base, a), * s2 = mpz_get_str(NULL, base, A);
+      size_t sz1 = az_sizeinbase(a, base), len = strlen(s2) - (mpz_sgn(A) < 0);
+      CHECK_MSG(!strcmp(s1, s2), "get_str base %d size %zu", base, an);
+      CHECK_MSG(sz1 >= len && sz1 <= len + 1, "sizeinbase %d: %zu vs %zu", base, sz1, len);
+      CHECK(az_set_str(x, s2, base < 0 ? -base : base) == 0);
+      SAME(x, A, "set_str base %d", base);
+      free(s1);  free(s2);
+    }
+  }
+
+  for (it = 0; it < 300; it++) {
+    unsigned long n = (unsigned long) (az_rand_u64(&g) % (it < 250 ? 200 : it < 296 ? 5000 : 300000));
+    az_set_i64(y, -(int64_t) n);  mpz_set_si(Y, -(long) n);
+  }
+  { static const char * odd[] = { "", "-", "0", "-0", "  12", "1 2", "- 1", "0x", "0b", "0x 1",
+      " -12 3", "1 ", "18446744073709551616", "99999999999999999999", NULL };
+    char sb[200];
+    size_t len, v, i;
+    for (len = 1; len <= 175; len++)
+      for (v = 0; v < 12; v++) {
+        size_t k = 0;
+        if (v % 4 == 1) sb[k++] = '-';
+        for (i = 0; i < len; i++) sb[k++] = (char) ('0' + (v == 2 ? 9 : v == 3 && i < len / 2 ? 0 : az_rand_u64(&g) % 10));
+        sb[k] = 0;
+        if (v == 5) sb[az_rand_u64(&g) % k] = "x .:/a\t"[az_rand_u64(&g) % 7];
+        if (v == 7 && k > 2) sb[1 + az_rand_u64(&g) % (k - 2)] = ' ';
+        t_count++;
+        if (az_set_str(x, sb, 10) != mpz_set_str(X, sb, 10)) { t_fail++;  fprintf(stderr, "set_str rc [%s]\n", sb); }
+        else if (mpz_set_str(X, sb, 10) == 0) SAME(x, X, "set_str [%s]", sb);
+      }
+    for (i = 0; odd[i]; i++) {
+      int b0 = az_set_str(x, odd[i], 0), m0 = mpz_set_str(X, odd[i], 0);
+      t_count++;
+      if (b0 != m0) { t_fail++;  fprintf(stderr, "set_str base 0 rc [%s]\n", odd[i]); }
+      else if (!m0) SAME(x, X, "set_str base 0 [%s]", odd[i]);
+    }
+  }
+  az_clears(a, b, c, d, q, r, x, y, NULL);
+  mpz_clears(A, B, C, D, Q, R, X, Y, U, T, NULL);
+  return t_finish("t_gmp");
+}
