@@ -25,6 +25,7 @@
 *.so
 *.so.*
 *.wasm
+/bench/b_ops
 /tests/t_n
 /tests/t_z
 /tests/t_gmp

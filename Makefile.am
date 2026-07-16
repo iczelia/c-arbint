@@ -22,6 +22,7 @@ AM_CPPFLAGS = -I$(top_builddir) -I$(top_srcdir)/src
 pkgconfigdir = $(libdir)/pkgconfig
 pkgconfig_DATA = c-arbint.pc
 include_HEADERS = src/arbint.h
+CLEANFILES =
 
 ##  Sources by directory.
 ARB_SYS = src/sys/mem.c src/sys/cpu.c
@@ -49,7 +50,17 @@ tests_t_gmp_CPPFLAGS = $(AM_CPPFLAGS) $(GMP_CPPFLAGS)
 tests_t_gmp_LDADD = libarbint.a $(GMP_LIBS)
 endif
 
+##  Benchmarks against GNU MP.
+EXTRA_PROGRAMS = bench/b_ops
+bench_b_ops_SOURCES = bench/b_ops.c
+bench_b_ops_CPPFLAGS = $(AM_CPPFLAGS) $(GMP_CPPFLAGS)
+bench_b_ops_LDADD = libarbint.a $(GMP_LIBS)
+bench: bench/b_ops$(EXEEXT)
+CLEANFILES += $(EXTRA_PROGRAMS)
+
 EXTRA_DIST = bootstrap README.md build-aux/version.sh
+
+.PHONY: bench
 
 dist-hook:
 	@echo '$(VERSION)' > "$(distdir)/.tarball-version"

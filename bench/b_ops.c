@@ -1,0 +1,143 @@
+/*  Copyright (C) 2026 Kamila Szewczyk
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
+
+#define _POSIX_C_SOURCE 200809L
+#include <gmp.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "arbint.h"
+
+static double now(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (double) t.tv_sec * 1e9 + (double) t.tv_nsec;
+}
+
+#define CALIB(it, ...) do { long k_;  double t0_; \
+  for (it = 1;; it *= 2) { t0_ = now();  for (k_ = 0; k_ < it; k_++) { __VA_ARGS__; } \
+    if (now() - t0_ > 2e6) break; } } while (0)
+
+#define TIMEN(best, it, ...) do { long k_;  double t0_ = now(), d_; \
+  for (k_ = 0; k_ < (it); k_++) { __VA_ARGS__; } \
+  d_ = (now() - t0_) / (double) (it);  if (d_ < (best)) (best) = d_; } while (0)
+
+static const char * only;
+static double geo_sum;
+static int geo_n;
+
+static void report(const char * op, long n, double ta, double tg) {
+  printf("%-10s %8ld %14.1f %14.1f %7.2f%s\n", op, n, ta, tg, tg / ta, tg / ta < 1 ? "  <--" : "");
+  fflush(stdout);
+  geo_sum += __builtin_log(tg / ta);
+  geo_n++;
+}
+
+#define OP(name, arb, gmp) do { if (!only || !strcmp(only, name)) { \
+  double ta_ = 1e300, tg_ = 1e300;  long it_;  int rep_; \
+  CALIB(it_, arb); \
+  for (rep_ = 0; rep_ < 7; rep_++) { TIMEN(ta_, it_, arb);  TIMEN(tg_, it_, gmp); } \
+  report(name, n, ta_, tg_); } } while (0)
+
+static void to_mpz(mpz_t m, az_srcptr a) {
+  mpz_import(m, az_size(a), -1, sizeof (az_limb), 0, 0, az_limbs(a));
+  if (az_sgn(a) < 0) mpz_neg(m, m);
+}
+
+volatile uint64_t sink;
+
+#define ROTMAX 4096
+#define Fj(n, ...) for (j = 0; j < (n); j++) { __VA_ARGS__; }
+static az_t ra[ROTMAX], rb[ROTMAX];
+static mpz_t RA[ROTMAX], RB[ROTMAX];
+static int ROT;
+
+int main(int argc, char ** argv) {
+  static const long ns[] = { 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 100, 200, 500,
+                             1000, 3000, 10000, 30000, 100000, 300000, 1000000 };
+  long maxn = argc > 2 ? atol(argv[2]) : 100000;
+  size_t i;
+  az_rand_t g;
+  only = argc > 1 && strcmp(argv[1], "all") ? argv[1] : NULL;
+  az_rand_init(&g, 42);
+  printf("%-10s %8s %14s %14s %7s\n", "op", "limbs", "arbint ns", "gmp ns", "ratio");
+  for (i = 0; i < sizeof ns / sizeof *ns && ns[i] <= maxn; i++) {
+    long n = ns[i];
+    az_t a, b, c, d, e, r, q, s;
+    mpz_t A, B, C, D, E, R, Q, S;
+    char * str = malloc((size_t) n * 20 + 10);
+    uint64_t u = UINT64_C(0x123456789abcdef);
+    az_inits(a, b, c, d, e, r, q, s, NULL);
+    mpz_inits(A, B, C, D, E, R, Q, S, NULL);
+    az_mul(c, a, b);  az_set(e, c);  az_add(c, c, a);
+    to_mpz(A, a);  to_mpz(B, b);  to_mpz(C, c);  to_mpz(D, d);  to_mpz(E, e);
+    OP("add", az_add(r, a, b), mpz_add(R, A, B));
+    OP("sub", az_sub(r, a, b), mpz_sub(R, A, B));
+    OP("mul", az_mul(r, a, b), mpz_mul(R, A, B));
+    OP("mul3:1", az_mul(r, a, d), mpz_mul(R, A, D));
+    OP("sqr", az_sqr(r, a), mpz_mul(R, A, A));
+    OP("mul_1", az_mul_u64(r, a, u), mpz_mul_ui(R, A, u));
+    OP("addmul_1", az_addmul_u64(r, a, u), mpz_addmul_ui(R, A, u));
+    az_set(r, a);  mpz_set(R, A);
+    OP("shl", az_mul_2exp(r, a, 13), mpz_mul_2exp(R, A, 13));
+    ROT = (int) (n >= 4096 ? 16 : n >= 256 ? 64 : n >= 16 ? 1024 : ROTMAX);
+#define RA_ ra[k_ % ROT]
+#define RB_ rb[k_ % ROT]
+#define GA_ RA[k_ % ROT]
+#define GB_ RB[k_ % ROT]
+    if (n <= 100000) {
+      OP("get_str", az_get_str(str, 10, a), mpz_get_str(str, 10, A));
+      az_get_str(str, 10, a);
+      OP("set_str", az_set_str(r, str, 10), mpz_set_str(R, str, 10));
+    }
+    { az_t w1, w2, h, nb, na;
+      mpz_t W1, W2, H, NB, NA;
+      az_inits(w1, w2, h, nb, na, NULL);  mpz_inits(W1, W2, H, NB, NA, NULL);
+      az_neg(nb, b);  az_neg(na, a);
+      to_mpz(W1, w1);  to_mpz(W2, w2);  to_mpz(H, h);  to_mpz(NB, nb);  to_mpz(NA, na);
+      OP("mul_z1", az_mul(r, a, w1), mpz_mul(R, A, W1));
+      OP("mul_z2", az_mul(r, a, w2), mpz_mul(R, A, W2));
+      OP("mul2:1", az_mul(r, a, h), mpz_mul(R, A, H));
+      OP("add_z1", az_add(r, a, w1), mpz_add(R, A, W1));
+      OP("sub_z1", az_sub(r, a, w1), mpz_sub(R, A, W1));
+      OP("add_neg", az_add(r, a, nb), mpz_add(R, A, NB));
+      az_set(r, a);  mpz_set(R, A);
+      OP("addmul_z1", az_addmul(r, a, w1), mpz_addmul(R, A, W1));
+      OP("cmp", sink += (uint64_t) az_cmp(a, b), sink += (uint64_t) mpz_cmp(A, B));
+      OP("add_u64", az_add_u64(r, a, u), mpz_add_ui(R, A, u));
+      OP("sub_u64", az_sub_u64(r, a, u), mpz_sub_ui(R, A, u));
+      OP("cmpabs", sink += (uint64_t) az_cmpabs(a, nb), sink += (uint64_t) mpz_cmpabs(A, NB));
+      az_set(r, a);  mpz_set(R, A);
+      OP("submul_z1", az_submul(r, a, w1), mpz_submul(R, A, W1));
+      az_set(r, a);  mpz_set(R, A);
+      OP("submul2:1", az_submul(r, a, h), mpz_submul(R, A, H));
+      az_mul_u64(s, a, u);  to_mpz(S, s);
+      OP("sizeinbase", sink += az_sizeinbase(a, 10), sink += mpz_sizeinbase(A, 10));
+      az_sqr(s, a);  to_mpz(S, s);
+      az_clears(w1, w2, h, nb, na, NULL);  mpz_clears(W1, W2, H, NB, NA, NULL);
+    }
+    { int j;
+      Fj(ROT, az_clear(ra[j]);  az_clear(rb[j]);  mpz_clear(RA[j]);  mpz_clear(RB[j]));
+    }
+    if (n <= 30000) {
+    }
+    az_clears(a, b, c, d, e, r, q, s, NULL);
+    mpz_clears(A, B, C, D, E, R, Q, S, NULL);
+    free(str);
+  }
+  if (geo_n) printf("geometric mean ratio %.3f over %d\n", __builtin_exp(geo_sum / geo_n), geo_n);
+  return 0;
+}
