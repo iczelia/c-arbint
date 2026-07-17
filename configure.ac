@@ -102,6 +102,10 @@ AX_APPEND_COMPILE_FLAGS([-Wall -Wextra -Wshadow -Wpointer-arith -Wwrite-strings 
   -Wno-unused-parameter -Wvla -Wformat=2 -Wundef], [ARB_WARN_CFLAGS])
 AC_SUBST([ARB_WARN_CFLAGS])
 
+dnl  Alignment keeps the timings of short functions stable.
+AX_APPEND_COMPILE_FLAGS([-falign-functions=64], [ARB_OPT_CFLAGS])
+AC_SUBST([ARB_OPT_CFLAGS])
+
 AC_ARG_ENABLE([sanitizers],
   [AS_HELP_STRING([--enable-sanitizers], [build with address and undefined sanitizers])],
   [], [enable_sanitizers=no])
