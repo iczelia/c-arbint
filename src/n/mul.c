@@ -202,6 +202,97 @@ static void toom42(lp r, clp a, sz an, clp b, sz bn) {
   TMP_FREE;
 }
 
+static unsigned eval4(lp p1, lp m1, lp p2, lp m2, lp ph, lp t, clp x, sz xn,
+                      sz n) {
+  sz k[4], i, m = n + 1;
+  unsigned sg = 0;
+  Fi(4, k[i] = i * n >= xn ? 0 : MIN(n, xn - i * n));
+  t[n] = an_add(t, x, n, x + 2 * n, k[2]);
+  zext(p1, x + n, k[1], m);  an_add(p1, p1, m, x + 3 * n, k[3]);
+  if (an_cmp(t, p1, m) >= 0) an_sub_n(m1, t, p1, m);
+  else { an_sub_n(m1, p1, t, m);  sg |= 1; }
+  an_add_n(p1, t, p1, m);
+  zext(ph, x + 2 * n, k[2], m);  an_lshift(ph, ph, m, 2);
+  an_add(t, ph, m, x, n);
+  zext(ph, x + 3 * n, k[3], m);  an_lshift(ph, ph, m, 2);
+  an_add(ph, ph, m, x + n, k[1]);
+  an_lshift(ph, ph, m, 1);
+  if (an_cmp(t, ph, m) >= 0) an_sub_n(m2, t, ph, m);
+  else { an_sub_n(m2, ph, t, m);  sg |= 2; }
+  an_add_n(p2, t, ph, m);
+  ph[n] = an_lshift(ph, x, n, 1);  an_add(ph, ph, m, x + n, k[1]);
+  an_lshift(ph, ph, m, 1);  an_add(ph, ph, m, x + 2 * n, k[2]);
+  an_lshift(ph, ph, m, 1);  an_add(ph, ph, m, x + 3 * n, k[3]);
+  return sg;
+}
+
+static void toom4(lp r, clp a, sz an, clp b, sz bn, int sqr) {
+  sz n = (an + 3) / 4, w = 2 * n + 2, m = n + 1, rn = an + bn;
+  sz s = an - 3 * n, t3 = sqr ? s : (bn > 3 * n ? bn - 3 * n : 0),
+   e = t3 ? s + t3 : 0;
+  lp ea, eb, v1, vm1, v2, vm2, vh, t, u, c0 = r, c6 = r + 6 * n;
+  unsigned sa, sb;
+  TMP_DECL;
+  TMP_MARK;
+  ea = TMP_LIMBS(6 * m);  eb = sqr ? ea : TMP_LIMBS(6 * m);
+  v1 = TMP_LIMBS(w);  vm1 = TMP_LIMBS(w);  v2 = TMP_LIMBS(w);
+  vm2 = TMP_LIMBS(w);
+  vh = TMP_LIMBS(w);  t = TMP_LIMBS(w);  u = TMP_LIMBS(w + 1);
+  sa = eval4(ea, ea + m, ea + 2 * m, ea + 3 * m, ea + 4 * m, ea + 5 * m, a, an,
+             n);
+  if (sqr) {
+    sqr_rec(v1, ea, m);  sqr_rec(vm1, ea + m, m);  sqr_rec(v2, ea + 2 * m, m);
+    sqr_rec(vm2, ea + 3 * m, m);  sqr_rec(vh, ea + 4 * m, m);
+    sqr_rec(c0, a, n);
+    if (e) sqr_rec(c6, a + 3 * n, s);
+    sa = 0;
+  } else {
+    sb = eval4(eb, eb + m, eb + 2 * m, eb + 3 * m, eb + 4 * m, eb + 5 * m, b,
+               bn, n);
+    sa ^= sb;
+    mul_rec(v1, ea, m, eb, m);  mul_rec(vm1, ea + m, m, eb + m, m);
+    mul_rec(v2, ea + 2 * m, m, eb + 2 * m, m);
+    mul_rec(vm2, ea + 3 * m, m, eb + 3 * m, m);
+    mul_rec(vh, ea + 4 * m, m, eb + 4 * m, m);
+    mul_rec(c0, a, n, b, n);
+    if (e) {
+      if (s >= t3) mul_rec(c6, a + 3 * n, s, b + 3 * n, t3);
+      else mul_rec(c6, b + 3 * n, t3, a + 3 * n, s);
+    }
+  }
+  if (!e) an_zero(c6, rn - 6 * n);
+  if (sa & 1) { an_sub_n(t, v1, vm1, w);  an_add_n(vm1, v1, vm1, w); }
+  else { an_add_n(t, v1, vm1, w);  an_sub_n(vm1, v1, vm1, w); }
+  an_rshift(vm1, vm1, w, 1);
+  an_rshift(t, t, w, 1);  an_sub(t, t, w, c0, 2 * n);  an_sub(v1, t, w, c6, e);
+  if (sa & 2) { an_sub_n(t, v2, vm2, w);  an_add_n(vm2, v2, vm2, w); }
+  else { an_add_n(t, v2, vm2, w);  an_sub_n(vm2, v2, vm2, w); }
+  an_rshift(vm2, vm2, w, 2);
+  an_rshift(t, t, w, 1);  an_sub(t, t, w, c0, 2 * n);
+  if (e) { u[e] = an_lshift(u, c6, e, 6);  an_sub(t, t, w, u, e + 1); }
+  an_rshift(t, t, w, 2);
+  an_sub_n(v2, t, v1, w);  divexact_dbm1(v2, v2, w, 3);
+  an_sub_n(v1, v1, v2, w);
+  u[2 * n] = an_lshift(u, c0, 2 * n, 6);  an_sub(vh, vh, w, u, 2 * n + 1);
+  an_lshift(u, v1, w, 4);  an_sub_n(vh, vh, u, w);
+  an_lshift(u, v2, w, 2);  an_sub_n(vh, vh, u, w);
+  an_sub(vh, vh, w, c6, e);
+  an_rshift(vh, vh, w, 1);
+  an_sub_n(vh, vh, vm2, w);  divexact_dbm1(vh, vh, w, 15);
+  an_sub_n(t, vm2, vm1, w);  divexact_dbm1(t, t, w, 3);
+  an_sub_n(u, vm1, vh, w);
+  an_sub_n(t, t, u, w);  divexact_dbm1(t, t, w, 3);
+  an_sub_n(u, u, t, w);  an_sub_n(u, u, t, w);
+  an_add_n(vh, vh, t, w);
+  an_copy(r + 2 * n, v1, w);
+  an_zero(r + 4 * n + 2, 2 * n - 2);
+  an_add(r + 4 * n, r + 4 * n, rn - 4 * n, v2, MIN(w, rn - 4 * n));
+  an_add(r + n, r + n, rn - n, vh, w);
+  an_add(r + 3 * n, r + 3 * n, rn - 3 * n, u, MIN(w, rn - 3 * n));
+  an_add(r + 5 * n, r + 5 * n, rn - 5 * n, t, MIN(w, rn - 5 * n));
+  TMP_FREE;
+}
+
 static void mul_chunks(lp r, clp a, sz an, clp b, sz bn, sz c) {
   lp t;
   sz off, l;
@@ -232,13 +323,15 @@ static void mul_rec(lp r, clp a, sz an, clp b, sz bn) {
     return;
   }
   if (bn < an_k.mul3) toom2(r, a, an, b, bn, 0);
-  else toom3(r, a, an, b, bn, 0);
+  else if (bn < an_k.mul4 || an < 4) toom3(r, a, an, b, bn, 0);
+  else toom4(r, a, an, b, bn, 0);
 }
 
 static void sqr_rec(lp r, clp a, sz n) {
   if (n < an_k.sqr2) { an_k.sqr_bc(r, a, n);  return; }
   if (n < an_k.sqr3) toom2(r, a, n, a, n, 1);
-  else toom3(r, a, n, a, n, 1);
+  else if (n < an_k.sqr4) toom3(r, a, n, a, n, 1);
+  else toom4(r, a, n, a, n, 1);
 }
 
 void an_mul_any(lp r, clp a, sz an, clp b, sz bn) {

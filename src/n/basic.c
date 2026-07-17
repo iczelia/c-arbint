@@ -192,7 +192,7 @@ static int st_cmp(clp a, clp b, sz n) { an_init();  return an_k.cmp(a, b, n); }
 an_kern an_k = {
   st_add_n, st_sub_n, st_mul_1, st_addmul_1, st_submul_1, st_lshift,
   st_rshift, st_mul_bc, st_sqr_bc, st_divrem_1, st_mod_1, st_copy, st_cmp, 24,
-  80, 32, 100,
+  80, 200, 32, 100, 300,
   -1
 };
 
@@ -204,8 +204,8 @@ void an_kern_generic(an_kern * k) {
   k->mul_bc = an_mul_bc_c;  k->sqr_bc = an_sqr_bc_c;
   k->divrem_1 = an_divrem_1_c;  k->mod_1 = an_mod_1_c;
   k->copy = an_copy_c;  k->cmp = an_cmp_c;
-  k->mul2 = 24;  k->mul3 = 80;
-  k->sqr2 = 32;  k->sqr3 = 100;
+  k->mul2 = 24;  k->mul3 = 80;  k->mul4 = 200;
+  k->sqr2 = 32;  k->sqr3 = 100;  k->sqr4 = 300;
   k->tier = CPU_GENERIC;
 }
 
