@@ -40,6 +40,8 @@ typedef struct {
   /*  n >= 1.  May overlap.  */
   void (* copy)(lp r, clp a, sz n);
   int (* cmp)(clp a, clp b, sz n);
+  sz mul2;
+  sz sqr2;
   int tier;
 } an_kern;
 
