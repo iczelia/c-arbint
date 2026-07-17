@@ -106,6 +106,10 @@ static int eval3(lp p1, lp m1, lp p2, clp x, sz xn, sz n) {
   return neg;
 }
 
+static INLINE void zext(lp d, clp x, sz k, sz m) {
+  an_copy(d, x, k);  an_zero(d + k, m - k);
+}
+
 static void interp5(lp r, sz n, sz rn, lp v1, lp vm1, lp v2, clp vinf, sz e,
                     int neg) {
   sz w = 2 * n + 1;
@@ -166,6 +170,38 @@ static void toom3(lp r, clp a, sz an, clp b, sz bn, int sqr) {
   TMP_FREE;
 }
 
+static void toom42(lp r, clp a, sz an, clp b, sz bn) {
+  sz n = MAX((an + 3) / 4, (bn + 1) / 2), m = n + 1, w = 2 * n + 1,
+   s = an - 3 * n, t = bn - n, rn = an + bn, e = s + t;
+  lp as1, asm1, as2, bs1, bsm1, bs2, vm1, v2, vinf, v1;
+  int neg = 0;
+  TMP_DECL;
+  TMP_MARK;
+  as1 = TMP_LIMBS(m);  asm1 = TMP_LIMBS(m);  as2 = TMP_LIMBS(m);
+  bs1 = TMP_LIMBS(m);  bsm1 = TMP_LIMBS(m);  bs2 = TMP_LIMBS(m);
+  vm1 = TMP_LIMBS(w + 1);  v2 = TMP_LIMBS(w + 1);  vinf = TMP_LIMBS(e);
+  v1 = rn >= 4 * n + 2 ? r + 2 * n : TMP_LIMBS(w + 1);
+  as2[n] = an_add_n(as2, a, a + 2 * n, n);
+  asm1[n] = an_add(asm1, a + n, n, a + 3 * n, s);
+  an_add_n(as1, as2, asm1, m);
+  if (an_cmp(as2, asm1, m) >= 0) an_sub_n(asm1, as2, asm1, m);
+  else { an_sub_n(asm1, asm1, as2, m);  neg = 1; }
+  zext(as2, a + 3 * n, s, m);
+  an_lshift(as2, as2, m, 1);  an_add(as2, as2, m, a + 2 * n, n);
+  an_lshift(as2, as2, m, 1);  an_add(as2, as2, m, a + n, n);
+  an_lshift(as2, as2, m, 1);  an_add(as2, as2, m, a, n);
+  bs1[n] = an_add(bs1, b, n, b + n, t);
+  neg ^= absdiff(bsm1, b, n, b + n, t);  bsm1[n] = 0;
+  an_add(bs2, bs1, m, b + n, t);
+  mul_rec(vm1, asm1, m, bsm1, m);  mul_rec(v2, as2, m, bs2, m);
+  mul_rec(v1, as1, m, bs1, m);
+  mul_rec(r, a, n, b, n);
+  if (s >= t) mul_rec(vinf, a + 3 * n, s, b + n, t);
+  else mul_rec(vinf, b + n, t, a + 3 * n, s);
+  interp5(r, n, rn, v1, vm1, v2, vinf, e, neg);
+  TMP_FREE;
+}
+
 static void mul_chunks(lp r, clp a, sz an, clp b, sz bn, sz c) {
   lp t;
   sz off, l;
@@ -187,7 +223,14 @@ static void mul_chunks(lp r, clp a, sz an, clp b, sz bn, sz c) {
 
 static void mul_rec(lp r, clp a, sz an, clp b, sz bn) {
   if (bn < an_k.mul2) { an_k.mul_bc(r, a, an, b, bn);  return; }
-  if (an > bn + bn / 2) { mul_chunks(r, a, an, b, bn, bn);  return; }
+  if (an > bn + bn / 2) {
+    sz c = MAX((an + 3) / 4, (bn + 1) / 2);
+    if (4 * bn < 3 * an_k.mul3) mul_chunks(r, a, an, b, bn, bn);
+    else if (2 * an > 5 * bn) mul_chunks(r, a, an, b, bn, 2 * bn);
+    else if (an > 3 * c && bn > c) toom42(r, a, an, b, bn);
+    else mul_chunks(r, a, an, b, bn, bn);
+    return;
+  }
   if (bn < an_k.mul3) toom2(r, a, an, b, bn, 0);
   else toom3(r, a, an, b, bn, 0);
 }
