@@ -63,6 +63,109 @@ static void toom2(lp r, clp a, sz an, clp b, sz bn, int sqr) {
   TMP_FREE;
 }
 
+#if ARB_X64 && LB == 64
+static void divexact_dbm1(lp q, clp x, sz n, limb d) {
+  limb h = 0, bd = LMAX / d;
+  __asm__ volatile(
+    "1:\n\t"
+    "movq (%[x]), %%rax\n\t"
+    "mulq %[bd]\n\t"
+    "subq %%rax, %[h]\n\t"
+    "movq %[h], (%[q])\n\t"
+    "sbbq %%rdx, %[h]\n\t"
+    "leaq 8(%[x]), %[x]\n\t"
+    "leaq 8(%[q]), %[q]\n\t"
+    "decq %[n]\n\t"
+    "jnz 1b\n"
+    : [h] "+r" (h), [x] "+r" (x), [q] "+r" (q), [n] "+r" (n)
+    : [bd] "r" (bd)
+    : "rax", "rdx", "cc", "memory");
+}
+#else
+static void divexact_dbm1(lp q, clp x, sz n, limb d) {
+  limb h = 0, p1, p0, cy, bd = LMAX / d;
+  sz i;
+  Fi(n,
+    UMUL(p1, p0, x[i], bd);
+    cy = h < p0;  h -= p0;  q[i] = h;  h = h - p1 - cy);
+}
+#endif
+
+static int eval3(lp p1, lp m1, lp p2, clp x, sz xn, sz n) {
+  sz k1 = MIN(n, xn - n), k2 = xn > 2 * n ? xn - 2 * n : 0;
+  int neg;
+  p1[n] = an_add(p1, x, n, x + 2 * n, k2);
+  if (p1[n] || !an_zero_p(p1 + k1, n - k1) || an_cmp(p1, x + n, k1) >= 0) {
+    an_sub(m1, p1, n + 1, x + n, k1);  neg = 0;
+  } else { an_sub_n(m1, x + n, p1, k1);  an_zero(m1 + k1, n + 1 - k1);
+          neg = 1; }
+  p1[n] += an_add(p1, p1, n, x + n, k1);
+  an_add(p2, p1, n + 1, x + 2 * n, k2);
+  an_lshift(p2, p2, n + 1, 1);
+  an_sub(p2, p2, n + 1, x, n);
+  return neg;
+}
+
+static void interp5(lp r, sz n, sz rn, lp v1, lp vm1, lp v2, clp vinf, sz e,
+                    int neg) {
+  sz w = 2 * n + 1;
+  limb top;
+  if (neg) an_add_n(v2, v2, vm1, w); else an_sub_n(v2, v2, vm1, w);
+  divexact_dbm1(v2, v2, w, 3);
+  if (neg) an_add_n(vm1, v1, vm1, w); else an_sub_n(vm1, v1, vm1, w);
+  an_rshift(vm1, vm1, w, 1);
+  an_sub(v1, v1, w, r, 2 * n);
+  an_sub_n(v2, v2, v1, w);
+  an_rshift(v2, v2, w, 1);
+  an_sub_n(v1, v1, vm1, w);
+  if (e) {
+    an_sub(v1, v1, w, vinf, e);  an_sub(v2, v2, w, vinf, e);
+    an_sub(v2, v2, w, vinf, e);
+  }
+  an_sub_n(vm1, vm1, v2, w);
+  if (v1 != r + 2 * n) an_copy(r + 2 * n, v1, MIN(w, rn - 2 * n));
+  top = w <= rn - 2 * n ? r[4 * n] : 0;
+  if (e) an_copy(r + 4 * n, vinf, e);
+  an_zero(r + 4 * n + e, rn - 4 * n - e);
+  an_add_1(r + 4 * n, r + 4 * n, rn - 4 * n, top);
+  an_add(r + n, r + n, rn - n, vm1, w);
+  an_add(r + 3 * n, r + 3 * n, rn - 3 * n, v2, MIN(w, rn - 3 * n));
+}
+
+static void toom3(lp r, clp a, sz an, clp b, sz bn, int sqr) {
+  sz n = (an + 2) / 3, w = 2 * n + 1, s = an - 2 * n,
+   t = sqr ? s : (bn > 2 * n ? bn - 2 * n : 0);
+  sz rn = an + bn, e = t ? s + t : 0;
+  lp as1, asm1, as2, bs1, bsm1, bs2, vm1, v2, vinf, v1;
+  int neg;
+  TMP_DECL;
+  TMP_MARK;
+  as1 = TMP_LIMBS(n + 1);  asm1 = TMP_LIMBS(n + 1);  as2 = TMP_LIMBS(n + 1);
+  vm1 = TMP_LIMBS(w + 1);  v2 = TMP_LIMBS(w + 1);  vinf = TMP_LIMBS(e ? e : 1);
+  v1 = rn >= 4 * n + 2 ? r + 2 * n : TMP_LIMBS(w + 1);
+  neg = eval3(as1, asm1, as2, a, an, n);
+  if (sqr) {
+    sqr_rec(vm1, asm1, n + 1);  sqr_rec(v2, as2, n + 1);
+    sqr_rec(v1, as1, n + 1);
+    sqr_rec(r, a, n);
+    if (s) sqr_rec(vinf, a + 2 * n, s);
+    neg = 0;
+  } else {
+    bs1 = TMP_LIMBS(n + 1);  bsm1 = TMP_LIMBS(n + 1);  bs2 = TMP_LIMBS(n + 1);
+    neg ^= eval3(bs1, bsm1, bs2, b, bn, n);
+    mul_rec(vm1, asm1, n + 1, bsm1, n + 1);
+    mul_rec(v2, as2, n + 1, bs2, n + 1);
+    mul_rec(v1, as1, n + 1, bs1, n + 1);
+    mul_rec(r, a, n, b, n);
+    if (t) {
+      if (s >= t) mul_rec(vinf, a + 2 * n, s, b + 2 * n, t);
+      else mul_rec(vinf, b + 2 * n, t, a + 2 * n, s);
+    }
+  }
+  interp5(r, n, rn, v1, vm1, v2, vinf, e, neg);
+  TMP_FREE;
+}
+
 static void mul_chunks(lp r, clp a, sz an, clp b, sz bn, sz c) {
   lp t;
   sz off, l;
@@ -85,12 +188,14 @@ static void mul_chunks(lp r, clp a, sz an, clp b, sz bn, sz c) {
 static void mul_rec(lp r, clp a, sz an, clp b, sz bn) {
   if (bn < an_k.mul2) { an_k.mul_bc(r, a, an, b, bn);  return; }
   if (an > bn + bn / 2) { mul_chunks(r, a, an, b, bn, bn);  return; }
-  toom2(r, a, an, b, bn, 0);
+  if (bn < an_k.mul3) toom2(r, a, an, b, bn, 0);
+  else toom3(r, a, an, b, bn, 0);
 }
 
 static void sqr_rec(lp r, clp a, sz n) {
   if (n < an_k.sqr2) { an_k.sqr_bc(r, a, n);  return; }
-  toom2(r, a, n, a, n, 1);
+  if (n < an_k.sqr3) toom2(r, a, n, a, n, 1);
+  else toom3(r, a, n, a, n, 1);
 }
 
 void an_mul_any(lp r, clp a, sz an, clp b, sz bn) {
