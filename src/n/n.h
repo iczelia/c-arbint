@@ -27,6 +27,9 @@ typedef void (* an_sqrbc_fn)(lp r, clp a, sz n);
 typedef limb (* an_div1_fn)(lp q, clp a, sz n, limb d);
 typedef limb (* an_mod1_fn)(clp a, sz n, limb d);
 
+#define AN_MUL_TAB 16
+#define AN_SQR_TAB 30
+
 /*  add_n, sub_n: r may be a or b.  mul_1: r may be a.
     lshift: r >= a.  rshift: r <= a.  addmul_1, submul_1: r apart from a.  */
 typedef struct {
@@ -48,6 +51,8 @@ typedef struct {
   sz mul2, mul3, mul4, mulfft;
   sz sqr2, sqr3, sqr4, sqrfft;
   int tier;
+  an_mulbc_fn mul_tab[AN_MUL_TAB + 1];
+  an_sqrbc_fn sqr_tab[AN_SQR_TAB + 1];
 } an_kern;
 
 extern an_kern an_k;
@@ -183,11 +188,16 @@ static INLINE limb an_sub(lp r, clp a, sz an, clp b, sz bn) {
 void an_mul_any(lp r, clp a, sz an, clp b, sz bn);
 void an_sqr_any(lp r, clp a, sz n);
 
+/*  an >= bn >= 1.  r apart from a and b.  */
 static INLINE void an_mul(lp r, clp a, sz an, clp b, sz bn) {
-  an_mul_any(r, a, an, b, bn);
+  if (LIKELY(an <= AN_MUL_TAB)) an_k.mul_tab[an](r, a, an, b, bn);
+  else an_mul_any(r, a, an, b, bn);
 }
 
-static INLINE void an_sqr(lp r, clp a, sz n) { an_sqr_any(r, a, n); }
+static INLINE void an_sqr(lp r, clp a, sz n) {
+  if (LIKELY(n <= AN_SQR_TAB)) an_k.sqr_tab[n](r, a, n);
+  else an_sqr_any(r, a, n);
+}
 
 void an_mul_n(lp r, clp a, clp b, sz n);
 void an_mul_ssa(lp r, clp a, sz an, clp b, sz bn);

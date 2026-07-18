@@ -205,13 +205,25 @@ static limb st_sumdiff_n(lp s, lp d, clp a, clp b, sz n) {
   an_init();  return an_k.sumdiff_n(s, d, a, b, n);
 }
 
+static void st_mul_tab(lp r, clp a, sz an, clp b, sz bn) {
+  an_init();  an_mul(r, a, an, b, bn);
+}
+
+static void st_sqr_tab(lp r, clp a, sz n) { an_init();  an_sqr(r, a, n); }
+
+#define ST4(f) f, f, f, f
 an_kern an_k = {
   st_add_n, st_sub_n, st_mul_1, st_addmul_1, st_submul_1, st_lshift,
   st_rshift, st_mul_bc, st_sqr_bc, st_divrem_1, st_mod_1, st_mul_big,
   st_sqr_big, st_copy, st_cmp, st_sumdiff_n, 24, 80, 200, 1800, 32, 100, 300,
   1400,
-  -1
+  -1,
+  { ST4(ST4(st_mul_tab)), st_mul_tab },
+  { ST4(ST4(st_sqr_tab)), ST4(st_sqr_tab), ST4(st_sqr_tab), ST4(st_sqr_tab),
+    st_sqr_tab, st_sqr_tab, st_sqr_tab }
 };
+#undef ST4
+typedef char an_st_tab_size[AN_MUL_TAB == 16 && AN_SQR_TAB == 30 ? 1 : -1];
 
 void an_kern_generic(an_kern * k) {
   k->add_n = an_add_n_c;  k->sub_n = an_sub_n_c;
@@ -232,10 +244,18 @@ static int inited;
 void an_init(void) {
   an_kern k;
   int t;
+  sz i;
   if (inited) return;
   t = arb_cpu_tier();
   memset(&k, 0, sizeof k);
   an_kern_generic(&k);
+  for (i = 1; i <= AN_MUL_TAB; i++)
+    if (i >= k.mul2) k.mul_tab[i] = an_mul_any;
+    else if (!k.mul_tab[i]) k.mul_tab[i] = k.mul_bc;
+  for (i = 1; i <= AN_SQR_TAB; i++)
+    if (i >= k.sqr2) k.sqr_tab[i] = an_sqr_any;
+    else if (!k.sqr_tab[i]) k.sqr_tab[i] = k.sqr_bc;
+  k.mul_tab[0] = k.mul_tab[1];  k.sqr_tab[0] = k.sqr_tab[1];
   k.tier = t;
   an_k = k;
   inited = 1;
