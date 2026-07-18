@@ -34,6 +34,13 @@ limb an_sub_n_c(lp r, clp a, clp b, sz n) {
   return c;
 }
 
+limb an_sumdiff_n_c(lp s, lp d, clp a, clp b, sz n) {
+  limb c, w;
+  if (d == a) { c = an_add_n(s, a, b, n);  w = an_sub_n(d, a, b, n); }
+  else { w = an_sub_n(d, a, b, n);  c = an_add_n(s, a, b, n); }
+  return 2 * c + w;
+}
+
 limb an_mul_1_c(lp r, clp a, sz n, limb b) {
   limb c = 0, h, l;
   sz i;
@@ -188,11 +195,14 @@ static limb st_mod_1(clp a, sz n, limb d) {
 
 static void st_copy(lp r, clp a, sz n) { an_init();  an_k.copy(r, a, n); }
 static int st_cmp(clp a, clp b, sz n) { an_init();  return an_k.cmp(a, b, n); }
+static limb st_sumdiff_n(lp s, lp d, clp a, clp b, sz n) {
+  an_init();  return an_k.sumdiff_n(s, d, a, b, n);
+}
 
 an_kern an_k = {
   st_add_n, st_sub_n, st_mul_1, st_addmul_1, st_submul_1, st_lshift,
-  st_rshift, st_mul_bc, st_sqr_bc, st_divrem_1, st_mod_1, st_copy, st_cmp, 24,
-  80, 200, 32, 100, 300,
+  st_rshift, st_mul_bc, st_sqr_bc, st_divrem_1, st_mod_1, st_copy, st_cmp,
+  st_sumdiff_n, 24, 80, 200, 32, 100, 300,
   -1
 };
 
@@ -203,7 +213,7 @@ void an_kern_generic(an_kern * k) {
   k->lshift = an_lshift_c;  k->rshift = an_rshift_c;
   k->mul_bc = an_mul_bc_c;  k->sqr_bc = an_sqr_bc_c;
   k->divrem_1 = an_divrem_1_c;  k->mod_1 = an_mod_1_c;
-  k->copy = an_copy_c;  k->cmp = an_cmp_c;
+  k->copy = an_copy_c;  k->cmp = an_cmp_c;  k->sumdiff_n = an_sumdiff_n_c;
   k->mul2 = 24;  k->mul3 = 80;  k->mul4 = 200;
   k->sqr2 = 32;  k->sqr3 = 100;  k->sqr4 = 300;
   k->tier = CPU_GENERIC;

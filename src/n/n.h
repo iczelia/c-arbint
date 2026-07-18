@@ -40,6 +40,9 @@ typedef struct {
   /*  n >= 1.  May overlap.  */
   void (* copy)(lp r, clp a, sz n);
   int (* cmp)(clp a, clp b, sz n);
+  /*  s = a + b, d = a - b.  Returns 2 carry + borrow.
+      s or d may be a, not b.  */
+  limb (* sumdiff_n)(lp s, lp d, clp a, clp b, sz n);
   sz mul2, mul3, mul4;
   sz sqr2, sqr3, sqr4;
   int tier;
@@ -73,6 +76,7 @@ limb an_divrem_1_c(lp q, clp a, sz n, limb d);
 limb an_mod_1_c(clp a, sz n, limb d);
 void an_copy_c(lp r, clp a, sz n);
 int an_cmp_c(clp a, clp b, sz n);
+limb an_sumdiff_n_c(lp s, lp d, clp a, clp b, sz n);
 
 static INLINE void an_copy(lp r, clp a, sz n) {
   if (n == 1) r[0] = a[0];
