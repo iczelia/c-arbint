@@ -37,14 +37,16 @@ typedef struct {
   an_sqrbc_fn sqr_bc;
   an_div1_fn divrem_1;
   an_mod1_fn mod_1;
+  void (* mul_big)(lp r, clp a, sz an, clp b, sz bn);
+  void (* sqr_big)(lp r, clp a, sz n);
   /*  n >= 1.  May overlap.  */
   void (* copy)(lp r, clp a, sz n);
   int (* cmp)(clp a, clp b, sz n);
   /*  s = a + b, d = a - b.  Returns 2 carry + borrow.
       s or d may be a, not b.  */
   limb (* sumdiff_n)(lp s, lp d, clp a, clp b, sz n);
-  sz mul2, mul3, mul4;
-  sz sqr2, sqr3, sqr4;
+  sz mul2, mul3, mul4, mulfft;
+  sz sqr2, sqr3, sqr4, sqrfft;
   int tier;
 } an_kern;
 
@@ -188,6 +190,8 @@ static INLINE void an_mul(lp r, clp a, sz an, clp b, sz bn) {
 static INLINE void an_sqr(lp r, clp a, sz n) { an_sqr_any(r, a, n); }
 
 void an_mul_n(lp r, clp a, clp b, sz n);
+void an_mul_ssa(lp r, clp a, sz an, clp b, sz bn);
+void an_sqr_ssa(lp r, clp a, sz n);
 
 sz an_get_str(char * s, int base, const char * tab, lp a, sz n);
 /*  s holds digit values, not characters.  */

@@ -89,6 +89,20 @@ int main(void) {
     an_sqr(r1, a, n);
     an_mul_bc_c(r2, a, n, a, n);
     CHECK_MSG(!memcmp(r1, r2, 2 * n * sizeof (limb)), "sqr %zu", (size_t) n);
+    if (n >= 2) {
+      an_k.mul_big(r1, a, n, b, m);
+      an_mul_bc_c(r2, a, n, b, m);
+      CHECK_MSG(!memcmp(r1, r2, (n + m) * sizeof (limb)), "mul_big %zu x %zu", (size_t) n, (size_t) m);
+      an_k.sqr_big(r1, a, n);
+      an_mul_bc_c(r2, a, n, a, n);
+      CHECK_MSG(!memcmp(r1, r2, 2 * n * sizeof (limb)), "sqr_big %zu", (size_t) n);
+      an_mul_ssa(r1, a, n, b, m);
+      an_mul_bc_c(r2, a, n, b, m);
+      CHECK_MSG(!memcmp(r1, r2, (n + m) * sizeof (limb)), "mul_ssa %zu x %zu", (size_t) n, (size_t) m);
+      an_sqr_ssa(r1, a, n);
+      an_mul_bc_c(r2, a, n, a, n);
+      CHECK_MSG(!memcmp(r1, r2, 2 * n * sizeof (limb)), "sqr_ssa %zu", (size_t) n);
+    }
     free(a);
   }
   return t_finish("t_n");

@@ -315,13 +315,23 @@ static void mul_chunks(lp r, clp a, sz an, clp b, sz bn, sz c) {
 static void mul_rec(lp r, clp a, sz an, clp b, sz bn) {
   if (bn < an_k.mul2) { an_k.mul_bc(r, a, an, b, bn);  return; }
   if (an > bn + bn / 2) {
-    sz c = MAX((an + 3) / 4, (bn + 1) / 2);
-    if (4 * bn < 3 * an_k.mul3) mul_chunks(r, a, an, b, bn, bn);
-    else if (2 * an > 5 * bn) mul_chunks(r, a, an, b, bn, 2 * bn);
-    else if (an > 3 * c && bn > c) toom42(r, a, an, b, bn);
-    else mul_chunks(r, a, an, b, bn, bn);
+    sz c;
+    if (an + bn < 2 * an_k.mulfft) {
+      c = MAX((an + 3) / 4, (bn + 1) / 2);
+      if (4 * bn < 3 * an_k.mul3) mul_chunks(r, a, an, b, bn, bn);
+      else if (2 * an > 5 * bn) mul_chunks(r, a, an, b, bn, 2 * bn);
+      else if (an > 3 * c && bn > c) toom42(r, a, an, b, bn);
+      else mul_chunks(r, a, an, b, bn, bn);
+      return;
+    }
+    if (an <= 4 * bn || (an_k.mul_big == an_mul_ssa && bn >= an_k.mulfft)) {
+      an_k.mul_big(r, a, an, b, bn);  return;
+    }
+    c = (an + 4 * bn - 1) / (4 * bn);
+    mul_chunks(r, a, an, b, bn, (an + c - 1) / c);
     return;
   }
+  if (bn >= an_k.mulfft) { an_k.mul_big(r, a, an, b, bn);  return; }
   if (bn < an_k.mul3) toom2(r, a, an, b, bn, 0);
   else if (bn < an_k.mul4 || an < 4) toom3(r, a, an, b, bn, 0);
   else toom4(r, a, an, b, bn, 0);
@@ -329,6 +339,7 @@ static void mul_rec(lp r, clp a, sz an, clp b, sz bn) {
 
 static void sqr_rec(lp r, clp a, sz n) {
   if (n < an_k.sqr2) { an_k.sqr_bc(r, a, n);  return; }
+  if (n >= an_k.sqrfft) { an_k.sqr_big(r, a, n);  return; }
   if (n < an_k.sqr3) toom2(r, a, n, a, n, 1);
   else if (n < an_k.sqr4) toom3(r, a, n, a, n, 1);
   else toom4(r, a, n, a, n, 1);

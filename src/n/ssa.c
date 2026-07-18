@@ -183,3 +183,79 @@ static void ssa_conv(lp r, sz rn, clp a, sz an, clp b, sz bn, int k, int wrap) {
   }
   TMP_FREE;
 }
+
+static void ssa_mul_k(lp r, clp a, sz an, clp b, sz bn, int k) {
+  ssa_conv(r, an + bn, a, an, b, bn, k, 0);
+}
+
+static const double ssa_m[2][4] =
+    { { 199.8, 2.332, 11.84, -1478 }, { 135.4, 1.005, 8.282, -921.9 } };
+
+static int ssa_k(sz rn, int sqr) {
+  const double * c = ssa_m[sqr != 0];
+  int k, best = 4;
+  double bc = 0;
+  for (k = 4; k <= 24 && (sz) 1 << k <= rn; k++) {
+    sz n = ssa_n(rn, k);
+    double x = (double) ((sz) 1 << k) *
+        (k * (c[0] + c[1] * (double) (n + 1)) + c[2] * pow((double) n, 1.45) +
+         c[3]);
+    if (k == 4 || x < bc) { bc = x;  best = k; }
+  }
+  return best;
+}
+
+static void ssa_unb(lp r, clp a, sz an, clp b, sz bn) {
+  sz lo = (an + 8 * bn - 1) / (8 * bn), hi = (an + bn - 1) / bn,
+   st = MAX((hi - lo) / 24, (sz) 1);
+  sz nc = lo, c, rn, K, m, n, off, l, i, j;
+  int k = 4, kk;
+  double bc = -1;
+  lp * A, * Bp, sp, s0, t, u, w, mem;
+  TMP_DECL;
+  for (j = lo; j <= hi; j += st) {
+    rn = (an + j - 1) / j + bn;
+    for (kk = 4; kk <= 24 && (sz) 1 << kk <= rn; kk++) {
+      double tr, x;
+      n = ssa_n(rn, kk);
+      tr = kk * (ssa_m[0][0] + ssa_m[0][1] * (double) (n + 1));
+      x = (double) ((sz) 1 << kk) *
+          ((double) j *
+           (tr * 2 / 3 + ssa_m[0][2] * pow((double) n, 1.45) + ssa_m[0][3]) +
+               tr / 3);
+      if (bc < 0 || x < bc) { bc = x;  nc = j;  k = kk; }
+    }
+  }
+  c = (an + nc - 1) / nc;  rn = c + bn;
+  K = (sz) 1 << k;  m = (rn + K - 1) / K;  n = ssa_n(rn, k);
+  TMP_MARK;
+  A = (lp *) TMP_BYTES(2 * K * sizeof (lp));  Bp = A + K;
+  sp = TMP_LIMBS(n + 1);  t = TMP_LIMBS(2 * n);  u = TMP_LIMBS(n + 1);
+  w = TMP_LIMBS(rn);  mem = TMP_LIMBS(K * (n + 1));
+  fwd(Bp, TMP_LIMBS(K * (n + 1)), b, bn, k, m, n, &sp);
+  s0 = sp;
+  for (off = 0; off < an; off += l) {
+    l = MIN(c, an - off);
+    sp = s0;
+    fwd(A, mem, a + off, l, k, m, n, &sp);
+    Fi(K, pmul(A[i], A[i], Bp[i], n, t));
+    if (!off) back(r, l + bn, A, k, m, n, &sp, u);
+    else {
+      limb cy;
+      back(w, l + bn, A, k, m, n, &sp, u);
+      cy = an_add_n(r + off, r + off, w, bn);
+      an_copy(r + off + bn, w + bn, l);
+      an_add_1(r + off + bn, r + off + bn, l, cy);
+    }
+  }
+  TMP_FREE;
+}
+
+void an_mul_ssa(lp r, clp a, sz an, clp b, sz bn) {
+  if (an > 4 * bn) ssa_unb(r, a, an, b, bn);
+  else ssa_mul_k(r, a, an, b, bn, ssa_k(an + bn, 0));
+}
+
+void an_sqr_ssa(lp r, clp a, sz n) {
+  ssa_mul_k(r, a, n, a, n, ssa_k(2 * n, 1));
+}
