@@ -346,6 +346,26 @@ static void sqr_rec(lp r, clp a, sz n) {
 }
 
 void an_mul_any(lp r, clp a, sz an, clp b, sz bn) {
+  if (an <= 2) {
+    limb h, l, c;
+    if (bn == 1) {
+      UMUL(r[1], r[0], a[0], b[0]);
+      if (an == 2) {
+        UMUL(h, l, a[1], b[0]);  l += r[1];  h += l < r[1];  r[1] = l;
+        r[2] = h;
+      }
+      return;
+    }
+    UMUL(r[1], r[0], a[0], b[0]);
+    UMUL(r[3], r[2], a[1], b[1]);
+    UMUL(h, l, a[0], b[1]);
+    r[1] += l;  c = r[1] < l;  h += c;  c = h < c;
+    r[2] += h;  c += r[2] < h;  r[3] += c;
+    UMUL(h, l, a[1], b[0]);
+    r[1] += l;  c = r[1] < l;  h += c;  c = h < c;
+    r[2] += h;  c += r[2] < h;  r[3] += c;
+    return;
+  }
   if (bn == 1) { r[an] = an_mul_1(r, a, an, b[0]);  return; }
   if (a == b && an == bn) { sqr_rec(r, a, an);  return; }
   mul_rec(r, a, an, b, bn);
