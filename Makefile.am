@@ -26,7 +26,7 @@ CLEANFILES =
 
 ##  Sources by directory.
 ARB_SYS = src/sys/mem.c src/sys/cpu.c
-ARB_N = src/n/basic.c src/n/mul.c src/n/str.c src/n/pow.c
+ARB_N = src/n/basic.c src/n/mul.c src/n/ssa.c src/n/str.c src/n/pow.c
 ARB_Z = src/z/life.c src/z/set.c src/z/arith.c src/z/bits.c src/z/rand.c src/z/io.c
 ARB_SOURCES = $(ARB_SYS) $(ARB_N) $(ARB_Z)
 
