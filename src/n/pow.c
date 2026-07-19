@@ -19,3 +19,15 @@
 void an_copy_c(lp r, clp a, sz n) { memmove(r, a, n * sizeof (limb)); }
 
 int an_cmp_c(clp a, clp b, sz n) { return an_cmp_s(a, b, n); }
+
+void an_logic_c(lp r, clp a, clp b, sz n, int op) {
+  sz i;
+  switch (op) {
+  case AN_AND: Fi(n, r[i] = a[i] & b[i]);  break;
+  case AN_IOR: Fi(n, r[i] = a[i] | b[i]);  break;
+  case AN_XOR: Fi(n, r[i] = a[i] ^ b[i]);  break;
+  case AN_ANDN: Fi(n, r[i] = a[i] & ~b[i]);  break;
+  case AN_IORN: Fi(n, r[i] = a[i] | ~b[i]);  break;
+  default: Fi(n, r[i] = ~a[i]);  break;
+  }
+}
