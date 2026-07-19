@@ -103,6 +103,14 @@ int main(void) {
       an_mul_bc_c(r2, a, n, a, n);
       CHECK_MSG(!memcmp(r1, r2, 2 * n * sizeof (limb)), "sqr_ssa %zu", (size_t) n);
     }
+    if (n >= m) {
+      sz qn = n - m + 1;
+      an_tdiv_qr(r1, r3, a, n, b, m);
+      if (qn >= m) an_mul(r2, r1, qn, b, m);
+      else an_mul(r2, b, m, r1, qn);
+      an_add(r2, r2, n + 1, r3, m);
+      CHECK_MSG(!memcmp(r2, a, n * sizeof (limb)) && an_cmp(r3, b, m) < 0, "tdiv %zu / %zu", (size_t) n, (size_t) m);
+    }
     free(a);
   }
   return t_finish("t_n");

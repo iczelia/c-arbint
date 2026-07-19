@@ -70,3 +70,84 @@ limb an_divrem_2(lp q, lp r, clp n, sz nn, clp d) {
   TMP_FREE;
   return qh;
 }
+
+static INLINE limb sb_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv,
+                             int cm) {
+  limb qh, n1, n0, d1, d0, cy, cy1, qq, x = cm ? LMAX : 0;
+  an_mul1_fn row = cm ? an_k.addmul_1 : an_k.submul_1;
+  lp nb = n;
+  sz i;
+  n += nn;
+  qh = an_cmp(n - dn, d, dn) >= 0;
+  if (qh) an_sub_n(n - dn, n - dn, d, dn);
+  q += nn - dn;
+  dn -= 2;
+  d1 = d[dn + 1];  d0 = d[dn];
+  n -= 2;
+  n1 = n[1];  n0 = n[0];
+  if (cm) an_logic(nb, nb, nb, nn - 2, AN_COM);
+  for (i = nn - (dn + 2); i > 0; i--) {
+    n--;
+    if (UNLIKELY(n1 == d1) && n0 == d0) {
+      n[2] = n1 ^ x;  n[1] = n0 ^ x;
+      qq = LMAX;
+      row(n - dn, d, dn + 2, qq);
+      n1 = n[1] ^ x;  n0 = n[0] ^ x;
+    } else {
+      DIV32(qq, n1, n0, n1, n0, n[0] ^ x, d1, d0, dinv);
+      cy = row(n - dn, d, dn, qq);
+      cy1 = n0 < cy;  n0 -= cy;
+      cy = n1 < cy1;  n1 -= cy1;
+      if (UNLIKELY(cy)) {
+        n[0] = n0 ^ x;
+        n1 += d1 +
+            (cm ? an_sub_n(n - dn, n - dn, d, dn + 1) :
+             an_add_n(n - dn, n - dn, d, dn + 1));
+        n0 = n[0] ^ x;
+        qq--;
+      }
+    }
+    *--q = qq;
+  }
+  n[1] = n1;  n[0] = n0;
+  if (cm && dn) an_logic(nb, nb, nb, dn, AN_COM);
+  return qh;
+}
+
+limb an_sb_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv) {
+  if (dn - 2 >= an_k.sb_comp && nn - dn >= 4)
+    return sb_div_qr(q, n, nn, d, dn, dinv, 1);
+  return sb_div_qr(q, n, nn, d, dn, dinv, 0);
+}
+
+static limb div_qr_norm(lp q, lp n, sz nn, clp d, sz dn) {
+  if (dn == 2) return divrem_2n(q, n, nn, d[1], d[0]);
+  return an_sb_div_qr(q, n, nn, d, dn, arb_inv32(d[dn - 1], d[dn - 2]));
+}
+
+limb an_div_qr_norm(lp q, lp n, sz nn, clp d, sz dn) {
+  return div_qr_norm(q, n, nn, d, dn);
+}
+
+void an_tdiv_qr(lp q, lp r, clp n, sz nn, clp d, sz dn) {
+  int s;
+  lp nt, dt;
+  TMP_DECL;
+  if (dn == 1) { r[0] = an_divrem_1(q, n, nn, d[0]);  return; }
+  if (dn == 2) { divrem_2_any(q, r, n, nn, d[1], d[0]);  return; }
+  TMP_MARK;
+  s = arb_clz(d[dn - 1]);
+  nt = TMP_LIMBS(nn + 1);
+  if (s) {
+    dt = TMP_LIMBS(dn);
+    an_lshift(dt, d, dn, (unsigned) s);
+    nt[nn] = an_lshift(nt, n, nn, (unsigned) s);
+    div_qr_norm(q, nt, nn + 1, dt, dn);
+    an_rshift(r, nt, dn, (unsigned) s);
+  } else {
+    an_copy(nt, n, nn);
+    q[nn - dn] = div_qr_norm(q, nt, nn, d, dn);
+    an_copy(r, nt, dn);
+  }
+  TMP_FREE;
+}
