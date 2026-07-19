@@ -208,6 +208,41 @@ static INLINE limb arb_inv(limb d) {
   if (UNLIKELY(d21r_ >= (d))) { d21r_ -= (d);  d21h_++; } \
   (r) = d21r_;  (q) = d21h_; } while (0)
 
+static INLINE limb arb_inv32(limb d1, limb d0) {
+  limb v = arb_inv(d1), p = d1 * v, t1, t0;
+  p += d0;
+  if (p < d0) {
+    v--;
+    if (p >= d1) { v--;  p -= d1; }
+    p -= d1;
+  }
+  UMUL(t1, t0, d0, v);
+  p += t1;
+  if (p < t1) {
+    v--;
+    if (p >= d1 && (p > d1 || t0 >= d0)) v--;
+  }
+  return v;
+}
+
+#define DIV32(q, r1, r0, n2, n1, n0, d1, d0, dinv) do { \
+  limb d32q0_, d32t1_, d32t0_, d32m_; \
+  UMUL((q), d32q0_, (n2), (dinv)); \
+  ADD2((q), d32q0_, (q), d32q0_, (n2), (n1)); \
+  (r1) = (n1) - (d1) * (q); \
+  SUB2((r1), (r0), (r1), (n0), (d1), (d0)); \
+  UMUL(d32t1_, d32t0_, (d0), (q)); \
+  SUB2((r1), (r0), (r1), (r0), d32t1_, d32t0_); \
+  (q)++; \
+  d32m_ = -(limb) ((r1) >= d32q0_); \
+  (q) += d32m_; \
+  ADD2((r1), (r0), (r1), (r0), d32m_ & (d1), d32m_ & (d0)); \
+  if (UNLIKELY((r1) >= (d1))) { \
+    if ((r1) > (d1) || (r0) >= (d0)) { \
+      (q)++;  SUB2((r1), (r0), (r1), (r0), (d1), (d0)); \
+    } \
+  } } while (0)
+
 #if (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) || \
     defined(_M_X64) || defined(_M_IX86) || defined(_M_ARM64)
 #define ARB_LE 1
