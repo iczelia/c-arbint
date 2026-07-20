@@ -212,6 +212,8 @@ void an_sqr_ssa(lp r, clp a, sz n);
 
 /*  nn >= dn >= 1, d[dn - 1] != 0.  q has nn - dn + 1 limbs.  r may be n.  */
 void an_tdiv_qr(lp q, lp r, clp n, sz nn, clp d, sz dn);
+/*  Returns 1 if the remainder is nonzero.  q has nn - dn + 2 limbs.  */
+int an_div_q(lp q, clp n, sz nn, clp d, sz dn);
 /*  d normalised, dn >= 2.  The remainder replaces n.
     Returns the top limb of q.  */
 limb an_div_qr_norm(lp q, lp n, sz nn, clp d, sz dn);

@@ -151,3 +151,15 @@ void an_tdiv_qr(lp q, lp r, clp n, sz nn, clp d, sz dn) {
   }
   TMP_FREE;
 }
+
+int an_div_q(lp q, clp n, sz nn, clp d, sz dn) {
+  lp r;
+  int nz;
+  TMP_DECL;
+  TMP_MARK;
+  r = TMP_LIMBS(dn);
+  an_tdiv_qr(q, r, n, nn, d, dn);
+  nz = !an_zero_p(r, dn);
+  TMP_FREE;
+  return nz;
+}

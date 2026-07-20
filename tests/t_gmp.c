@@ -104,11 +104,25 @@ int main(void) {
     az_mul_i64(x, a, (int64_t) u);  set_i64(X, (int64_t) u);  mpz_mul(X, A, X);  SAME(x, X, "mul_i64");
 
     if (az_sgn(b)) {
+      az_tdiv_qr(q, r, a, b);  mpz_tdiv_qr(Q, R, A, B);
       SAME(q, Q, "tdiv q %zu %zu", an, bn);  SAME(r, R, "tdiv r %zu %zu", an, bn);
+      az_fdiv_qr(q, r, a, b);  mpz_fdiv_qr(Q, R, A, B);  SAME(q, Q, "fdiv q");  SAME(r, R, "fdiv r");
+      az_cdiv_qr(q, r, a, b);  mpz_cdiv_qr(Q, R, A, B);  SAME(q, Q, "cdiv q");  SAME(r, R, "cdiv r");
+      az_set(x, a);  az_tdiv_q(x, x, b);  mpz_tdiv_q(X, A, B);  SAME(x, X, "tdiv_q aliased");
+      az_set(x, b);  az_fdiv_r(x, a, x);  mpz_fdiv_r(X, A, B);  SAME(x, X, "fdiv_r aliased");
+      az_mod(x, a, b);  mpz_mod(X, A, B);  SAME(x, X, "mod");
+      az_set(x, b);  az_mod(x, a, x);  SAME(x, X, "mod aliased");
+      az_set(x, b);  az_tdiv_r(x, a, x);  mpz_tdiv_r(X, A, B);  SAME(x, X, "tdiv_r aliased");
+      az_set(x, a);  az_cdiv_r(x, x, b);  mpz_cdiv_r(X, A, B);  SAME(x, X, "cdiv_r aliased");
+      az_fdiv_q(x, a, b);  mpz_fdiv_q(X, A, B);  SAME(x, X, "fdiv_q %zu %zu", an, bn);
+      az_cdiv_q(x, a, b);  mpz_cdiv_q(X, A, B);  SAME(x, X, "cdiv_q %zu %zu", an, bn);
       az_mul(y, b, c);  az_add_u64(y, y, u2 & 3);  if (u2 & 4) az_sub_u64(y, y, u2 & 7);
       if (u2 & 8) az_add(y, y, b);
       if (u2 & 16) az_sub(y, y, b);
       to_mpz(Y, y);
+      az_tdiv_q(x, y, b);  mpz_tdiv_q(X, Y, B);  SAME(x, X, "tdiv_q short %zu", bn);
+      az_fdiv_q(x, y, b);  mpz_fdiv_q(X, Y, B);  SAME(x, X, "fdiv_q short %zu", bn);
+      az_cdiv_q(x, y, b);  mpz_cdiv_q(X, Y, B);  SAME(x, X, "cdiv_q short %zu", bn);
     }
     if (u) {
       uint64_t r1, r2;

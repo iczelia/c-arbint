@@ -93,6 +93,10 @@ int main(int argc, char ** argv) {
     OP("addmul_1", az_addmul_u64(r, a, u), mpz_addmul_ui(R, A, u));
     az_set(r, a);  mpz_set(R, A);
     OP("shl", az_mul_2exp(r, a, 13), mpz_mul_2exp(R, A, 13));
+    OP("div", az_tdiv_qr(q, r, c, b), mpz_tdiv_qr(Q, R, C, B));
+    OP("div3:1", az_tdiv_qr(q, r, a, d), mpz_tdiv_qr(Q, R, A, D));
+    OP("div_q", az_tdiv_q(q, c, b), mpz_tdiv_q(Q, C, B));
+    OP("fdiv_q3:1", az_fdiv_q(q, a, d), mpz_fdiv_q(Q, A, D));
     ROT = (int) (n >= 4096 ? 16 : n >= 256 ? 64 : n >= 16 ? 1024 : ROTMAX);
 #define RA_ ra[k_ % ROT]
 #define RB_ rb[k_ % ROT]
@@ -116,6 +120,9 @@ int main(int argc, char ** argv) {
       OP("add_neg", az_add(r, a, nb), mpz_add(R, A, NB));
       az_set(r, a);  mpz_set(R, A);
       OP("addmul_z1", az_addmul(r, a, w1), mpz_addmul(R, A, W1));
+      OP("div_z1", az_tdiv_q(q, a, w1), mpz_tdiv_q(Q, A, W1));
+      OP("mod_z1", az_tdiv_r(r, a, w1), mpz_tdiv_r(R, A, W1));
+      OP("div_z2", az_tdiv_q(q, a, w2), mpz_tdiv_q(Q, A, W2));
       OP("cmp", sink += (uint64_t) az_cmp(a, b), sink += (uint64_t) mpz_cmp(A, B));
       OP("add_u64", az_add_u64(r, a, u), mpz_add_ui(R, A, u));
       OP("sub_u64", az_sub_u64(r, a, u), mpz_sub_ui(R, A, u));

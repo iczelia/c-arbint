@@ -133,6 +133,18 @@ AZ_API void az_neg(az_ptr r, az_srcptr a);
 AZ_API void az_abs(az_ptr r, az_srcptr a);
 AZ_API void az_mul_2exp(az_ptr r, az_srcptr a, uint64_t k);
 
+/*  tdiv truncates, fdiv rounds down, cdiv rounds up.  */
+AZ_API void az_tdiv_qr(az_ptr q, az_ptr r, az_srcptr n, az_srcptr d);
+AZ_API void az_tdiv_q(az_ptr q, az_srcptr n, az_srcptr d);
+AZ_API void az_tdiv_r(az_ptr r, az_srcptr n, az_srcptr d);
+AZ_API void az_fdiv_qr(az_ptr q, az_ptr r, az_srcptr n, az_srcptr d);
+AZ_API void az_fdiv_q(az_ptr q, az_srcptr n, az_srcptr d);
+AZ_API void az_fdiv_r(az_ptr r, az_srcptr n, az_srcptr d);
+AZ_API void az_cdiv_qr(az_ptr q, az_ptr r, az_srcptr n, az_srcptr d);
+AZ_API void az_cdiv_q(az_ptr q, az_srcptr n, az_srcptr d);
+AZ_API void az_cdiv_r(az_ptr r, az_srcptr n, az_srcptr d);
+AZ_API void az_mod(az_ptr r, az_srcptr n, az_srcptr d);
+
 AZ_API size_t az_nbits(az_srcptr a);
 
 typedef struct { uint64_t s[4]; } az_rand_t;
