@@ -126,9 +126,14 @@ int main(void) {
     }
     if (u) {
       uint64_t r1, r2;
+      r1 = az_tdiv_qr_u64(q, r, a, u);  mpz_tdiv_qr(Q, R, A, U);  r2 = low64(R);
       CHECK(r1 == r2);  SAME(q, Q, "tdiv_qr_u64");  SAME(r, R, "tdiv_qr_u64 r");
+      r1 = az_fdiv_qr_u64(q, r, a, u);  mpz_fdiv_qr(Q, R, A, U);  r2 = low64(R);
       CHECK(r1 == r2);  SAME(q, Q, "fdiv_qr_u64");  SAME(r, R, "fdiv_qr_u64 r");
+      r1 = az_cdiv_q_u64(q, a, u);  mpz_cdiv_qr(Q, T, A, U);  r2 = low64(T);
       CHECK(r1 == r2);  SAME(q, Q, "cdiv_q_u64");
+      mpz_tdiv_r(T, A, U);  CHECK(az_tdiv_u64(a, u) == low64(T));
+      mpz_fdiv_r(T, A, U);  CHECK(az_fdiv_u64(a, u) == low64(T));
     }
 
     az_abs(x, a);  mpz_abs(X, A);

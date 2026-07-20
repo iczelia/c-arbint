@@ -144,6 +144,16 @@ AZ_API void az_cdiv_qr(az_ptr q, az_ptr r, az_srcptr n, az_srcptr d);
 AZ_API void az_cdiv_q(az_ptr q, az_srcptr n, az_srcptr d);
 AZ_API void az_cdiv_r(az_ptr r, az_srcptr n, az_srcptr d);
 AZ_API void az_mod(az_ptr r, az_srcptr n, az_srcptr d);
+/*  The _u64 forms return the absolute value of the remainder.  */
+AZ_API uint64_t az_tdiv_qr_u64(az_ptr q, az_ptr r, az_srcptr n, uint64_t d);
+AZ_API uint64_t az_tdiv_q_u64(az_ptr q, az_srcptr n, uint64_t d);
+AZ_API uint64_t az_tdiv_r_u64(az_ptr r, az_srcptr n, uint64_t d);
+AZ_API uint64_t az_tdiv_u64(az_srcptr n, uint64_t d);
+AZ_API uint64_t az_fdiv_qr_u64(az_ptr q, az_ptr r, az_srcptr n, uint64_t d);
+AZ_API uint64_t az_fdiv_q_u64(az_ptr q, az_srcptr n, uint64_t d);
+AZ_API uint64_t az_fdiv_r_u64(az_ptr r, az_srcptr n, uint64_t d);
+AZ_API uint64_t az_fdiv_u64(az_srcptr n, uint64_t d);
+AZ_API uint64_t az_cdiv_q_u64(az_ptr q, az_srcptr n, uint64_t d);
 
 AZ_API size_t az_nbits(az_srcptr a);
 

@@ -106,3 +106,75 @@ void az_cdiv_q(az_ptr q, az_srcptr n, az_srcptr d) { divqr(q, NULL, n, d, RC); }
 void az_cdiv_r(az_ptr r, az_srcptr n, az_srcptr d) { divqr(NULL, r, n, d, RC); }
 
 void az_mod(az_ptr r, az_srcptr n, az_srcptr d) { divqr(NULL, r, n, d, RM); }
+
+static INLINE u64 divqr_u64(az_ptr q, az_ptr r, az_srcptr n, u64 d, int mode) {
+  sz nn = ZN(n);
+  int nneg = ZNEG(n);
+  if (!d) ARB_DIV0();
+#if LB == 64
+  { limb rem;
+    int adj;
+    if (!nn) { if (q) q->n = 0;  if (r) r->n = 0;  return 0; }
+    if (q) {
+      lp qp = z_need(q, nn + 1);
+      sz qn;
+      rem = an_divrem_1(qp, n->d, nn, d);
+      qn = nn - (qp[nn - 1] == 0);
+      adj = rem && ((mode == RF && nneg) || (mode == RC && !nneg));
+      if (adj) { qp[qn] = an_add_1(qp, qp, qn, 1);  qn += qp[qn] != 0; }
+      q->n = nneg ? -(ptrdiff_t) qn : (ptrdiff_t) qn;
+    } else {
+      rem = nn == 1 ? n->d[0] % d : an_mod_1(n->d, nn, d);
+      adj = rem && ((mode == RF && nneg) || (mode == RC && !nneg));
+    }
+    if (adj) rem = d - rem;
+    if (r) {
+      z_need(r, 1)[0] = rem;
+      r->n = !rem ? 0 : nneg ^ adj ? -1 : 1;
+    }
+    return rem;
+  }
+#else
+  { Z_U64(t, d);
+    az_t rr;
+    u64 v;
+    az_init(rr);
+    divqr(q, rr, n, t, mode);
+    v = z_low64(rr->d, ZN(rr));
+    if (r) az_set(r, rr);
+    az_clear(rr);
+    (void) nn;  (void) nneg;
+    return v;
+  }
+#endif
+}
+
+u64 az_tdiv_qr_u64(az_ptr q, az_ptr r, az_srcptr n, u64 d) {
+  return divqr_u64(q, r, n, d, RT);
+}
+
+u64 az_tdiv_q_u64(az_ptr q, az_srcptr n, u64 d) {
+  return divqr_u64(q, NULL, n, d, RT);
+}
+
+u64 az_tdiv_r_u64(az_ptr r, az_srcptr n, u64 d) {
+  return divqr_u64(NULL, r, n, d, RT);
+}
+
+u64 az_tdiv_u64(az_srcptr n, u64 d) { return divqr_u64(NULL, NULL, n, d, RT); }
+u64 az_fdiv_qr_u64(az_ptr q, az_ptr r, az_srcptr n, u64 d) {
+  return divqr_u64(q, r, n, d, RF);
+}
+
+u64 az_fdiv_q_u64(az_ptr q, az_srcptr n, u64 d) {
+  return divqr_u64(q, NULL, n, d, RF);
+}
+
+u64 az_fdiv_r_u64(az_ptr r, az_srcptr n, u64 d) {
+  return divqr_u64(NULL, r, n, d, RF);
+}
+
+u64 az_fdiv_u64(az_srcptr n, u64 d) { return divqr_u64(NULL, NULL, n, d, RF); }
+u64 az_cdiv_q_u64(az_ptr q, az_srcptr n, u64 d) {
+  return divqr_u64(q, NULL, n, d, RC);
+}

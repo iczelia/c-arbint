@@ -97,6 +97,10 @@ int main(int argc, char ** argv) {
     OP("div3:1", az_tdiv_qr(q, r, a, d), mpz_tdiv_qr(Q, R, A, D));
     OP("div_q", az_tdiv_q(q, c, b), mpz_tdiv_q(Q, C, B));
     OP("fdiv_q3:1", az_fdiv_q(q, a, d), mpz_fdiv_q(Q, A, D));
+    OP("div_1", az_tdiv_q_u64(r, a, u), mpz_tdiv_q_ui(R, A, u));
+    OP("mod_1", sink += az_tdiv_u64(a, u), sink += mpz_tdiv_ui(A, u));
+    OP("div_1n", az_tdiv_q_u64(r, a, ~u), mpz_tdiv_q_ui(R, A, ~u));
+    OP("mod_1n", sink += az_tdiv_u64(a, ~u), sink += mpz_tdiv_ui(A, ~u));
     ROT = (int) (n >= 4096 ? 16 : n >= 256 ? 64 : n >= 16 ? 1024 : ROTMAX);
 #define RA_ ra[k_ % ROT]
 #define RB_ rb[k_ % ROT]
