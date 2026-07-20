@@ -178,3 +178,102 @@ u64 az_fdiv_u64(az_srcptr n, u64 d) { return divqr_u64(NULL, NULL, n, d, RF); }
 u64 az_cdiv_q_u64(az_ptr q, az_srcptr n, u64 d) {
   return divqr_u64(q, NULL, n, d, RC);
 }
+
+static int low_zero(clp p, sz n, u64 k) {
+  sz w = (sz) (k / LB), i;
+  unsigned s = (unsigned) (k % LB);
+  if (w >= n) return an_zero_p(p, n);
+  Fi(w, if (p[i]) return 0);
+  return !s || !(p[w] & (((limb) 1 << s) - 1));
+}
+
+static NOINLINE void q2exp(az_ptr q, az_srcptr n, u64 k, int up) {
+  sz nn = ZN(n), w = (sz) (k / LB), qn, i;
+  unsigned s = (unsigned) (k % LB);
+  int neg = ZNEG(n), inc;
+  lp qp;
+  clp np;
+  limb top;
+  if (w >= nn) {
+    inc = up && nn;
+    if (inc) { z_need(q, 1)[0] = 1;  q->n = neg ? -1 : 1; }
+    else q->n = 0;
+    return;
+  }
+  inc = up && !low_zero(n->d, nn, k);
+  qn = nn - w;
+  qp = z_need(q, qn + 1);
+  np = n->d + w;
+  top = np[qn - 1] >> s;
+  if (qn <= 4) {
+    if (s) {
+      Fi(qn - 1, qp[i] = np[i] >> s | np[i + 1] << (LB - s));  qp[qn - 1] = top;
+    } else Fi(qn, qp[i] = np[i]);
+  } else if (s) an_rshift(qp, np, qn, s);
+  else an_copy(qp, np, qn);
+  qn -= !top;
+  if (inc) {
+    if (!qn) qp[qn++] = 1;
+    else { limb c = an_add_1(qp, qp, qn, 1);  qp[qn] = c;  qn += c != 0; }
+  }
+  q->n = neg ? -(ptrdiff_t) qn : (ptrdiff_t) qn;
+}
+
+static void q2_t(az_ptr q, az_srcptr n, u64 k) {
+  sz nn = ZN(n), w = (sz) (k / LB), qn;
+  unsigned s = (unsigned) (k % LB);
+  ptrdiff_t qs;
+  lp qp;
+  clp np;
+  limb top;
+  if (w >= nn) { q->n = 0;  return; }
+  qn = nn - w;
+  qp = z_need(q, qn);
+  np = n->d + w;
+  top = np[qn - 1] >> s;
+  qs = (ptrdiff_t) (qn - !top);
+  q->n = n->n < 0 ? -qs : qs;
+  if (qn <= 2) {
+    if (qn == 2) qp[0] = s ? np[0] >> s | np[1] << (LB - s) : np[0];
+    qp[qn - 1] = top;
+  } else if (s) an_rshift(qp, np, qn, s);
+  else an_copy(qp, np, qn);
+}
+
+static void q2_up(az_ptr q, az_srcptr n, u64 k) {
+  sz nn = ZN(n), w = (sz) (k / LB), qn;
+  unsigned s = (unsigned) (k % LB);
+  ptrdiff_t qs;
+  lp qp;
+  clp np;
+  limb top, q0;
+  if (w >= nn) { q2exp(q, n, k, 1);  return; }
+  q0 = w ? n->d[0] : n->d[0] & (((limb) 1 << s) - 1);
+  if (!q0 && low_zero(n->d, nn, k)) { q2exp(q, n, k, 1);  return; }
+  qn = nn - w;
+  np = n->d + w;
+  top = np[qn - 1] >> s;
+  q0 = qn == 1 ? top : s ? np[0] >> s | np[1] << (LB - s) : np[0];
+  if (q0 == LMAX) { q2exp(q, n, k, 1);  return; }
+  qp = z_need(q, qn);
+  np = n->d + w;
+  qs = (ptrdiff_t) (qn - !top);
+  qs += !qs;
+  q->n = n->n < 0 ? -qs : qs;
+  qp[0] = q0 + 1;
+  if (qn <= 2) {
+    if (qn == 2) qp[1] = top;
+  } else if (s) an_rshift(qp + 1, np + 1, qn - 1, s);
+  else an_copy(qp + 1, np + 1, qn - 1);
+}
+
+void az_tdiv_q_2exp(az_ptr q, az_srcptr n, u64 k) { q2_t(q, n, k); }
+void az_fdiv_q_2exp(az_ptr q, az_srcptr n, u64 k) {
+  if (n->n < 0) q2_up(q, n, k);
+  else q2_t(q, n, k);
+}
+
+void az_cdiv_q_2exp(az_ptr q, az_srcptr n, u64 k) {
+  if (n->n > 0) q2_up(q, n, k);
+  else q2_t(q, n, k);
+}

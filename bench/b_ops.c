@@ -127,6 +127,8 @@ int main(int argc, char ** argv) {
       OP("div_z1", az_tdiv_q(q, a, w1), mpz_tdiv_q(Q, A, W1));
       OP("mod_z1", az_tdiv_r(r, a, w1), mpz_tdiv_r(R, A, W1));
       OP("div_z2", az_tdiv_q(q, a, w2), mpz_tdiv_q(Q, A, W2));
+      OP("shr", az_tdiv_q_2exp(r, a, 13), mpz_tdiv_q_2exp(R, A, 13));
+      OP("fshr_neg", az_fdiv_q_2exp(r, na, 13), mpz_fdiv_q_2exp(R, NA, 13));
       OP("cmp", sink += (uint64_t) az_cmp(a, b), sink += (uint64_t) mpz_cmp(A, B));
       OP("add_u64", az_add_u64(r, a, u), mpz_add_ui(R, A, u));
       OP("sub_u64", az_sub_u64(r, a, u), mpz_sub_ui(R, A, u));
@@ -136,6 +138,7 @@ int main(int argc, char ** argv) {
       az_set(r, a);  mpz_set(R, A);
       OP("submul2:1", az_submul(r, a, h), mpz_submul(R, A, H));
       az_mul_u64(s, a, u);  to_mpz(S, s);
+      OP("cdiv_q2exp", az_cdiv_q_2exp(q, a, 13), mpz_cdiv_q_2exp(Q, A, 13));
       OP("sizeinbase", sink += az_sizeinbase(a, 10), sink += mpz_sizeinbase(A, 10));
       az_sqr(s, a);  to_mpz(S, s);
       az_clears(w1, w2, h, nb, na, NULL);  mpz_clears(W1, W2, H, NB, NA, NULL);
