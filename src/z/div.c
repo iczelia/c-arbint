@@ -277,3 +277,79 @@ void az_cdiv_q_2exp(az_ptr q, az_srcptr n, u64 k) {
   if (n->n > 0) q2_up(q, n, k);
   else q2_t(q, n, k);
 }
+
+void az_tdiv_r_2exp(az_ptr r, az_srcptr n, u64 k) {
+  sz nn = ZN(n), w = (sz) (k / LB), rn;
+  unsigned s = (unsigned) (k % LB);
+  lp rp;
+  if (w >= nn) { az_set(r, n);  return; }
+  { clp np = n->d;
+    limb top = s ? np[w] & (((limb) 1 << s) - 1) : 0;
+    rn = w + (s != 0);
+    if (!top) { rn = w;  while (rn && !np[rn - 1]) rn--; }
+    if (r == n) { if (top) r->d[w] = top; }
+    else {
+      sz cn = top ? w : rn;
+      rp = z_room(r, rn);
+      if (top) rp[w] = top;
+      if (cn) z_copy(rp, np, cn);
+    }
+    r->n = ZNEG(n) ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+  }
+}
+
+void az_fdiv_r_2exp(az_ptr r, az_srcptr n, u64 k) {
+  sz w = (sz) ((k + LB - 1) / LB), nn = ZN(n), m, i, j;
+  unsigned s = (unsigned) (k % LB);
+  lp rp;
+  clp np;
+  if (n->n >= 0) { az_tdiv_r_2exp(r, n, k);  return; }
+  np = n->d;
+  if (nn == 1 && w == 1) {
+    limb v = -np[0];
+    if (s) v &= ((limb) 1 << s) - 1;
+    z_need(r, 1)[0] = v;
+    r->n = v != 0;
+    return;
+  }
+  if (np[0] && w - 1 < nn) {
+    sz t = w - 1;
+    limb lo = -np[0], top = t ? ~np[t] : lo;
+    if (s) top &= ((limb) 1 << s) - 1;
+    rp = r == n ? r->d : z_room(r, w);
+    rp[0] = lo;
+    if (t > 17) an_logic(rp + 1, np + 1, NULL, t - 1, AN_COM);
+    else {
+      for (i = 1; i + 2 <= t; i += 2) {
+        limb x = np[i], y = np[i + 1];  rp[i] = ~x;  rp[i + 1] = ~y;
+      }
+      if (i < t) rp[i] = ~np[i];
+    }
+    rp[t] = top;
+    if (top) r->n = (ptrdiff_t) w;
+    else z_fix(r, t, 0);
+    return;
+  }
+  for (j = 0; !np[j]; j++) ;
+  if (j >= w || (s && j == w - 1 && !(np[j] & (((limb) 1 << s) - 1)))) {
+    r->n = 0;  return;
+  }
+  { sz t = w - 1;
+    limb top = t < j ? 0 : t == j ? -np[j] : t < nn ? ~np[t] : LMAX;
+    if (s) top &= ((limb) 1 << s) - 1;
+    rp = r == n ? z_need(r, w) : z_room(r, w);
+    np = n->d;
+    if (t > j) {
+      m = MIN(nn, t);
+      Fi(j, rp[i] = 0);
+      rp[j] = -np[j];
+      i = j + 1;
+      if (m > i + 16) { an_logic(rp + i, np + i, NULL, m - i, AN_COM);  i = m; }
+      for (; i < m; i++) rp[i] = ~np[i];
+      for (; i < t; i++) rp[i] = LMAX;
+    } else Fi(t, rp[i] = 0);
+    rp[t] = top;
+    if (top) r->n = (ptrdiff_t) w;
+    else z_fix(r, t, 0);
+  }
+}

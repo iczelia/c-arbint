@@ -138,6 +138,8 @@ int main(void) {
     az_tdiv_q_2exp(x, a, k);  mpz_tdiv_q_2exp(X, A, k);  SAME(x, X, "tdiv_q_2exp");
     az_fdiv_q_2exp(x, a, k);  mpz_fdiv_q_2exp(X, A, k);  SAME(x, X, "fdiv_q_2exp");
     az_cdiv_q_2exp(x, a, k);  mpz_cdiv_q_2exp(X, A, k);  SAME(x, X, "cdiv_q_2exp");
+    az_tdiv_r_2exp(x, a, k);  mpz_tdiv_r_2exp(X, A, k);  SAME(x, X, "tdiv_r_2exp");
+    az_fdiv_r_2exp(x, a, k);  mpz_fdiv_r_2exp(X, A, k);  SAME(x, X, "fdiv_r_2exp");
 
     az_abs(x, a);  mpz_abs(X, A);
     az_sqr(y, q);  mpz_mul(Y, Q, Q);

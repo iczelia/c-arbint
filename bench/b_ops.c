@@ -138,6 +138,8 @@ int main(int argc, char ** argv) {
       az_set(r, a);  mpz_set(R, A);
       OP("submul2:1", az_submul(r, a, h), mpz_submul(R, A, H));
       az_mul_u64(s, a, u);  to_mpz(S, s);
+      OP("tdiv_r2exp", az_tdiv_r_2exp(r, a, (uint64_t) n * 64 - 13), mpz_tdiv_r_2exp(R, A, (mp_bitcnt_t) n * 64 - 13));
+      OP("fdiv_r2exp-", az_fdiv_r_2exp(r, na, (uint64_t) n * 64 - 13), mpz_fdiv_r_2exp(R, NA, (mp_bitcnt_t) n * 64 - 13));
       OP("cdiv_q2exp", az_cdiv_q_2exp(q, a, 13), mpz_cdiv_q_2exp(Q, A, 13));
       OP("sizeinbase", sink += az_sizeinbase(a, 10), sink += mpz_sizeinbase(A, 10));
       az_sqr(s, a);  to_mpz(S, s);
