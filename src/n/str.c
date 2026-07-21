@@ -150,6 +150,54 @@ static sz gs_basecase(char * s, lp a, sz n, int base, const radix * r, sz pad,
   return len;
 }
 
+typedef struct { lp p[48];  sz n[48], z[48], digits[48];  int count; } powtab;
+
+static void powtab_make(powtab * t, const radix * r, sz need) {
+  sz e[48], x = need / 2;
+  int m = 0, k;
+  while (x > 1 && m < 46) { e[m++] = x;  x /= 2; }
+  e[m++] = 1;
+  t->p[0] = TMP_LIMBS(1);  t->p[0][0] = r->big;  t->n[0] = 1;  t->z[0] = 0;
+  t->digits[0] = (sz) r->per;
+  for (k = 1; k < m; k++) {
+    sz ex = e[m - 1 - k], h = t->n[k - 1], qn, s = 0;
+    lp q = TMP_LIMBS(2 * h + 1);
+    an_sqr(q, t->p[k - 1], h);
+    qn = an_norm(q, 2 * h);
+    if (ex != 2 * e[m - k]) {
+      q[qn] = an_mul_1(q, q, qn, r->big);  qn += q[qn] != 0;
+    }
+    while (!q[s]) s++;
+    t->p[k] = q + s;  t->n[k] = qn - s;  t->z[k] = 2 * t->z[k - 1] + s;
+    t->digits[k] = ex * (sz) r->per;
+  }
+  t->count = m;
+}
+
+static sz gs_dc(char * s, lp a, sz n, int base, const radix * r, sz pad,
+                const powtab * t, int k, const char * tab) {
+  lp q, rem;
+  sz qn, done, hi_pad, z, pn;
+  TMP_DECL;
+  n = an_norm(a, n);
+  if (n < an_k.str_dc || k < 0) return gs_basecase(s, a, n, base, r, pad, tab);
+  while (k >= 0 && (t->n[k] + t->z[k] > n
+                    || (t->n[k] + t->z[k] == n &&
+                        an_cmp(a + t->z[k], t->p[k], t->n[k]) < 0))) k--;
+  if (k < 0) return gs_basecase(s, a, n, base, r, pad, tab);
+  TMP_MARK;
+  z = t->z[k];  pn = t->n[k] + z;
+  qn = n - pn + 1;
+  q = TMP_LIMBS(qn);  rem = TMP_LIMBS(pn);
+  an_tdiv_qr(q, rem + z, a + z, n - z, t->p[k], t->n[k]);
+  an_copy(rem, a, z);
+  hi_pad = pad ? pad - t->digits[k] : 0;
+  done = gs_dc(s, q, qn, base, r, hi_pad, t, k - 1, tab);
+  done += gs_dc(s + done, rem, pn, base, r, t->digits[k], t, k - 1, tab);
+  TMP_FREE;
+  return done;
+}
+
 static sz gs_pow2(char * s, clp a, sz n, int bits, const char * tab) {
   sz nbits = n * LB - (sz) arb_clz(a[n - 1]),
    nd = (nbits + (sz) bits - 1) / (sz) bits, i;
@@ -166,11 +214,19 @@ static sz gs_pow2(char * s, clp a, sz n, int bits, const char * tab) {
 
 sz an_get_str(char * s, int base, const char * tab, lp a, sz n) {
   radix r;
+  powtab t;
+  sz len;
+  TMP_DECL;
   n = an_norm(a, n);
   if (!n) { s[0] = '0';  return 1; }
   radix_of(&r, base);
   if (r.bits) return gs_pow2(s, a, n, r.bits, tab);
-  return gs_basecase(s, a, n, base, &r, 0, tab);
+  if (n < an_k.str_dc) return gs_basecase(s, a, n, base, &r, 0, tab);
+  TMP_MARK;
+  powtab_make(&t, &r, n);
+  len = gs_dc(s, a, n, base, &r, 0, &t, t.count - 1, tab);
+  TMP_FREE;
+  return len;
 }
 
 #if LB == 64

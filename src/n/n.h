@@ -53,6 +53,7 @@ typedef struct {
   sz mul2, mul3, mul4, mulfft;
   sz sqr2, sqr3, sqr4, sqrfft;
   sz div_dc;
+  sz str_dc;
   sz sb_comp;
   int tier;
   an_mulbc_fn mul_tab[AN_MUL_TAB + 1];
