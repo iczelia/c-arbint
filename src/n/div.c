@@ -120,9 +120,79 @@ limb an_sb_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv) {
   return sb_div_qr(q, n, nn, d, dn, dinv, 0);
 }
 
+static limb dc_div_qr_n(lp q, lp n, clp d, sz dn, limb dinv, lp tp) {
+  sz lo = dn / 2, hi = dn - lo;
+  limb cy, qh, ql;
+  if (hi < an_k.div_dc)
+    qh = an_sb_div_qr(q + lo, n + 2 * lo, 2 * hi, d + lo, hi, dinv);
+  else qh = dc_div_qr_n(q + lo, n + 2 * lo, d + lo, hi, dinv, tp);
+  an_mul(tp, q + lo, hi, d, lo);
+  cy = an_sub_n(n + lo, n + lo, tp, dn);
+  if (qh) cy += an_sub_n(n + dn, n + dn, d, lo);
+  while (cy) {
+    qh -= an_sub_1(q + lo, q + lo, hi, 1);
+    cy -= an_add_n(n + lo, n + lo, d, dn);
+  }
+  if (lo < an_k.div_dc) ql = an_sb_div_qr(q, n + hi, 2 * lo, d + hi, lo, dinv);
+  else ql = dc_div_qr_n(q, n + hi, d + hi, lo, dinv, tp);
+  an_mul(tp, d, hi, q, lo);
+  cy = an_sub_n(n, n, tp, dn);
+  if (ql) cy += an_sub_n(n + lo, n + lo, d, hi);
+  while (cy) {
+    an_sub_1(q, q, lo, 1);
+    cy -= an_add_n(n, n, d, dn);
+  }
+  return qh;
+}
+
+#define SB_TOP 10
+#define SB_TOP_P(qn, dn) \
+  ((qn) >= 3 && (dn) - (qn) >= SB_TOP && (dn) >= 2 * SB_TOP)
+
+static limb dc_div_qr_small(lp q, lp n, sz qn, clp d, sz dn, limb dinv, lp tp) {
+  limb qh, cy;
+  sz lo = dn - qn;
+  if (qn >= an_k.div_dc) qh = dc_div_qr_n(q, n + lo, d + lo, qn, dinv, tp);
+  else if (SB_TOP_P(qn, dn))
+    qh = an_sb_div_qr(q, n + lo, 2 * qn, d + lo, qn, dinv);
+  else return an_sb_div_qr(q, n, dn + qn, d, dn, dinv);
+  if (lo) {
+    if (qn >= lo) an_mul(tp, q, qn, d, lo);
+    else an_mul(tp, d, lo, q, qn);
+    cy = an_sub_n(n, n, tp, dn);
+    if (qh) cy += an_sub_n(n + qn, n + qn, d, lo);
+    while (cy) {
+      qh -= an_sub_1(q, q, qn, 1);
+      cy -= an_add_n(n, n, d, dn);
+    }
+  }
+  return qh;
+}
+
+limb an_dc_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv) {
+  sz qn = nn - dn, top;
+  limb qh;
+  lp tp;
+  TMP_DECL;
+  if ((qn < an_k.div_dc || dn < an_k.div_dc) && !(qn < dn && SB_TOP_P(qn, dn)))
+    return an_sb_div_qr(q, n, nn, d, dn, dinv);
+  TMP_MARK;
+  tp = TMP_LIMBS(dn);
+  top = qn % dn;
+  if (!top) top = dn;
+  qn -= top;
+  qh = dc_div_qr_small(q + qn, n + qn, top, d, dn, dinv, tp);
+  while (qn) {
+    qn -= dn;
+    dc_div_qr_n(q + qn, n + qn, d, dn, dinv, tp);
+  }
+  TMP_FREE;
+  return qh;
+}
+
 static limb div_qr_norm(lp q, lp n, sz nn, clp d, sz dn) {
   if (dn == 2) return divrem_2n(q, n, nn, d[1], d[0]);
-  return an_sb_div_qr(q, n, nn, d, dn, arb_inv32(d[dn - 1], d[dn - 2]));
+  return an_dc_div_qr(q, n, nn, d, dn, arb_inv32(d[dn - 1], d[dn - 2]));
 }
 
 limb an_div_qr_norm(lp q, lp n, sz nn, clp d, sz dn) {

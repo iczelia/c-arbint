@@ -52,6 +52,7 @@ typedef struct {
   limb (* sumdiff_n)(lp s, lp d, clp a, clp b, sz n);
   sz mul2, mul3, mul4, mulfft;
   sz sqr2, sqr3, sqr4, sqrfft;
+  sz div_dc;
   sz sb_comp;
   int tier;
   an_mulbc_fn mul_tab[AN_MUL_TAB + 1];
@@ -220,6 +221,7 @@ limb an_div_qr_norm(lp q, lp n, sz nn, clp d, sz dn);
 limb an_divrem_2(lp q, lp r, clp n, sz nn, clp d);
 
 limb an_sb_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv);
+limb an_dc_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv);
 
 sz an_get_str(char * s, int base, const char * tab, lp a, sz n);
 /*  s holds digit values, not characters.  */
