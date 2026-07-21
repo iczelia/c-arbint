@@ -58,6 +58,60 @@ static void divrem_2_any(lp q, lp r, clp n, sz nn, limb d1, limb d0) {
   r[0] = (r0 >> s) | (r1 << (LB - s));  r[1] = r1 >> s;
 }
 
+#define DIV3_STEP(qq, x) do { \
+  limb h_, l_, cy_, cy1_, c_; \
+  if (UNLIKELY(r2 == e2 && r1 == e1)) { \
+    limb t_[4], dd_[3]; \
+    t_[0] = (x);  t_[1] = r0;  t_[2] = r1;  t_[3] = r2; \
+    dd_[0] = e0;  dd_[1] = e1;  dd_[2] = e2; \
+    an_submul_1(t_, dd_, 3, LMAX); \
+    r2 = t_[2];  r1 = t_[1];  r0 = t_[0];  (qq) = LMAX; \
+  } else { \
+    DIV32((qq), r2, r1, r2, r1, r0, e2, e1, di); \
+    UMUL(h_, l_, (qq), e0); \
+    cy_ = h_ + ((x) < l_);  r0 = (x) - l_; \
+    cy1_ = r1 < cy_;  r1 -= cy_; \
+    cy_ = r2 < cy1_;  r2 -= cy1_; \
+    if (UNLIKELY(cy_)) { \
+      r0 += e0;  c_ = r0 < e0;  r1 += c_;  c_ = r1 < c_;  r1 += e1; \
+      c_ += r1 < e1;  r2 += e2 + c_; \
+      (qq)--; \
+    } \
+  } } while (0)
+
+static void divrem_3_any(lp q, lp r, clp n, sz nn, clp d) {
+  int s = arb_clz(d[2]);
+  limb e2 = d[2], e1 = d[1], e0 = d[0], r2, r1, r0, di, qq;
+  sz i;
+  if (!s) {
+    limb qh = 0;
+    di = arb_inv32(e2, e1);
+    r2 = n[nn - 1];  r1 = n[nn - 2];  r0 = n[nn - 3];
+    if (r2 > e2 || (r2 == e2 && (r1 > e1 || (r1 == e1 && r0 >= e0)))) {
+      limb c = r0 < e0;
+      r0 -= e0;  SUB2(r2, r1, r2, r1, e2, e1);  SUB2(r2, r1, r2, r1, 0, c);
+      qh = 1;
+    }
+    for (i = nn - 3; i-- > 0;) { DIV3_STEP(qq, n[i]);  q[i] = qq; }
+    q[nn - 3] = qh;
+    r[0] = r0;  r[1] = r1;  r[2] = r2;
+    return;
+  }
+  e2 = (e2 << s) | (e1 >> (LB - s));  e1 = (e1 << s) | (e0 >> (LB - s));
+  e0 <<= s;
+  di = arb_inv32(e2, e1);
+  r2 = n[nn - 1] >> (LB - s);
+  r1 = (n[nn - 1] << s) | (n[nn - 2] >> (LB - s));
+  r0 = (n[nn - 2] << s) | (n[nn - 3] >> (LB - s));
+  for (i = nn - 3; i > 0; i--) {
+    DIV3_STEP(qq, (n[i] << s) | (n[i - 1] >> (LB - s)));  q[i] = qq;
+  }
+  DIV3_STEP(qq, n[0] << s);
+  q[0] = qq;
+  r[0] = (r0 >> s) | (r1 << (LB - s));  r[1] = (r1 >> s) | (r2 << (LB - s));
+  r[2] = r2 >> s;
+}
+
 limb an_divrem_2(lp q, lp r, clp n, sz nn, clp d) {
   lp t;
   limb qh;
@@ -205,6 +259,7 @@ void an_tdiv_qr(lp q, lp r, clp n, sz nn, clp d, sz dn) {
   TMP_DECL;
   if (dn == 1) { r[0] = an_divrem_1(q, n, nn, d[0]);  return; }
   if (dn == 2) { divrem_2_any(q, r, n, nn, d[1], d[0]);  return; }
+  if (dn == 3) { divrem_3_any(q, r, n, nn, d);  return; }
   TMP_MARK;
   s = arb_clz(d[dn - 1]);
   nt = TMP_LIMBS(nn + 1);
