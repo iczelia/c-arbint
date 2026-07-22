@@ -107,6 +107,18 @@ static int set_dec(az_ptr r, const char * s, sz len, int neg) {
 
 #if LB == 64
 #define HX_L UINT64_C(0x0101010101010101)
+#define HX_H UINT64_C(0x8080808080808080)
+
+static INLINE u64 unhex8(const char * p, u64 * bad) {
+  u64 x = arb_ld64le(p), xs = x | HX_H, ys = xs | 0x20 * HX_L, v;
+  u64 dig = ((xs - 0x30 * HX_L) & ~(xs - 0x3a * HX_L)) & HX_H;
+  u64 let = ((ys - 0x61 * HX_L) & ~(ys - 0x67 * HX_L)) & HX_H;
+  *bad |= ((dig | let) ^ HX_H) | (x & HX_H);
+  v = (x & 0x0f * HX_L) + ((x >> 6) & HX_L) * 9;
+  v = (v << 4 | v >> 8) & UINT64_C(0x00ff00ff00ff00ff);
+  v = (v << 8 | v >> 16) & UINT64_C(0x0000ffff0000ffff);
+  return (v << 16 | v >> 32) & 0xffffffffu;
+}
 
 static INLINE u64 hex8(u32 v, u64 c) {
   u64 x = (v >> 24) | ((v >> 8) & 0xff00u) | ((v << 8) & 0xff0000u) |
@@ -118,6 +130,28 @@ static INLINE u64 hex8(u32 v, u64 c) {
   return x + 0x30 * HX_L + m * c;
 }
 
+static int set_hex(az_ptr r, const char * s, sz len, int neg) {
+  sz rn = (len + 15) / 16, i = 0;
+  const char * e = s + len;
+  u64 bad = 0;
+  lp rp = z_room(r, rn);
+  while (e - s >= 16) {
+    e -= 16;
+    rp[i] = unhex8(e, &bad) << 32;
+    rp[i++] |= unhex8(e + 8, &bad);
+  }
+  if (e > s) {
+    char t[16];
+    memset(t, '0', 16);
+    memcpy(t + 16 - (e - s), s, (size_t) (e - s));
+    rp[i] = unhex8(t, &bad) << 32;
+    rp[i] |= unhex8(t + 8, &bad);
+  }
+  if (bad) return 0;
+  rn = an_norm(rp, rn);
+  r->n = neg ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+  return 1;
+}
 #endif
 
 int az_set_str(az_ptr r, const char * s, int base) {
@@ -143,6 +177,7 @@ int az_set_str(az_ptr r, const char * s, int base) {
     }
     base = 10;
   }
+  if (base == 16 && (len = (sz) strlen(s)) && set_hex(r, s, len, neg)) return 0;
 #endif
   if (!__atomic_load_n(&dval_ready, __ATOMIC_ACQUIRE)) dval_make();
   if (dval[base > 36][(unsigned char) *s] >= (base ? base : 10)) return -1;
