@@ -377,3 +377,31 @@ void an_mul_n(lp r, clp a, clp b, sz n) {
   if (a == b) sqr_rec(r, a, n);
   else mul_rec(r, a, n, b, n);
 }
+
+#define MULLO_MIN 20
+#define MULLO_MAX 1500
+
+void an_mullo(lp r, clp a, clp b, sz n) {
+  lp t, u;
+  sz h, l;
+  TMP_DECL;
+  TMP_MARK;
+  if (n < MULLO_MIN || n > MULLO_MAX ||
+      (an_k.tier >= CPU_AVX512 && n < (sz) an_k.mul2)) {
+    t = TMP_LIMBS(2 * n);
+    an_mul_n(t, a, b, n);
+    an_copy(r, t, n);
+    TMP_FREE;
+    return;
+  }
+  h = n < (sz) an_k.mul2 ? n - n / 2 : n - n * 3 / 10;
+  l = n - h;
+  t = TMP_LIMBS(2 * h);  u = TMP_LIMBS(2 * l);
+  an_mul_n(t, a, b, h);
+  an_mullo(u, a + h, b, l);
+  an_mullo(u + l, a, b + h, l);
+  an_add_n(t + h, t + h, u, l);
+  an_add_n(t + h, t + h, u + l, l);
+  an_copy(r, t, n);
+  TMP_FREE;
+}

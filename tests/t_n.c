@@ -89,6 +89,13 @@ int main(void) {
     an_sqr(r1, a, n);
     an_mul_bc_c(r2, a, n, a, n);
     CHECK_MSG(!memcmp(r1, r2, 2 * n * sizeof (limb)), "sqr %zu", (size_t) n);
+    an_mul_bc_c(r2, a, n, b, n);
+    an_mullo(r1, a, b, n);
+    CHECK_MSG(!memcmp(r1, r2, n * sizeof (limb)), "mullo %zu", (size_t) n);
+    an_copy(r1, a, n);  an_mullo(r1, r1, b, n);
+    CHECK_MSG(!memcmp(r1, r2, n * sizeof (limb)), "mullo r = a %zu", (size_t) n);
+    an_copy(r1, b, n);  an_mullo(r1, a, r1, n);
+    CHECK_MSG(!memcmp(r1, r2, n * sizeof (limb)), "mullo r = b %zu", (size_t) n);
     if (n >= 2) {
       an_k.mul_big(r1, a, n, b, m);
       an_mul_bc_c(r2, a, n, b, m);

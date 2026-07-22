@@ -209,6 +209,8 @@ static INLINE void an_sqr(lp r, clp a, sz n) {
 }
 
 void an_mul_n(lp r, clp a, clp b, sz n);
+/*  The low n limbs of a b.  r may be a or b.  */
+void an_mullo(lp r, clp a, clp b, sz n);
 void an_mul_ssa(lp r, clp a, sz an, clp b, sz bn);
 void an_sqr_ssa(lp r, clp a, sz n);
 
