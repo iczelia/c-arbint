@@ -267,6 +267,36 @@ static sz ss_basecase(lp r, const u8 * s, sz len, int base, const radix * rx,
   return rn;
 }
 
+static sz ss_dc(lp r, const u8 * s, sz len, int base, const radix * rx,
+                const powtab * t, int k, unsigned off) {
+  sz hn, ln, rn, z;
+  lp hi, lo;
+  TMP_DECL;
+  while (k >= 0 && t->digits[k] >= len) k--;
+  if (k < 0 || len < (sz) rx->per * an_k.str_dc * 2)
+    return ss_basecase(r, s, len, base, rx, off);
+  TMP_MARK;
+  hi = TMP_LIMBS(len / (sz) rx->per + 2);
+  z = t->z[k];
+  lo = TMP_LIMBS(t->n[k] + z + 1);
+  hn = ss_dc(hi, s, len - t->digits[k], base, rx, t, k - 1, off);
+  ln = ss_dc(lo, s + len - t->digits[k], t->digits[k], base, rx, t, k - 1, off);
+  if (!hn) { an_copy(r, lo, ln);  TMP_FREE;  return ln; }
+  if (hn >= t->n[k]) an_mul(r + z, hi, hn, t->p[k], t->n[k]);
+  else an_mul(r + z, t->p[k], t->n[k], hi, hn);
+  rn = hn + t->n[k] + z;
+  if (ln <= z) { an_copy(r, lo, ln);  an_zero(r + ln, z - ln); }
+  else {
+    limb c;
+    an_copy(r, lo, z);
+    c = an_add(r + z, r + z, rn - z, lo + z, ln - z);
+    if (c) r[rn++] = c;
+  }
+  rn = an_norm(r, rn);
+  TMP_FREE;
+  return rn;
+}
+
 static sz ss_pow2(lp r, const u8 * s, sz len, int bits, unsigned off) {
   sz rn = (len * (sz) bits + LB - 1) / LB, i;
   an_zero(r, rn);
@@ -282,11 +312,20 @@ static sz ss_pow2(lp r, const u8 * s, sz len, int bits, unsigned off) {
 
 static sz set_str(lp r, const u8 * s, sz len, int base, unsigned off) {
   radix rx;
+  powtab t;
+  sz rn;
+  TMP_DECL;
   while (len && *s == off) { s++;  len--; }
   if (!len) return 0;
   radix_of(&rx, base);
   if (rx.bits) return ss_pow2(r, s, len, rx.bits, off);
-  return ss_basecase(r, s, len, base, &rx, off);
+  if (len < (sz) rx.per * an_k.str_dc * 2)
+    return ss_basecase(r, s, len, base, &rx, off);
+  TMP_MARK;
+  powtab_make(&t, &rx, len / (sz) rx.per + 1);
+  rn = ss_dc(r, s, len, base, &rx, &t, t.count - 1, off);
+  TMP_FREE;
+  return rn;
 }
 
 sz an_set_str(lp r, const u8 * s, sz len, int base) {
