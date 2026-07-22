@@ -34,6 +34,78 @@ static void dval_make(void) {
 }
 
 #if LB == 64
+static INLINE u64 asc8(u64 x) {
+  u64 t;
+  if (((x & UINT64_C(0xF0F0F0F0F0F0F0F0)) |
+       (((x + UINT64_C(0x0606060606060606)) & UINT64_C(0xF0F0F0F0F0F0F0F0)) >>
+        4)) != UINT64_C(0x3333333333333333))
+    return ~(u64) 0;
+  t = x - UINT64_C(0x3030303030303030);
+  t = (t * 10 + (t >> 8)) & UINT64_C(0x00FF00FF00FF00FF);
+  t = (t * 100 + (t >> 16)) & UINT64_C(0x0000FFFF0000FFFF);
+  return (t * 10000 + (t >> 32)) & UINT64_C(0xFFFFFFFF);
+}
+
+static INLINE u64 asc_part(const char * s, sz m) {
+  u64 x = 0;
+  sz i;
+  if (ARB_LE && ((uintptr_t) s & 4095) <= 4088) x = arb_ld64le(s);
+  else for (i = 0; i < m; i++) x |= (u64) (unsigned char) s[i] << (8 * i);
+  return x << (8 * (8 - m)) | UINT64_C(0x3030303030303030) >> (8 * m);
+}
+
+#define DEC_FAST 24
+
+static int all_dec(const char * s, sz len) {
+  u64 acc = 0;
+  sz i;
+  for (i = 0; i + 8 <= len; i += 8) {
+    u64 x = arb_ld64le(s + i);
+    acc |= ((x & UINT64_C(0xF0F0F0F0F0F0F0F0)) |
+            (((x + UINT64_C(0x0606060606060606)) &
+              UINT64_C(0xF0F0F0F0F0F0F0F0)) >> 4)) ^
+                  UINT64_C(0x3333333333333333);
+  }
+  for (; i < len; i++) acc |= (unsigned) (s[i] - '0') >= 10;
+  return !acc;
+}
+
+static int set_dec(az_ptr r, const char * s, sz len, int neg) {
+  u64 w[19 * DEC_FAST / 8 + 2], bad = 0, x;
+  limb h, l, c;
+  sz nw = 0, m = len & 7, g, j, rn;
+  const char * e = s + len;
+  lp rp;
+  while ((sz) (e - s) >= 8) {
+    e -= 8;  x = arb_ld64le(e);  bad |= w[nw++] = asc8(x);
+  }
+  if (m) bad |= w[nw++] = asc8(asc_part(s, m));
+  if (bad >> 63) return 0;
+  w[nw] = 0;
+  g = (nw + 1) / 2;
+  rp = z_room(r, DEC_FAST + 1);
+  rp[0] = w[2 * g - 1] * 100000000 + w[2 * g - 2];
+  rn = rp[0] != 0;
+  while (--g) {
+    c = w[2 * g - 1] * 100000000 + w[2 * g - 2];
+    if (rn > 4) {
+      limb v = c;
+      c = an_mul_1(rp, rp, rn, UINT64_C(10000000000000000));
+      c += an_add_1(rp, rp, rn, v);
+    } else
+      for (j = 0; j < rn; j++) {
+        UMUL(h, l, rp[j], UINT64_C(10000000000000000));
+        l += c;  h += l < c;
+        rp[j] = l;  c = h;
+      }
+    if (c || !rn) rp[rn++] = c;
+  }
+  r->n = neg ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+  return 1;
+}
+#endif
+
+#if LB == 64
 #define HX_L UINT64_C(0x0101010101010101)
 
 static INLINE u64 hex8(u32 v, u64 c) {
@@ -59,6 +131,19 @@ int az_set_str(az_ptr r, const char * s, int base) {
     while (isspace((unsigned char) *s)) s++;
     if (*s == '-') { neg = 1;  s++; }
   }
+#if LB == 64
+  if (base == 10 || (!base && (unsigned) (*s - '1') < 9)) {
+    len = (sz) strlen(s);
+    if (len && len <= 19 * DEC_FAST && set_dec(r, s, len, neg)) return 0;
+    if (len > 19 * DEC_FAST && all_dec(s, len)) {
+      rn = an_set_str_text(z_room(r, (sz) ((double) len * 3.33 / LB) + 4), s,
+                           len, 10);
+      r->n = neg ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+      return 0;
+    }
+    base = 10;
+  }
+#endif
   if (!__atomic_load_n(&dval_ready, __ATOMIC_ACQUIRE)) dval_make();
   if (dval[base > 36][(unsigned char) *s] >= (base ? base : 10)) return -1;
   if (!base) {
