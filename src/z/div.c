@@ -107,6 +107,51 @@ void az_cdiv_r(az_ptr r, az_srcptr n, az_srcptr d) { divqr(NULL, r, n, d, RC); }
 
 void az_mod(az_ptr r, az_srcptr n, az_srcptr d) { divqr(NULL, r, n, d, RM); }
 
+void az_divexact(az_ptr q, az_srcptr n, az_srcptr d) {
+  sz nn = ZN(n), dn = ZN(d), qn;
+  int neg = (n->n ^ d->n) < 0;
+  lp t;
+  TMP_DECL;
+  if (!dn) ARB_DIV0();
+  if (nn < dn) { q->n = 0;  return; }
+  if (nn == 1) {
+    limb v = n->d[0] / d->d[0];
+    z_need(q, 1)[0] = v;
+    q->n = !v ? 0 : neg ? -1 : 1;
+    return;
+  }
+  qn = nn - dn + 1;
+  if (dn == 1 || q != d) {
+    limb d0 = d->d[0];
+    lp qp = z_need(q, qn);
+    if (dn == 1) an_divexact_1(qp, n->d, nn, d0);
+    else an_divexact(qp, n->d, nn, d->d, dn);
+    z_fix(q, qn, neg);
+    return;
+  }
+  TMP_MARK;
+  t = TMP_LIMBS(qn);
+  an_divexact(t, n->d, nn, d->d, dn);
+  z_setmag(q, t, qn, neg);
+  TMP_FREE;
+}
+
+void az_divexact_u64(az_ptr q, az_srcptr n, u64 d) {
+#if LB == 64
+  sz nn = ZN(n);
+  lp qp;
+  if (!d) ARB_DIV0();
+  if (!nn) { q->n = 0;  return; }
+  qp = z_need(q, nn);
+  an_divexact_1(qp, n->d, nn, d);
+  nn -= qp[nn - 1] == 0;
+  q->n = ZNEG(n) ? -(ptrdiff_t) nn : (ptrdiff_t) nn;
+#else
+  Z_U64(t, d);
+  az_divexact(q, n, t);
+#endif
+}
+
 static INLINE u64 divqr_u64(az_ptr q, az_ptr r, az_srcptr n, u64 d, int mode) {
   sz nn = ZN(n);
   int nneg = ZNEG(n);

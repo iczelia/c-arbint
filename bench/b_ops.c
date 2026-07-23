@@ -97,6 +97,7 @@ int main(int argc, char ** argv) {
     OP("div3:1", az_tdiv_qr(q, r, a, d), mpz_tdiv_qr(Q, R, A, D));
     OP("div_q", az_tdiv_q(q, c, b), mpz_tdiv_q(Q, C, B));
     OP("fdiv_q3:1", az_fdiv_q(q, a, d), mpz_fdiv_q(Q, A, D));
+    OP("divexact", az_divexact(q, e, b), mpz_divexact(Q, E, B));
     OP("div_1", az_tdiv_q_u64(r, a, u), mpz_tdiv_q_ui(R, A, u));
     OP("mod_1", sink += az_tdiv_u64(a, u), sink += mpz_tdiv_ui(A, u));
     OP("div_1n", az_tdiv_q_u64(r, a, ~u), mpz_tdiv_q_ui(R, A, ~u));
@@ -138,6 +139,7 @@ int main(int argc, char ** argv) {
       az_set(r, a);  mpz_set(R, A);
       OP("submul2:1", az_submul(r, a, h), mpz_submul(R, A, H));
       az_mul_u64(s, a, u);  to_mpz(S, s);
+      OP("divexact_1", az_divexact_u64(q, s, u), mpz_divexact_ui(Q, S, u));
       OP("tdiv_r2exp", az_tdiv_r_2exp(r, a, (uint64_t) n * 64 - 13), mpz_tdiv_r_2exp(R, A, (mp_bitcnt_t) n * 64 - 13));
       OP("fdiv_r2exp-", az_fdiv_r_2exp(r, na, (uint64_t) n * 64 - 13), mpz_fdiv_r_2exp(R, NA, (mp_bitcnt_t) n * 64 - 13));
       OP("cdiv_q2exp", az_cdiv_q_2exp(q, a, 13), mpz_cdiv_q_2exp(Q, A, 13));
