@@ -358,3 +358,99 @@ void an_divexact_1(lp q, clp a, sz n, limb d) {
 }
 
 void an_bdiv_1(lp q, clp a, sz n, limb d) { dx_hensel(q, a, n, d, 0); }
+
+void an_bdiv_rows_c(lp q, lp t, sz qn, clp d, sz dn, limb dm) {
+  sz i;
+  for (i = 0; i + 1 < qn; i++) {
+    limb qi = t[i] * dm, cy;
+    sz l = MIN(dn, qn - i);
+    q[i] = ~qi;
+    cy = an_k.addmul_1(t + i, d, l, qi);
+    if (l < qn - i) an_add_1(t + i + l, t + i + l, qn - i - l, cy);
+  }
+  q[i] = ~(t[i] * dm);
+  an_add_1(q, q, qn, 1);
+}
+
+#define BDIV_DC an_k.bdiv_dc
+
+static void bdiv_dc(lp q, lp t, sz qn, clp d, sz dn, limb dm, lp w) {
+  sz h, k, m;
+  limb c;
+  if (qn < BDIV_DC || dn < BDIV_DC) {
+    an_k.bdiv_rows(q, t, qn, d, dn, dm);
+    return;
+  }
+  if (qn > 2 * dn) {
+    while (qn > 2 * dn) {
+      bdiv_dc(q, t, dn, d, dn, dm, w);
+      an_mul_n(w, q, d, dn);
+      c = an_sub_n(t + dn, t + dn, w + dn, dn);
+      if (c) an_sub_1(t + 2 * dn, t + 2 * dn, qn - 2 * dn, c);
+      q += dn;  t += dn;  qn -= dn;
+    }
+    bdiv_dc(q, t, qn, d, dn, dm, w);
+    return;
+  }
+  h = qn / 2;  k = qn - h;
+  bdiv_dc(q, t, h, d, MIN(dn, h), dm, w);
+  if (dn <= h) {
+    an_mul(w, q, h, d, dn);
+    c = an_sub_n(t + h, t + h, w + h, dn);
+    if (c && h + dn < qn) an_sub_1(t + h + dn, t + h + dn, k - dn, c);
+  } else {
+    lp u = w + 2 * h;
+    m = MIN(dn, qn) - h;
+    an_mul_n(w, q, d, h);
+    if (m < k) an_mul(u, q, h, d + h, m);
+    else if (k == h) an_mullo(u, q, d + h, k);
+    else {
+      lp v = u + k;
+      an_copy(v, q, h);  v[h] = 0;
+      an_mullo(u, v, d + h, k);
+    }
+    c = an_sub_n(t + h, t + h, w + h, h);
+    if (k > h) t[qn - 1] -= c;
+    an_sub_n(t + h, t + h, u, k);
+  }
+  bdiv_dc(q + h, t + h, k, d, MIN(dn, k), dm, w);
+}
+
+static void dx_low(lp q, clp n, sz nn, clp d, sz dn, sz qn) {
+  lp t, dt;
+  limb dm;
+  int s;
+  TMP_DECL;
+  TMP_MARK;
+  t = TMP_LIMBS(qn + 1);
+  s = arb_ctz(d[0]);
+  if (s) {
+    sz dl = MIN(dn, qn + 1);
+    dt = TMP_LIMBS(dl);
+    an_rshift(dt, d, dl, (unsigned) s);
+    if (dl < dn) dt[dl - 1] |= d[dl] << (LB - s);
+    d = dt;  dn = an_norm(d, dl);
+    an_rshift(t, n, qn, (unsigned) s);
+    if (nn > qn) t[qn - 1] |= n[qn] << (LB - s);
+  } else an_copy(t, n, qn);
+  dn = MIN(dn, qn);
+  dm = -arb_binv(d[0]);
+  if (qn < BDIV_DC) an_k.bdiv_rows(q, t, qn, d, dn, dm);
+  else bdiv_dc(q, t, qn, d, dn, dm, TMP_LIMBS(3 * qn));
+  TMP_FREE;
+}
+
+void an_divexact(lp q, clp n, sz nn, clp d, sz dn) {
+  sz qn;
+  clp n0 = n;
+  while (!d[0]) { d++;  n++;  dn--;  nn--; }
+  if (dn == 1) {
+    unsigned z = (unsigned) arb_ctz(d[0]);
+    if (n == n0) an_divexact_1(q, n, nn, d[0]);
+    else if (z) dx_hensel(q, n, nn, d[0], z);
+    else dx_hensel(q, n, nn, d[0], 0);
+    return;
+  }
+  qn = nn - dn + 1;
+  dx_low(q, n, nn, d, dn, qn);
+}

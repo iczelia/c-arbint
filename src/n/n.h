@@ -42,6 +42,8 @@ typedef struct {
   an_mod1_fn mod_1;
   void (* mul_big)(lp r, clp a, sz an, clp b, sz bn);
   void (* sqr_big)(lp r, clp a, sz n);
+  /*  q = t / d mod B^qn, dm = -1 / d mod B.  Destroys t.  */
+  void (* bdiv_rows)(lp q, lp t, sz qn, clp d, sz dn, limb dm);
   /*  r may be a or b.  AN_COM does not read b.  */
   void (* logic)(lp r, clp a, clp b, sz n, int op);
   /*  n >= 1.  May overlap.  */
@@ -54,6 +56,7 @@ typedef struct {
   sz sqr2, sqr3, sqr4, sqrfft;
   sz div_dc;
   sz str_dc;
+  sz bdiv_dc;
   sz sb_comp;
   int tier;
   an_mulbc_fn mul_tab[AN_MUL_TAB + 1];
@@ -89,6 +92,7 @@ void an_mul_bc_c(lp r, clp a, sz an, clp b, sz bn);
 void an_sqr_bc_c(lp r, clp a, sz n);
 limb an_divrem_1_c(lp q, clp a, sz n, limb d);
 limb an_mod_1_c(clp a, sz n, limb d);
+void an_bdiv_rows_c(lp q, lp t, sz qn, clp d, sz dn, limb dm);
 void an_logic_c(lp r, clp a, clp b, sz n, int op);
 void an_copy_c(lp r, clp a, sz n);
 int an_cmp_c(clp a, clp b, sz n);
@@ -221,6 +225,8 @@ int an_div_q(lp q, clp n, sz nn, clp d, sz dn);
 /*  d normalised, dn >= 2.  The remainder replaces n.
     Returns the top limb of q.  */
 limb an_div_qr_norm(lp q, lp n, sz nn, clp d, sz dn);
+/*  n must be a multiple of d.  */
+void an_divexact(lp q, clp n, sz nn, clp d, sz dn);
 void an_divexact_1(lp q, clp a, sz n, limb d);
 /*  q = a / d mod B^n, d odd.  q may be a.  */
 void an_bdiv_1(lp q, clp a, sz n, limb d);
