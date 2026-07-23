@@ -288,3 +288,73 @@ int an_div_q(lp q, clp n, sz nn, clp d, sz dn) {
   TMP_FREE;
   return nz;
 }
+
+#define DX_BOT(i, ai1) do { limb ai_ = a[i], x_, l_, t_; \
+    x_ = z ? (ai_ >> z) | ((ai1) << 1 << (LB - 1 - z)) : ai_; \
+    l_ = x_ - b;  b = x_ < b; \
+    b += l_ < h;  l_ -= h; \
+    l_ *= hi;  q[i] = l_; \
+    UMUL(h, t_, l_, dd);  (void) t_; } while (0)
+
+#if ARB_X64 && ARB_GNU
+static INLINE void dx_hensel(lp q, clp a, sz n, limb d, unsigned z) {
+  limb dd = d >> z, hi = arb_binv(dd), b = 0, h = 0, x, t;
+  sz i = -(n - 1);
+  if (n > 1) {
+    if (!z)
+      __asm__ volatile(
+        "1:\n\t"
+        "movq (%[a],%[i],8), %%rax\n\t"
+        "subq %[b], %%rax\n\t"
+        "setc %b[b]\n\t"
+        "subq %%rdx, %%rax\n\t"
+        "adcq $0, %[b]\n\t"
+        "imulq %[hi], %%rax\n\t"
+        "movq %%rax, (%[q],%[i],8)\n\t"
+        "mulq %[dd]\n\t"
+        "incq %[i]\n\t"
+        "jnz 1b\n"
+        : [i] "+&r" (i), [b] "+&q" (b), "+&d" (h), "=&a" (x)
+        : [a] "r" (a + n - 1), [q] "r" (q + n - 1), [hi] "r" (hi), [dd] "r" (dd)
+        : "cc", "memory");
+    else
+      __asm__ volatile(
+        "1:\n\t"
+        "movq (%[a],%[i],8), %%rax\n\t"
+        "movq 8(%[a],%[i],8), %[t]\n\t"
+        "shrdq %%cl, %[t], %%rax\n\t"
+        "subq %[b], %%rax\n\t"
+        "setc %b[b]\n\t"
+        "subq %%rdx, %%rax\n\t"
+        "adcq $0, %[b]\n\t"
+        "imulq %[hi], %%rax\n\t"
+        "movq %%rax, (%[q],%[i],8)\n\t"
+        "mulq %[dd]\n\t"
+        "incq %[i]\n\t"
+        "jnz 1b\n"
+        : [i] "+&r" (i), [b] "+&q" (b), "+&d" (h), "=&a" (x), [t] "=&r" (t)
+        : [a] "r" (a + n - 1), [q] "r" (q + n - 1), [hi] "r" (hi),
+        [dd] "r" (dd), "c" (z)
+        : "cc", "memory");
+  }
+  q[n - 1] = ((a[n - 1] >> z) - b - h) * hi;
+}
+#else
+static INLINE void dx_hensel(lp q, clp a, sz n, limb d, unsigned z) {
+  limb dd = d >> z, hi = arb_binv(dd), b = 0, h = 0;
+  sz i;
+  for (i = 0; i + 1 < n; i++) DX_BOT(i, a[i + 1]);
+  DX_BOT(i, 0);
+}
+#endif
+#undef DX_BOT
+
+void an_divexact_1(lp q, clp a, sz n, limb d) {
+  unsigned z;
+  if (n == 1) { q[0] = a[0] / d;  return; }
+  z = (unsigned) arb_ctz(d);
+  if (z) dx_hensel(q, a, n, d, z);
+  else dx_hensel(q, a, n, d, 0);
+}
+
+void an_bdiv_1(lp q, clp a, sz n, limb d) { dx_hensel(q, a, n, d, 0); }

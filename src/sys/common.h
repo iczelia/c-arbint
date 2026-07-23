@@ -272,6 +272,17 @@ static INLINE void arb_st64le(void * p, u64 x) {
 #endif
 }
 
+static INLINE limb arb_binv(limb a) {
+  limb x = (3 * a) ^ 2, e = 1 - a * x;
+  x *= 1 + e;  e *= e;
+  x *= 1 + e;  e *= e;
+  x *= 1 + e;
+#if LB == 64
+  e *= e;  x *= 1 + e;
+#endif
+  return x;
+}
+
 /*  Calls the error handler.  */
 NORETURN void arb_fatal(const char * what);
 #define ARB_DIV0() arb_fatal("division by zero")
