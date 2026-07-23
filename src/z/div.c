@@ -398,3 +398,13 @@ void az_fdiv_r_2exp(az_ptr r, az_srcptr n, u64 k) {
     else z_fix(r, t, 0);
   }
 }
+
+int az_divisible_p(az_srcptr n, az_srcptr d) {
+  sz nn = ZN(n), dn = ZN(d);
+  if (!dn) return nn == 0;
+  if (!nn) return 1;
+  if (nn < dn) return 0;
+  return an_divisible(n->d, nn, d->d, dn);
+}
+
+int az_divisible_2exp_p(az_srcptr n, u64 k) { return low_zero(n->d, ZN(n), k); }

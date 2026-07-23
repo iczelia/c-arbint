@@ -124,6 +124,8 @@ int main(void) {
       az_fdiv_q(x, y, b);  mpz_fdiv_q(X, Y, B);  SAME(x, X, "fdiv_q short %zu", bn);
       az_cdiv_q(x, y, b);  mpz_cdiv_q(X, Y, B);  SAME(x, X, "cdiv_q short %zu", bn);
       az_mul(x, a, b);  az_divexact(y, x, b);  SAME(y, A, "divexact");
+      CHECK(az_divisible_p(x, b));
+      CHECK(az_divisible_p(a, b) == mpz_divisible_p(A, B));
       if (az_sgn(c)) {
         az_mul_2exp(d, c, 64 * (1 + u2 % 3));  az_mul(x, a, d);  az_divexact(x, x, d);
         SAME(x, A, "divexact in place by c B^k");
@@ -146,6 +148,7 @@ int main(void) {
     az_cdiv_q_2exp(x, a, k);  mpz_cdiv_q_2exp(X, A, k);  SAME(x, X, "cdiv_q_2exp");
     az_tdiv_r_2exp(x, a, k);  mpz_tdiv_r_2exp(X, A, k);  SAME(x, X, "tdiv_r_2exp");
     az_fdiv_r_2exp(x, a, k);  mpz_fdiv_r_2exp(X, A, k);  SAME(x, X, "fdiv_r_2exp");
+    CHECK(az_divisible_2exp_p(a, k) == mpz_divisible_2exp_p(A, k));
 
     az_abs(x, a);  mpz_abs(X, A);
     az_sqr(y, q);  mpz_mul(Y, Q, Q);

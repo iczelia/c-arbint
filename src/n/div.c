@@ -289,6 +289,98 @@ int an_div_q(lp q, clp n, sz nn, clp d, sz dn) {
   return nz;
 }
 
+static int bdiv_exact(lp t, sz tn, clp d, sz dn) {
+  limb dm = -arb_binv(d[0]), rh = 0, cy, x;
+  sz qn, i;
+  if (t[tn - 1] >= d[dn - 1]) t[tn++] = 0;
+  qn = tn - dn;
+  if (!qn) return 0;
+  for (i = 0; i < qn; i++) {
+    cy = an_addmul_1(t + i, d, dn, t[i] * dm) + rh;
+    rh = cy < rh;
+    x = t[i + dn] + cy;  rh += x < cy;  t[i + dn] = x;
+  }
+  return !rh && an_cmp(t + qn, d, dn) == 0;
+}
+
+#define DIVIS_ROWS (an_k.tier == CPU_AVX512 ? 56 : 96)
+#define DIVIS_MUL 160
+
+static int mul_exact(clp t, sz tn, clp d, sz dn) {
+  sz qn = tn - dn + (t[tn - 1] >= d[dn - 1]);
+  lp q, p;
+  int z;
+  TMP_DECL;
+  if (!qn) return 0;
+  TMP_MARK;
+  q = TMP_LIMBS(tn - dn + 2);  p = TMP_LIMBS(tn + 1);
+  an_divexact(q, t, tn, d, dn);
+  if (qn >= dn) an_mul(p, q, qn, d, dn); else an_mul(p, d, dn, q, qn);
+  z = an_cmp(p, t, tn) == 0 && (qn + dn == tn || !p[tn]);
+  TMP_FREE;
+  return z;
+}
+
+int an_divisible(clp n, sz nn, clp d, sz dn) {
+  lp t, u;
+  int z;
+  unsigned s;
+  TMP_DECL;
+  if (nn < dn) return an_zero_p(n, nn);
+  while (!d[0]) { if (n[0]) return 0;  n++;  d++;  nn--;  dn--; }
+  s = (unsigned) arb_ctz(d[0]);
+  if (n[0] & (((limb) 1 << s) - 1)) return 0;
+  if (dn == 1) {
+    limb d0 = d[0] >> s, di, c, x, l, h;
+    sz i;
+    if (d0 == 1) return 1;
+    if (nn == 1) return n[0] % d[0] == 0;
+    if (nn > 11) return an_mod_1(n, nn, d[0]) == 0;
+    di = arb_binv(d0);
+    if (!s) {
+      l = n[0] * di;
+      UMUL(c, x, l, d0);
+      for (i = 1; i < nn; i++) {
+        x = n[i];  l = x - c;  c = x < c;  l *= di;  UMUL(h, x, l, d0);  c += h;
+      }
+    } else {
+      l = (n[0] >> s | n[1] << (LB - s)) * di;
+      UMUL(c, x, l, d0);
+      for (i = 1; i < nn; i++) {
+        x = n[i] >> s;
+        if (i + 1 < nn) x |= n[i + 1] << (LB - s);
+        l = x - c;  c = x < c;  l *= di;  UMUL(h, x, l, d0);  c += h;
+      }
+    }
+    return c == 0;
+  }
+  if (MIN(nn - dn + 1, dn) >= DIVIS_ROWS &&
+      (dn >= DIVIS_MUL || nn - dn + 1 > 2 * dn)) {
+    TMP_MARK;
+    t = TMP_LIMBS(nn - dn + 1);  u = TMP_LIMBS(dn);
+    an_tdiv_qr(t, u, n, nn, d, dn);
+    z = an_zero_p(u, dn);
+    TMP_FREE;
+    return z;
+  }
+  if (!s && MIN(nn - dn + 1, dn) >= DIVIS_ROWS) return mul_exact(n, nn, d, dn);
+  TMP_MARK;
+  t = TMP_LIMBS(nn + 1);
+  if (s) {
+    u = TMP_LIMBS(dn);
+    an_rshift(u, d, dn, s);
+    an_rshift(t, n, nn, s);
+    dn -= !u[dn - 1];
+    nn -= !t[nn - 1];
+    d = u;
+  } else an_copy(t, n, nn);
+  z = nn < dn ? 0 : dn == 1 ? an_mod_1(t, nn, d[0]) == 0
+    : MIN(nn - dn + 1, dn) >= DIVIS_ROWS ? mul_exact(t, nn, d, dn)
+    : bdiv_exact(t, nn, d, dn);
+  TMP_FREE;
+  return z;
+}
+
 #define DX_BOT(i, ai1) do { limb ai_ = a[i], x_, l_, t_; \
     x_ = z ? (ai_ >> z) | ((ai1) << 1 << (LB - 1 - z)) : ai_; \
     l_ = x_ - b;  b = x_ < b; \

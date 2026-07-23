@@ -230,6 +230,7 @@ void an_divexact(lp q, clp n, sz nn, clp d, sz dn);
 void an_divexact_1(lp q, clp a, sz n, limb d);
 /*  q = a / d mod B^n, d odd.  q may be a.  */
 void an_bdiv_1(lp q, clp a, sz n, limb d);
+int an_divisible(clp n, sz nn, clp d, sz dn);
 limb an_divrem_2(lp q, lp r, clp n, sz nn, clp d);
 
 limb an_sb_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv);

@@ -162,6 +162,8 @@ AZ_API void az_tdiv_r_2exp(az_ptr r, az_srcptr n, uint64_t k);
 AZ_API void az_fdiv_q_2exp(az_ptr q, az_srcptr n, uint64_t k);
 AZ_API void az_fdiv_r_2exp(az_ptr r, az_srcptr n, uint64_t k);
 AZ_API void az_cdiv_q_2exp(az_ptr q, az_srcptr n, uint64_t k);
+AZ_API int az_divisible_p(az_srcptr n, az_srcptr d);
+AZ_API int az_divisible_2exp_p(az_srcptr n, uint64_t k);
 
 AZ_API size_t az_nbits(az_srcptr a);
 
