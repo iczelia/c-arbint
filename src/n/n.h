@@ -232,9 +232,49 @@ void an_divexact_1(lp q, clp a, sz n, limb d);
 void an_bdiv_1(lp q, clp a, sz n, limb d);
 int an_divisible(clp n, sz nn, clp d, sz dn);
 limb an_divrem_2(lp q, lp r, clp n, sz nn, clp d);
+limb an_mod_1_any(clp a, sz n, limb d);
 
 limb an_sb_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv);
 limb an_dc_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv);
+
+/*  +-a / B^n mod d, d odd, di = 1 / d mod B.  0 or d if d divides a.  */
+static INLINE limb an_bmod_1(clp a, sz n, limb d, limb di) {
+#if ARB_X64 && LB == 64
+  limb x = a[0], c = 0, b = 0;
+  sd i = 1 - (sd) n;
+  clp e = a + n;
+  __asm__("testq %[i], %[i]\n\t"
+          "jz 2f\n"
+          "1:\n\t"
+          "subq %%rdx, %%rax\n\t"
+          "adcq $0, %[b]\n\t"
+          "imulq %[di], %%rax\n\t"
+          "mulq %[d]\n\t"
+          "movq (%[e],%[i],8), %%rax\n\t"
+          "subq %[b], %%rax\n\t"
+          "setc %b[b]\n\t"
+          "incq %[i]\n\t"
+          "jnz 1b\n"
+          "2:\n\t"
+          "subq %%rdx, %%rax\n\t"
+          "adcq $0, %[b]\n\t"
+          "imulq %[di], %%rax\n\t"
+          "mulq %[d]"
+          : "+a" (x), "+d" (c), [b] "+&r" (b), [i] "+&r" (i)
+          : [e] "r" (e), [di] "r" (di), [d] "r" (d),
+            "m" (*(const limb (*)[]) a)
+          : "cc");
+  return c + b;
+#else
+  limb c = 0, h, l;
+  sz i;
+  Fi(n,
+    limb x = a[i], y = x - c;  c = x < c;  UMUL(h, l, y * di, d);
+    c += h);
+  (void) l;
+  return c;
+#endif
+}
 
 sz an_get_str(char * s, int base, const char * tab, lp a, sz n);
 /*  s holds digit values, not characters.  */

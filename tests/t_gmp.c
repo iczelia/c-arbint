@@ -141,6 +141,7 @@ int main(void) {
       CHECK(r1 == r2);  SAME(q, Q, "cdiv_q_u64");
       mpz_tdiv_r(T, A, U);  CHECK(az_tdiv_u64(a, u) == low64(T));
       mpz_fdiv_r(T, A, U);  CHECK(az_fdiv_u64(a, u) == low64(T));
+      CHECK(az_divisible_u64_p(a, u) == mpz_divisible_p(A, U));
       az_mul_u64(x, a, u);  az_divexact_u64(y, x, u);  SAME(y, A, "divexact_u64");
     }
     az_tdiv_q_2exp(x, a, k);  mpz_tdiv_q_2exp(X, A, k);  SAME(x, X, "tdiv_q_2exp");

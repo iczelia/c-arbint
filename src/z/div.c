@@ -407,4 +407,26 @@ int az_divisible_p(az_srcptr n, az_srcptr d) {
   return an_divisible(n->d, nn, d->d, dn);
 }
 
+#if LB == 64
+static ARB_TLS limb binv_last;
+#endif
+
+int az_divisible_u64_p(az_srcptr n, u64 d) {
+#if LB == 64
+  sz nn = ZN(n);
+  limb t = d, di, c;
+  clp p = n->d;
+  if (!d) return nn == 0;
+  if (nn <= 1) return !nn || p[0] % d == 0;
+  if (!(d & 1) || nn > 11) return an_divisible(p, nn, &t, 1);
+  di = binv_last;
+  if (di * d != 1) { di = arb_binv(d);  binv_last = di; }
+  c = an_bmod_1(p, nn, d, di);
+  return c == 0 || c == d;
+#else
+  Z_U64(t, d);
+  return az_divisible_p(n, t);
+#endif
+}
+
 int az_divisible_2exp_p(az_srcptr n, u64 k) { return low_zero(n->d, ZN(n), k); }

@@ -451,6 +451,8 @@ void an_divexact_1(lp q, clp a, sz n, limb d) {
 
 void an_bdiv_1(lp q, clp a, sz n, limb d) { dx_hensel(q, a, n, d, 0); }
 
+limb an_mod_1_any(clp a, sz n, limb d) { return an_mod_1(a, n, d); }
+
 void an_bdiv_rows_c(lp q, lp t, sz qn, clp d, sz dn, limb dm) {
   sz i;
   for (i = 0; i + 1 < qn; i++) {
