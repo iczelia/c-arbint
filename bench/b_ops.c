@@ -131,6 +131,10 @@ int main(int argc, char ** argv) {
       OP("shr", az_tdiv_q_2exp(r, a, 13), mpz_tdiv_q_2exp(R, A, 13));
       OP("fshr_neg", az_fdiv_q_2exp(r, na, 13), mpz_fdiv_q_2exp(R, NA, 13));
       OP("cmp", sink += (uint64_t) az_cmp(a, b), sink += (uint64_t) mpz_cmp(A, B));
+      OP("and", az_and(r, a, b), mpz_and(R, A, B));
+      OP("xor", az_xor(r, a, b), mpz_xor(R, A, B));
+      OP("and_neg", az_and(r, a, nb), mpz_and(R, A, NB));
+      OP("ior", az_ior(r, a, b), mpz_ior(R, A, B));
       OP("add_u64", az_add_u64(r, a, u), mpz_add_ui(R, A, u));
       OP("sub_u64", az_sub_u64(r, a, u), mpz_sub_ui(R, A, u));
       OP("cmpabs", sink += (uint64_t) az_cmpabs(a, nb), sink += (uint64_t) mpz_cmpabs(A, NB));

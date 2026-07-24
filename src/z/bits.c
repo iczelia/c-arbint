@@ -16,6 +16,189 @@
 #include "z/z.h"
 #include "sys/cpu.h"
 
+static INLINE void lg(lp r, clp a, clp b, sz n, int op) {
+  sz i;
+  if (n > 8) { an_logic(r, a, b, n, op);  return; }
+  switch (op) {
+  case AN_AND: Fi(n, r[i] = a[i] & b[i]);  break;
+  case AN_IOR: Fi(n, r[i] = a[i] | b[i]);  break;
+  case AN_XOR: Fi(n, r[i] = a[i] ^ b[i]);  break;
+  case AN_ANDN: Fi(n, r[i] = a[i] & ~b[i]);  break;
+  default: Fi(n, r[i] = a[i] | ~b[i]);  break;
+  }
+}
+
+static INLINE sz lg_short(lp r, clp a, sz an, clp b, sz bn, int bneg, int op,
+                          int neg, sz n) {
+  limb ba = 1, bb = (limb) bneg, cc = (limb) neg, x, y, v;
+  sz i;
+  for (i = 0; i < n; i++) {
+    x = i < an ? a[i] : 0;  y = i < bn ? b[i] : 0;
+    v = x - ba;  ba = x < ba;  x = v;
+    v = y - bb;  bb = y < bb;  y = v;
+    v = op == AN_AND ? y & ~x : op == AN_IOR ? x & ~y : op == AN_XOR ? x ^ y :
+        op == AN_ANDN ? x | y : x & y;
+    x = v + cc;  cc = x < cc;
+    r[i] = x;
+  }
+  if (cc) r[n++] = 1;
+  return n;
+}
+
+static INLINE void lg2(lp r, clp x0, clp y0, clp x, clp y, sz lo, sz m,
+                       int op) {
+  lg(r, x0, y0, lo, op);
+  if (m > lo) lg(r + lo, x + lo, y + lo, m - lo, op);
+}
+
+static NOINLINE void logic_neg(az_ptr r, az_srcptr a, az_srcptr b, int op) {
+  sz an = ZN(a), bn = ZN(b), m, n;
+  int neg;
+  lp rp, ap, bq;
+  clp bp;
+  limb c;
+  TMP_DECL;
+  if (a->n >= 0) { az_srcptr t = a;  a = b;  b = t;  SWAP(sz, an, bn); }
+  { sz za = 0, zb = 0, lo, i;
+    int bneg = b->n < 0, lop, sw;
+    limb ta[8], tb[8];
+    clp lng;
+    m = MIN(an, bn);
+    if (an == 1 && bn == 1) {
+      limb x = a->d[0] - 1, y = b->d[0], v;
+      if (!bneg) v = op == AN_AND ? y & ~x : op == AN_IOR ? x & ~y : x ^ y;
+      else { y--;  v = op == AN_AND ? x | y : op == AN_IOR ? x & y : x ^ y; }
+      neg = bneg ? op != AN_XOR : op != AN_AND;
+      rp = z_need(r, 2);
+      if (!neg) { rp[0] = v;  r->n = v != 0;  return; }
+      rp[0] = v + 1;  rp[1] = 1;
+      r->n = v + 1 ? -1 : -2;
+      return;
+    }
+    if (an <= 5 && bn <= 5) {
+      if (!bneg) neg = op != AN_AND;
+      else neg = op != AN_XOR;
+      n = !bneg ? (op == AN_AND ? bn : op == AN_IOR ? an : MAX(an, bn)) :
+          op == AN_IOR ? m : MAX(an, bn);
+      rp = z_need(r, n + 1);
+      ap = a->d;  bp = b->d;
+      if (!bneg) {
+        if (op == AN_AND) n = lg_short(rp, ap, an, bp, bn, 0, AN_AND, 0, n);
+        else if (op == AN_IOR)
+          n = lg_short(rp, ap, an, bp, bn, 0, AN_IOR, 1, n);
+        else n = lg_short(rp, ap, an, bp, bn, 0, AN_XOR, 1, n);
+      } else {
+        if (op == AN_AND) n = lg_short(rp, ap, an, bp, bn, 1, AN_ANDN, 1, n);
+        else if (op == AN_IOR)
+          n = lg_short(rp, ap, an, bp, bn, 1, AN_IORN, 1, n);
+        else n = lg_short(rp, ap, an, bp, bn, 1, AN_XOR, 0, n);
+      }
+      z_fix(r, n, neg);
+      return;
+    }
+    if (a->d[0] && (!bneg || b->d[0])) lo = 1;
+    else {
+      while (!a->d[za]) za++;
+      if (bneg) while (!b->d[zb]) zb++;
+      lo = MAX(za, zb) + 1;
+    }
+    if (lo <= m && lo <= 8) {
+      if (!bneg) {
+        if (op == AN_AND) { lop = AN_ANDN;  sw = 1;  n = bn;  neg = 0; }
+        else if (op == AN_IOR) { lop = AN_ANDN;  sw = 0;  n = an;  neg = 1; }
+        else { lop = AN_XOR;  sw = 0;  n = MAX(an, bn);  neg = 1; }
+      } else {
+        sw = 0;
+        if (op == AN_AND) { lop = AN_IOR;  n = MAX(an, bn);  neg = 1; }
+        else if (op == AN_IOR) { lop = AN_AND;  n = m;  neg = 1; }
+        else { lop = AN_XOR;  n = MAX(an, bn);  neg = 0; }
+      }
+      rp = z_need(r, n + 1);
+      ap = a->d;  bp = b->d;
+      if (lo == 1) { ta[0] = ap[0] - 1;  tb[0] = bp[0] - (limb) bneg; }
+      else Fi(lo, ta[i] = i < za ? LMAX : i == za ? ap[i] - 1 : ap[i];
+                  tb[i] = !bneg || i > zb ? bp[i] : i < zb ? LMAX : bp[i] - 1);
+      if (sw) lg2(rp, tb, ta, bp, ap, lo, m, AN_ANDN);
+      else if (lop == AN_ANDN) lg2(rp, ta, tb, ap, bp, lo, m, AN_ANDN);
+      else if (lop == AN_XOR) lg2(rp, ta, tb, ap, bp, lo, m, AN_XOR);
+      else if (lop == AN_IOR) lg2(rp, ta, tb, ap, bp, lo, m, AN_IOR);
+      else lg2(rp, ta, tb, ap, bp, lo, m, AN_AND);
+      lng = an > bn ? ap : bp;
+      if (n > m && rp != lng) an_copy(rp + m, lng + m, n - m);
+      if (neg) {
+        for (i = 0; i < n && rp[i] == LMAX; i++) rp[i] = 0;
+        if (i < n) rp[i]++;
+        else rp[n++] = 1;
+      }
+      z_fix(r, n, neg);
+      return;
+    }
+  }
+  TMP_MARK;
+  ap = TMP_LIMBS(an + bn);
+  an_sub_1(ap, a->d, an, 1);
+  bq = NULL;
+  if (b->n < 0) { bq = ap + an;  an_sub_1(bq, b->d, bn, 1); }
+  m = MIN(an, bn);
+  if (!bq) {
+    if (op == AN_AND) {
+      rp = z_need(r, bn);  bp = b->d;
+      lg(rp, bp, ap, m, AN_ANDN);
+      if (rp != bp) an_copy(rp + m, bp + m, bn - m);
+      z_fix(r, bn, 0);
+      TMP_FREE;
+      return;
+    }
+    n = op == AN_IOR ? an : MAX(an, bn);
+    rp = z_need(r, n + 1);  bp = b->d;
+    if (op == AN_IOR) lg(rp, ap, bp, m, AN_ANDN);
+    else {
+      lg(rp, ap, bp, m, AN_XOR);  if (bn > an) an_copy(rp + m, bp + m, bn - m);
+    }
+    if (an > m) an_copy(rp + m, ap + m, an - m);
+    neg = 1;
+  } else {
+    clp hi = an >= bn ? ap : bq;
+    n = op == AN_IOR ? m : MAX(an, bn);
+    rp = z_need(r, n + 1);
+    if (op == AN_AND) lg(rp, ap, bq, m, AN_IOR);
+    else if (op == AN_IOR) lg(rp, ap, bq, m, AN_AND);
+    else lg(rp, ap, bq, m, AN_XOR);
+    if (n > m) an_copy(rp + m, hi + m, n - m);
+    neg = op != AN_XOR;
+  }
+  if (neg) {
+    c = an_add_1(rp, rp, n, 1);
+    rp[n] = c;
+    n += c != 0;
+  }
+  z_fix(r, n, neg);
+  TMP_FREE;
+}
+
+static INLINE void logic(az_ptr r, az_srcptr a, az_srcptr b, int op) {
+  sz an, bn, m;
+  lp rp;
+  if (a->n < 0 || b->n < 0) { logic_neg(r, a, b, op);  return; }
+  an = (sz) a->n;  bn = (sz) b->n;
+  if (op == AN_AND) {
+    m = MIN(an, bn);
+    rp = z_need(r, m);
+    lg(rp, a->d, b->d, m, AN_AND);
+    z_fix(r, m, 0);
+    return;
+  }
+  if (an < bn) { az_srcptr t = a;  a = b;  b = t;  SWAP(sz, an, bn); }
+  rp = z_need(r, an);
+  lg(rp, a->d, b->d, bn, op);
+  if (rp != a->d && an > bn) an_copy(rp + bn, a->d + bn, an - bn);
+  z_fix(r, an, 0);
+}
+
+void az_and(az_ptr r, az_srcptr a, az_srcptr b) { logic(r, a, b, AN_AND); }
+void az_ior(az_ptr r, az_srcptr a, az_srcptr b) { logic(r, a, b, AN_IOR); }
+void az_xor(az_ptr r, az_srcptr a, az_srcptr b) { logic(r, a, b, AN_XOR); }
+
 size_t az_nbits(az_srcptr a) {
   sz n = ZN(a);
   return n ? (size_t) (n * LB - (sz) arb_clz(a->d[n - 1])) : 0;

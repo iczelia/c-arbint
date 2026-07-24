@@ -162,6 +162,9 @@ int main(void) {
       az_abs(d, c);  az_mul_2exp(d, d, 3);  az_add_u64(d, d, 5);  to_mpz(D, d);
     }
 
+    az_and(x, a, b);  mpz_and(X, A, B);  SAME(x, X, "and");
+    az_ior(x, a, b);  mpz_ior(X, A, B);  SAME(x, X, "ior");
+    az_xor(x, a, b);  mpz_xor(X, A, B);  SAME(x, X, "xor");
     CHECK(az_nbits(a) == (az_sgn(a) ? mpz_sizeinbase(A, 2) : 0));
 
     { static const int bases[] = { 2, 3, 7, 8, 10, 16, 36, 62, -16 };
