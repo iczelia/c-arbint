@@ -130,6 +130,7 @@ int main(void) {
         az_mul_2exp(d, c, 64 * (1 + u2 % 3));  az_mul(x, a, d);  az_divexact(x, x, d);
         SAME(x, A, "divexact in place by c B^k");
       }
+      CHECK(az_congruent_p(a, c, b) == mpz_congruent_p(A, C, B));
     }
     if (u) {
       uint64_t r1, r2;

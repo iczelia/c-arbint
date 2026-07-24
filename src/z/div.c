@@ -430,3 +430,38 @@ int az_divisible_u64_p(az_srcptr n, u64 d) {
 }
 
 int az_divisible_2exp_p(az_srcptr n, u64 k) { return low_zero(n->d, ZN(n), k); }
+
+int az_congruent_p(az_srcptr a, az_srcptr b, az_srcptr m) {
+  sz an = ZN(a), bn = ZN(b), mn = ZN(m), tn;
+  limb sb[17];
+  lp t = sb;
+  int c;
+  TMP_DECL;
+  if (an < bn) { az_srcptr x = a;  a = b;  b = x;  SWAP(sz, an, bn); }
+  if (mn == 1 && an <= 2) {
+    limb xh = an > 1 ? a->d[1] : 0, xl = an ? a->d[0] : 0,
+     yh = bn > 1 ? b->d[1] : 0, yl = bn ? b->d[0] : 0;
+    limb z = m->d[0], u[3];
+    u[2] = 0;
+    if (ZNEG(a) != ZNEG(b) && bn) {
+      limb k;
+      u[0] = xl + yl;  k = u[0] < xl;
+      u[1] = xh + yh;  u[2] = u[1] < xh;
+      u[1] += k;  u[2] += u[1] < k;
+    } else if (xh > yh || (xh == yh && xl >= yl))
+      SUB2(u[1], u[0], xh, xl, yh, yl);
+    else SUB2(u[1], u[0], yh, yl, xh, xl);
+    return (u[2] ? an_mod_1(u, 3, z) : u[1] ? an_mod_1(u, 2, z) : u[0] % z) ==
+        0;
+  }
+  if (an > 16) { TMP_MARK;  t = TMP_LIMBS(an + 1); }
+  if (ZNEG(a) != ZNEG(b) && bn) {
+    t[an] = an_add(t, a->d, an, b->d, bn);  tn = an + 1;
+  } else if (an_cmp2(a->d, an, b->d, bn) >= 0) {
+    an_sub(t, a->d, an, b->d, bn);  tn = an;
+  } else { an_sub(t, b->d, bn, a->d, an);  tn = bn; }
+  tn = an_norm(t, tn);
+  c = !tn ? 1 : !mn ? 0 : tn < mn ? 0 : an_divisible(t, tn, m->d, mn);
+  if (an > 16) TMP_FREE;
+  return c;
+}

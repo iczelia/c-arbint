@@ -141,6 +141,7 @@ int main(int argc, char ** argv) {
       az_mul_u64(s, a, u);  to_mpz(S, s);
       OP("divexact_1", az_divexact_u64(q, s, u), mpz_divexact_ui(Q, S, u));
       OP("divisible", sink += (uint64_t) az_divisible_p(e, b), sink += (uint64_t) mpz_divisible_p(E, B));
+      OP("congruent", sink += (uint64_t) az_congruent_p(c, a, b), sink += (uint64_t) mpz_congruent_p(C, A, B));
       OP("tdiv_r2exp", az_tdiv_r_2exp(r, a, (uint64_t) n * 64 - 13), mpz_tdiv_r_2exp(R, A, (mp_bitcnt_t) n * 64 - 13));
       OP("fdiv_r2exp-", az_fdiv_r_2exp(r, na, (uint64_t) n * 64 - 13), mpz_fdiv_r_2exp(R, NA, (mp_bitcnt_t) n * 64 - 13));
       OP("cdiv_q2exp", az_cdiv_q_2exp(q, a, 13), mpz_cdiv_q_2exp(Q, A, 13));

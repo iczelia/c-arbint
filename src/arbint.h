@@ -165,6 +165,7 @@ AZ_API void az_cdiv_q_2exp(az_ptr q, az_srcptr n, uint64_t k);
 AZ_API int az_divisible_p(az_srcptr n, az_srcptr d);
 AZ_API int az_divisible_u64_p(az_srcptr n, uint64_t d);
 AZ_API int az_divisible_2exp_p(az_srcptr n, uint64_t k);
+AZ_API int az_congruent_p(az_srcptr a, az_srcptr b, az_srcptr m);
 
 AZ_API size_t az_nbits(az_srcptr a);
 
