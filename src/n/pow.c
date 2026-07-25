@@ -16,6 +16,45 @@
 #include "n/n.h"
 #include "sys/cpu.h"
 
+#if LB == 64
+#define POPC_BYTES(x) do { \
+  x -= (x >> 1) & UINT64_C(0x5555555555555555); \
+  x = (x & UINT64_C(0x3333333333333333)) + \
+      ((x >> 2) & UINT64_C(0x3333333333333333)); \
+  x = (x + (x >> 4)) & UINT64_C(0x0F0F0F0F0F0F0F0F); } while (0)
+#define POPC_FOLD(s) \
+  ((sz) (((((s) & UINT64_C(0x00FF00FF00FF00FF)) + \
+           (((s) >> 8) & UINT64_C(0x00FF00FF00FF00FF))) * \
+          UINT64_C(0x0001000100010001)) >> 48))
+#define POPC_RUN(expr) do { \
+  sz c = 0, i, j; \
+  for (i = 0; i < n; i = j) { \
+    limb s = 0; \
+    for (j = i; j < n && j < i + 31; j++) { \
+      limb x = (expr);  POPC_BYTES(x);  s += x; \
+    } \
+    c += POPC_FOLD(s); \
+  } \
+  return c; } while (0)
+sz an_popcount_c(clp a, sz n) { POPC_RUN(a[j]); }
+sz an_hamdist_c(clp a, clp b, sz n) { POPC_RUN(a[j] ^ b[j]); }
+#undef POPC_RUN
+#undef POPC_FOLD
+#undef POPC_BYTES
+#else
+sz an_popcount_c(clp a, sz n) {
+  sz c = 0, i;
+  Fi(n, c += (sz) arb_popc(a[i]));
+  return c;
+}
+
+sz an_hamdist_c(clp a, clp b, sz n) {
+  sz c = 0, i;
+  Fi(n, c += (sz) arb_popc(a[i] ^ b[i]));
+  return c;
+}
+#endif
+
 void an_copy_c(lp r, clp a, sz n) { memmove(r, a, n * sizeof (limb)); }
 
 int an_cmp_c(clp a, clp b, sz n) { return an_cmp_s(a, b, n); }

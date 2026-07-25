@@ -44,6 +44,8 @@ typedef struct {
   void (* sqr_big)(lp r, clp a, sz n);
   /*  q = t / d mod B^qn, dm = -1 / d mod B.  Destroys t.  */
   void (* bdiv_rows)(lp q, lp t, sz qn, clp d, sz dn, limb dm);
+  sz (* popcount)(clp a, sz n);
+  sz (* hamdist)(clp a, clp b, sz n);
   /*  r may be a or b.  AN_COM does not read b.  */
   void (* logic)(lp r, clp a, clp b, sz n, int op);
   /*  n >= 1.  May overlap.  */
@@ -77,6 +79,8 @@ const char * an_kern_name(void);
 #define an_rshift(r, a, n, s) an_k.rshift((r), (a), (n), (s))
 #define an_divrem_1(q, a, n, d) an_k.divrem_1((q), (a), (n), (d))
 #define an_mod_1(a, n, d) an_k.mod_1((a), (n), (d))
+#define an_popcount(a, n) an_k.popcount((a), (n))
+#define an_hamdist(a, b, n) an_k.hamdist((a), (b), (n))
 #define an_logic(r, a, b, n, op) an_k.logic((r), (a), (b), (n), (op))
 
 enum { AN_AND, AN_IOR, AN_XOR, AN_ANDN, AN_IORN, AN_COM };
@@ -93,6 +97,8 @@ void an_sqr_bc_c(lp r, clp a, sz n);
 limb an_divrem_1_c(lp q, clp a, sz n, limb d);
 limb an_mod_1_c(clp a, sz n, limb d);
 void an_bdiv_rows_c(lp q, lp t, sz qn, clp d, sz dn, limb dm);
+sz an_popcount_c(clp a, sz n);
+sz an_hamdist_c(clp a, clp b, sz n);
 void an_logic_c(lp r, clp a, clp b, sz n, int op);
 void an_copy_c(lp r, clp a, sz n);
 int an_cmp_c(clp a, clp b, sz n);
