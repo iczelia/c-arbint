@@ -267,6 +267,61 @@ void az_com(az_ptr r, az_srcptr a) {
   com_run(r, a, n);
 }
 
+#if ARB_X64 && LB == 64
+static INLINE sz popc1(limb x) {
+  limb c;
+  __asm__("popcnt %1, %0" : "=r" (c) : "rm" (x));
+  return (sz) c;
+}
+#define POPC_OK(n) ((n) <= 8 && an_k.tier >= CPU_AVX2)
+#define POPC_M(x, c) (popc1(x) & -(sz) (c))
+#define POPC_8(x, o) \
+  (popc1(x((o))) + popc1(x((o) + 2)) + popc1(x((o) + 4)) + \
+   popc1(x((o) + 6)) + (popc1(x((o) + 1)) + popc1(x((o) + 3)) + \
+                        popc1(x((o) + 5)) + popc1(x((o) + 7))))
+#define POPC_UP8(c, n, x, o) do { \
+  if ((n) <= 2) { \
+    c = (n) ? popc1(x((o))) : 0; \
+    if ((n) == 2) c += popc1(x((o) + 1)); \
+  } else if ((n) <= 4) { \
+    c = popc1(x((o))) + popc1(x((o) + 1)) + popc1(x((o) + (n) - 1)) + \
+        POPC_M(x((o) + 2), (n) == 4); \
+  } else if ((n) == 8) { \
+    c = POPC_8(x, o); \
+  } else { \
+    sz c1_ = popc1(x((o) + 1)) + popc1(x((o) + 3)); \
+    c = popc1(x((o))) + popc1(x((o) + 2)) + popc1(x((o) + (n) - 1)); \
+    if ((n) >= 6) { \
+      c1_ += popc1(x((o) + 4)); \
+      if ((n) == 7) c += popc1(x((o) + 5)); \
+    } \
+    c += c1_; \
+  } } while (0)
+#define POPC_FEW(c, n, x) POPC_UP8(c, n, x, 0)
+#else
+#define POPC_OK(n) 0
+#define popc1(x) ((sz) arb_popc(x))
+#define POPC_FEW(c, n, x) do { (void) x(0); } while (0)
+#endif
+
+size_t az_popcount(az_srcptr a) {
+  sz n = (sz) a->n, c = 0;
+  if (LIKELY(POPC_OK(n))) {
+    clp d = a->d;
+    if ((size_t) n - 1 < 2) {
+      c = popc1(d[0]);
+      if (n == 2) c += popc1(d[1]);
+      return (size_t) c;
+    }
+#define X(i) d[i]
+    POPC_FEW(c, n, X);
+#undef X
+    return (size_t) c;
+  }
+  if (a->n < 0) return SIZE_MAX;
+  return (size_t) an_popcount(a->d, n);
+}
+
 size_t az_nbits(az_srcptr a) {
   sz n = ZN(a);
   return n ? (size_t) (n * LB - (sz) arb_clz(a->d[n - 1])) : 0;
