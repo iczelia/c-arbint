@@ -135,6 +135,7 @@ int main(int argc, char ** argv) {
       OP("xor", az_xor(r, a, b), mpz_xor(R, A, B));
       OP("and_neg", az_and(r, a, nb), mpz_and(R, A, NB));
       OP("ior", az_ior(r, a, b), mpz_ior(R, A, B));
+      OP("com", az_com(r, a), mpz_com(R, A));
       OP("add_u64", az_add_u64(r, a, u), mpz_add_ui(R, A, u));
       OP("sub_u64", az_sub_u64(r, a, u), mpz_sub_ui(R, A, u));
       OP("cmpabs", sink += (uint64_t) az_cmpabs(a, nb), sink += (uint64_t) mpz_cmpabs(A, NB));

@@ -199,6 +199,74 @@ void az_and(az_ptr r, az_srcptr a, az_srcptr b) { logic(r, a, b, AN_AND); }
 void az_ior(az_ptr r, az_srcptr a, az_srcptr b) { logic(r, a, b, AN_IOR); }
 void az_xor(az_ptr r, az_srcptr a, az_srcptr b) { logic(r, a, b, AN_XOR); }
 
+static NOINLINE void com_run(az_ptr r, az_srcptr a, sz n) {
+  clp ap;
+  lp rp;
+  sz i = 0;
+  int pos = a->n >= 0;
+  limb c;
+  rp = z_need(r, n + pos);
+  ap = a->d;
+  if (pos) {
+    while (i < n && ap[i] == LMAX) rp[i++] = 0;
+    if (i == n) { rp[n] = 1;  r->n = -(ptrdiff_t) (n + 1);  return; }
+    rp[i] = ap[i] + 1;
+  } else {
+    while (!ap[i]) rp[i++] = LMAX;
+    rp[i] = ap[i] - 1;
+  }
+  if (rp != ap && ++i < n) an_copy(rp + i, ap + i, n - i);
+  c = rp[n - 1];
+  r->n = pos ? -(ptrdiff_t) n : (ptrdiff_t) (n - !c);
+}
+
+void az_com(az_ptr r, az_srcptr a) {
+  sz n = ZN(a), i;
+  lp rp;
+  clp ap;
+  limb x;
+  int pos = a->n >= 0;
+  if (a->n == 1 && r->cap >= 2) {
+    x = a->d[0] + 1;
+    rp = r->d;
+    rp[0] = x;  rp[1] = 1;
+    r->n = x ? -1 : -2;
+    return;
+  }
+  if (LIKELY(n - 2 < 15)) {
+    ap = a->d;  x = ap[0];
+    if (UNLIKELY(r == a || r->cap <= (size_t) n || x == (pos ? LMAX : 0))) {
+      com_run(r, a, n);  return;
+    }
+    rp = r->d;
+    rp[0] = pos ? x + 1 : x - 1;
+    r->n = pos ? -(ptrdiff_t) n : (ptrdiff_t) n;
+    if (n <= 4) {
+      rp[1] = ap[1];  rp[n - 1] = ap[n - 1];
+      if (n == 4) rp[2] = ap[2];
+      return;
+    }
+    for (i = 1; i + 2 <= n; i += 2) {
+      limb y = ap[i], z = ap[i + 1];  rp[i] = y;  rp[i + 1] = z;
+    }
+    if (i < n) rp[i] = ap[i];
+    return;
+  }
+  if (n <= 1) {
+    limb v = n ? a->d[0] : 0;
+    if (pos) {
+      rp = z_need(r, 2);
+      rp[0] = v + 1;  rp[1] = 1;
+      r->n = v + 1 ? -1 : -2;
+    } else {
+      z_need(r, 1)[0] = v - 1;
+      r->n = v != 1;
+    }
+    return;
+  }
+  com_run(r, a, n);
+}
+
 size_t az_nbits(az_srcptr a) {
   sz n = ZN(a);
   return n ? (size_t) (n * LB - (sz) arb_clz(a->d[n - 1])) : 0;
