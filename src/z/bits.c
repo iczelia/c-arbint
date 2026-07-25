@@ -322,6 +322,34 @@ size_t az_popcount(az_srcptr a) {
   return (size_t) an_popcount(a->d, n);
 }
 
+static size_t hamdist_n(clp x, sz xn, clp y, sz yn) {
+  sz c = 0;
+  if (xn < yn) { SWAP(clp, x, y);  SWAP(sz, xn, yn); }
+  if (POPC_OK(xn) && xn == yn) {
+#define X(i) (x[i] ^ y[i])
+    POPC_FEW(c, xn, X);
+#undef X
+    return (size_t) c;
+  }
+  if (xn == yn) return (size_t) an_hamdist(x, y, xn);
+  return (size_t) (an_hamdist(x, y, yn) + an_popcount(x + yn, xn - yn));
+}
+
+size_t az_hamdist(az_srcptr a, az_srcptr b) {
+  sz an = ZN(a), bn = ZN(b);
+  size_t h;
+  lp t;
+  TMP_DECL;
+  if ((a->n < 0) != (b->n < 0)) return SIZE_MAX;
+  if (a->n >= 0) return hamdist_n(a->d, an, b->d, bn);
+  TMP_MARK;
+  t = TMP_LIMBS(an + bn);
+  an_sub_1(t, a->d, an, 1);  an_sub_1(t + an, b->d, bn, 1);
+  h = hamdist_n(t, an, t + an, bn);
+  TMP_FREE;
+  return h;
+}
+
 size_t az_nbits(az_srcptr a) {
   sz n = ZN(a);
   return n ? (size_t) (n * LB - (sz) arb_clz(a->d[n - 1])) : 0;

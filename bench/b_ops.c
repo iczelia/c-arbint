@@ -151,6 +151,7 @@ int main(int argc, char ** argv) {
       OP("fdiv_r2exp-", az_fdiv_r_2exp(r, na, (uint64_t) n * 64 - 13), mpz_fdiv_r_2exp(R, NA, (mp_bitcnt_t) n * 64 - 13));
       OP("cdiv_q2exp", az_cdiv_q_2exp(q, a, 13), mpz_cdiv_q_2exp(Q, A, 13));
       OP("popcount", sink += az_popcount(a), sink += mpz_popcount(A));
+      OP("hamdist", sink += az_hamdist(a, b), sink += mpz_hamdist(A, B));
       OP("sizeinbase", sink += az_sizeinbase(a, 10), sink += mpz_sizeinbase(A, 10));
       az_sqr(s, a);  to_mpz(S, s);
       az_clears(w1, w2, h, nb, na, NULL);  mpz_clears(W1, W2, H, NB, NA, NULL);
