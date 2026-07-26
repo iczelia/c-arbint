@@ -462,3 +462,112 @@ size_t az_nbits(az_srcptr a) {
   sz n = ZN(a);
   return n ? (size_t) (n * LB - (sz) arb_clz(a->d[n - 1])) : 0;
 }
+
+static int native_big(void) {
+  const u16 one = 1;
+  return *(const u8 *) &one == 0;
+}
+
+static INLINE size_t byte_at(size_t j, size_t count, int order, size_t size,
+                             int endian) {
+  size_t w = j / size, k = j % size;
+  return (order < 0 ? w : count - 1 - w) * size +
+      (endian < 0 ? k : size - 1 - k);
+}
+
+#if ARB_LE && LB == 64
+static INLINE u64 bswap64(u64 x) {
+#if ARB_GNU
+  return __builtin_bswap64(x);
+#else
+  x = (x >> 32) | (x << 32);
+  x = ((x & UINT64_C(0xffff0000ffff0000)) >> 16) |
+      ((x & UINT64_C(0x0000ffff0000ffff)) << 16);
+  return ((x & UINT64_C(0xff00ff00ff00ff00)) >> 8) |
+      ((x & UINT64_C(0x00ff00ff00ff00ff)) << 8);
+#endif
+}
+#endif
+
+static void import_bytes(lp rp, sz rn, size_t count, int order, size_t size,
+                         int endian, const u8 * b) {
+  size_t nb = count * size, j = 0, i;
+#if ARB_LE && LB == 64
+  u64 x;
+  if (size == 8) {
+    if (order < 0 && endian < 0) { memcpy(rp, b, nb);  return; }
+    Fi(count,
+      memcpy(&x, b + (order < 0 ? i : count - 1 - i) * 8, 8);
+      rp[i] = endian < 0 ? x : bswap64(x));
+    return;
+  }
+  if (size == 1 && order < 0) {
+    if (nb % 8) rp[nb / 8] = 0;
+    memcpy(rp, b, nb);
+    return;
+  }
+  if (size == 1) {
+    for (; j + 8 <= nb; j += 8) {
+      memcpy(&x, b + nb - 8 - j, 8);  rp[j / 8] = bswap64(x);
+    }
+  }
+#endif
+  for (i = (sz) (j / sizeof (limb)); i < (size_t) rn; i++) rp[i] = 0;
+  for (; j < nb; j++) rp[j / sizeof (limb)] |= (limb)
+    b[byte_at(j, count, order, size, endian)] << (8 * (j % sizeof (limb)));
+}
+
+#define Z_COPYB_MAX 64
+
+static NOINLINE void import_any(az_ptr r, size_t count, int order,
+                                size_t size, int endian, size_t nails,
+                                const void * p) {
+  const u8 * b = (const u8 *) p;
+  size_t wbits = size * 8 - nails, i, k;
+  sz rn = (sz) ((count * wbits + LB - 1) / LB) + 1, bitpos = 0;
+  lp rp;
+  if (!endian) endian = native_big() ? 1 : -1;
+  rp = z_room(r, rn);
+  if (!nails) {
+    import_bytes(rp, rn, count, order, size, endian, b);
+    z_fix(r, (sz) ((count * size + sizeof (limb) - 1) / sizeof (limb)), 0);
+    return;
+  }
+  an_zero(rp, rn);
+  for (i = 0; i < count; i++) {
+    const u8 * wd = b + (order < 0 ? i : count - 1 - i) * size;
+    size_t got = 0;
+    for (k = 0; k < size && got < wbits; k++) {
+      u8 byte = wd[endian < 0 ? k : size - 1 - k];
+      size_t take = MIN((size_t) 8, wbits - got);
+      limb v = (limb) (byte & ((1u << take) - 1));
+      sz w = bitpos / LB;
+      unsigned o = (unsigned) (bitpos % LB);
+      rp[w] |= v << o;
+      if (o + take > LB) rp[w + 1] |= v >> (LB - o);
+      bitpos += (sz) take;
+      got += take;
+    }
+  }
+  z_fix(r, rn, 0);
+}
+
+void az_import(az_ptr r, size_t count, int order, size_t size, int endian,
+               size_t nails, const void * p) {
+#if ARB_LE && LB == 64
+  if (LIKELY(size == 8 && order < 0 && endian <= 0 && !nails)) {
+    const u8 * b = (const u8 *) p;
+    sz n = (sz) count;
+    lp rp;
+    u64 x;
+    while (n && (memcpy(&x, b + (n - 1) * 8, 8), !x)) n--;
+    rp = z_room(r, n + !n);
+    r->n = (ptrdiff_t) n;
+    if (n < Z_COPYB_MAX) z_copyb(rp, b, n);
+    else if (!((uintptr_t) b & 7)) an_copy(rp, (clp) (const void *) b, n);
+    else memcpy(rp, b, n * 8);
+    return;
+  }
+#endif
+  import_any(r, count, order, size, endian, nails, p);
+}

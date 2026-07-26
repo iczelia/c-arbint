@@ -183,6 +183,11 @@ AZ_API void az_combit(az_ptr r, size_t bit);
 AZ_API int az_tstbit(az_srcptr a, size_t bit);
 AZ_API size_t az_nbits(az_srcptr a);
 
+/*  order is 1 for the most significant word first, -1 for the least.
+    endian is 1 for big, -1 for little, 0 for native.  */
+AZ_API void az_import(az_ptr r, size_t count, int order, size_t size,
+                      int endian, size_t nails, const void * p);
+
 typedef struct { uint64_t s[4]; } az_rand_t;
 AZ_API void az_rand_init(az_rand_t * g, uint64_t seed);
 AZ_API uint64_t az_rand_u64(az_rand_t * g);
