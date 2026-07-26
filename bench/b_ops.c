@@ -176,6 +176,7 @@ int main(int argc, char ** argv) {
       OP("cdiv_q2exp", az_cdiv_q_2exp(q, a, 13), mpz_cdiv_q_2exp(Q, A, 13));
       OP("popcount", sink += az_popcount(a), sink += mpz_popcount(A));
       OP("hamdist", sink += az_hamdist(a, b), sink += mpz_hamdist(A, B));
+      OP("scan1", sink += az_scan1(a, (size_t) n * 32), sink += mpz_scan1(A, (mp_bitcnt_t) n * 32));
       OP("sizeinbase", sink += az_sizeinbase(a, 10), sink += mpz_sizeinbase(A, 10));
       az_sqr(s, a);  to_mpz(S, s);
       az_clears(w1, w2, h, nb, na, NULL);  mpz_clears(W1, W2, H, NB, NA, NULL);

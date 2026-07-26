@@ -425,6 +425,39 @@ void az_combit(az_ptr r, size_t bit) {
   if (!x && w + 1 == (sz) r->n) z_fix(r, w, 0);
 }
 
+static NOINLINE size_t scan_neg(az_srcptr a, size_t from, int want) {
+  sz n = ZN(a), w = (sz) (from / LB), z = 0;
+  unsigned s = (unsigned) (from % LB);
+  clp d = a->d;
+  limb x;
+  if (w >= n) return want ? from : SIZE_MAX;
+  while (!d[z]) z++;
+#define TW(w) ((w) < z ? 0 : (w) == z ? -d[z] : ~d[w])
+  x = (want ? TW(w) : ~TW(w)) & (LMAX << s);
+  while (!x) {
+    if (++w >= n) return want ? (size_t) n * LB : SIZE_MAX;
+    x = want ? TW(w) : ~TW(w);
+  }
+#undef TW
+  return (size_t) w * LB + (size_t) arb_ctz(x);
+}
+
+static INLINE size_t scan(az_srcptr a, size_t from, int want) {
+  sz n = ZN(a), w = (sz) (from / LB);
+  limb x;
+  if (a->n < 0) return scan_neg(a, from, want);
+  if (w >= n) return want ? SIZE_MAX : from;
+  x = (want ? a->d[w] : ~a->d[w]) & (LMAX << (from % LB));
+  while (!x) {
+    if (++w >= n) return want ? SIZE_MAX : (size_t) n * LB;
+    x = want ? a->d[w] : ~a->d[w];
+  }
+  return (size_t) w * LB + (size_t) arb_ctz(x);
+}
+
+size_t az_scan0(az_srcptr a, size_t from) { return scan(a, from, 0); }
+size_t az_scan1(az_srcptr a, size_t from) { return scan(a, from, 1); }
+
 size_t az_nbits(az_srcptr a) {
   sz n = ZN(a);
   return n ? (size_t) (n * LB - (sz) arb_clz(a->d[n - 1])) : 0;

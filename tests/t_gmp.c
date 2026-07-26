@@ -171,6 +171,8 @@ int main(void) {
     az_com(x, a);  mpz_com(X, A);  SAME(x, X, "com");
     CHECK(az_popcount(a) == (az_sgn(a) < 0 ? SIZE_MAX : mpz_popcount(A)));
     CHECK((az_sgn(a) < 0) != (az_sgn(b) < 0) || az_hamdist(a, b) == mpz_hamdist(A, B));
+    CHECK(az_scan0(a, k) == (mpz_scan0(A, k) == ~0ul ? SIZE_MAX : mpz_scan0(A, k)));
+    CHECK(az_scan1(a, k) == (mpz_scan1(A, k) == ~0ul ? SIZE_MAX : mpz_scan1(A, k)));
     az_set(x, a);  az_setbit(x, k);  mpz_set(X, A);  mpz_setbit(X, k);  SAME(x, X, "setbit");
     az_set(x, a);  az_clrbit(x, k);  mpz_set(X, A);  mpz_clrbit(X, k);  SAME(x, X, "clrbit");
     az_set(x, a);  az_combit(x, k);  mpz_set(X, A);  mpz_combit(X, k);  SAME(x, X, "combit");

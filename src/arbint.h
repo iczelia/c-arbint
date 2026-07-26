@@ -174,6 +174,9 @@ AZ_API void az_xor(az_ptr r, az_srcptr a, az_srcptr b);
 AZ_API void az_com(az_ptr r, az_srcptr a);
 AZ_API size_t az_popcount(az_srcptr a);
 AZ_API size_t az_hamdist(az_srcptr a, az_srcptr b);
+/*  Return SIZE_MAX if there is no such bit.  */
+AZ_API size_t az_scan0(az_srcptr a, size_t from);
+AZ_API size_t az_scan1(az_srcptr a, size_t from);
 AZ_API void az_setbit(az_ptr r, size_t bit);
 AZ_API void az_clrbit(az_ptr r, size_t bit);
 AZ_API void az_combit(az_ptr r, size_t bit);
