@@ -158,6 +158,9 @@ int main(void) {
     az_mul(y, a, c);  az_mul(d, b, c);  to_mpz(Y, y);  to_mpz(D, d);
     SAME(x, X, "gcdext g %zu %zu", an, bn);  SAME(q, Q, "gcdext s");  SAME(r, R, "gcdext t");
     if (it % 64 == 0) {
+      size_t mn = 30 + (size_t) (az_rand_u64(&g) % 500);
+      az_urandomb(y, &g, mn * AZ_LIMB_BITS);  az_setbit(y, mn * AZ_LIMB_BITS - 1);  az_setbit(y, 0);
+      if (u2 & 1) az_clrbit(y, 0);
       to_mpz(Y, y);
       az_abs(d, c);  az_mul_2exp(d, d, 3);  az_add_u64(d, d, 5);  to_mpz(D, d);
     }
@@ -168,6 +171,9 @@ int main(void) {
     az_com(x, a);  mpz_com(X, A);  SAME(x, X, "com");
     CHECK(az_popcount(a) == (az_sgn(a) < 0 ? SIZE_MAX : mpz_popcount(A)));
     CHECK((az_sgn(a) < 0) != (az_sgn(b) < 0) || az_hamdist(a, b) == mpz_hamdist(A, B));
+    az_set(x, a);  az_setbit(x, k);  mpz_set(X, A);  mpz_setbit(X, k);  SAME(x, X, "setbit");
+    az_set(x, a);  az_clrbit(x, k);  mpz_set(X, A);  mpz_clrbit(X, k);  SAME(x, X, "clrbit");
+    az_set(x, a);  az_combit(x, k);  mpz_set(X, A);  mpz_combit(X, k);  SAME(x, X, "combit");
     CHECK(az_nbits(a) == (az_sgn(a) ? mpz_sizeinbase(A, 2) : 0));
 
     { static const int bases[] = { 2, 3, 7, 8, 10, 16, 36, 62, -16 };
@@ -185,6 +191,24 @@ int main(void) {
   for (it = 0; it < 300; it++) {
     unsigned long n = (unsigned long) (az_rand_u64(&g) % (it < 250 ? 200 : it < 296 ? 5000 : 300000));
     az_set_i64(y, -(int64_t) n);  mpz_set_si(Y, -(long) n);
+  }
+  { size_t dl, ql, j;
+    for (dl = 2; dl <= 90; dl += 1 + dl / 8)
+      for (ql = 1; ql <= 200; ql += 1 + ql / 3)
+        for (j = 0; j < 6; j++) {
+          az_urandomb(b, &g, dl * 64 - (j & 1 ? az_rand_u64(&g) % 64 : 0));  az_setbit(b, dl * 64 - 70);
+          az_urandomb(c, &g, ql * 64);
+          az_mul(y, b, c);
+          if (j == 1) az_add_u64(y, y, 1);
+          else if (j == 2 && az_sgn(y)) az_sub_u64(y, y, 1);
+          else if (j == 3) { az_add(y, y, b);  az_sub_u64(y, y, 1); }
+          else if (j == 4) { az_sub(y, y, b);  az_add_u64(y, y, 1);  az_abs(y, y); }
+          if (j == 5) az_neg(y, y);
+          to_mpz(Y, y);  to_mpz(B, b);
+          az_tdiv_q(x, y, b);  mpz_tdiv_q(X, Y, B);  SAME(x, X, "tdiv_q %zu %zu %zu", dl, ql, j);
+          az_fdiv_q(x, y, b);  mpz_fdiv_q(X, Y, B);  SAME(x, X, "fdiv_q %zu %zu %zu", dl, ql, j);
+          az_cdiv_q(x, y, b);  mpz_cdiv_q(X, Y, B);  SAME(x, X, "cdiv_q %zu %zu %zu", dl, ql, j);
+        }
   }
   { static const char * odd[] = { "", "-", "0", "-0", "  12", "1 2", "- 1", "0x", "0b", "0x 1",
       " -12 3", "1 ", "18446744073709551616", "99999999999999999999", NULL };

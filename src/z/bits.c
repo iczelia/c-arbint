@@ -350,6 +350,81 @@ size_t az_hamdist(az_srcptr a, az_srcptr b) {
   return h;
 }
 
+int (az_tstbit)(az_srcptr a, size_t bit) {
+  sz n = ZN(a), w = (sz) (bit / LB), i;
+  unsigned s = (unsigned) (bit % LB);
+  limb x;
+  if (a->n >= 0) return w < n ? (int) ((a->d[w] >> s) & 1) : 0;
+  if (w >= n) return 1;
+  for (i = 0; i < w && !a->d[i]; i++) ;
+  x = a->d[w];
+  if (i == w) x = x - 1;
+  return (int) ((~x >> s) & 1);
+}
+
+static NOINLINE void bitop(az_ptr r, size_t bit, int op) {
+  sz n = ZN(r), w = (sz) (bit / LB);
+  limb mask = (limb) 1 << (bit % LB);
+  int cur = az_tstbit(r, bit), want = op == 0 ? 1 : op == 1 ? 0 : !cur;
+  if (cur == want) return;
+  if (want) {
+    an_sub_1(r->d + w, r->d + w, n - w, mask);
+    z_fix(r, n, 1);
+    return;
+  }
+  if (w >= n) {
+    lp rp = z_need(r, w + 1);
+    an_zero(rp + n, w - n);
+    rp[w] = mask;
+    r->n = -(ptrdiff_t) (w + 1);
+    return;
+  }
+  { lp rp = z_need(r, n + 1);
+    limb c = an_add_1(rp + w, rp + w, n - w, mask);
+    rp[n] = c;
+    r->n = -(ptrdiff_t) (n + (c != 0));
+  }
+}
+
+static NOINLINE void bit_grow(az_ptr r, sz w, limb mask) {
+  sz n = (sz) r->n;
+  lp rp = z_need(r, w + 1);
+  an_zero(rp + n, w - n);
+  rp[w] = mask;
+  r->n = (ptrdiff_t) (w + 1);
+}
+
+void az_setbit(az_ptr r, size_t bit) {
+  sz w = (sz) (bit / LB);
+  limb mask = (limb) 1 << (bit % LB);
+  if (r->n < 0) { bitop(r, bit, 0);  return; }
+  if (w < (sz) r->n) { r->d[w] |= mask;  return; }
+  if (w == (sz) r->n && r->cap > (size_t) w) {
+    r->d[w] = mask;  r->n = (ptrdiff_t) w + 1;  return;
+  }
+  bit_grow(r, w, mask);
+}
+
+void az_clrbit(az_ptr r, size_t bit) {
+  sz w = (sz) (bit / LB);
+  limb x;
+  if (r->n < 0) { bitop(r, bit, 1);  return; }
+  if (w >= (sz) r->n) return;
+  x = r->d[w] & ~((limb) 1 << (bit % LB));
+  r->d[w] = x;
+  if (!x && w + 1 == (sz) r->n) z_fix(r, w, 0);
+}
+
+void az_combit(az_ptr r, size_t bit) {
+  sz w = (sz) (bit / LB);
+  limb mask = (limb) 1 << (bit % LB), x;
+  if (r->n < 0) { bitop(r, bit, 2);  return; }
+  if (w >= (sz) r->n) { bit_grow(r, w, mask);  return; }
+  x = r->d[w] ^ mask;
+  r->d[w] = x;
+  if (!x && w + 1 == (sz) r->n) z_fix(r, w, 0);
+}
+
 size_t az_nbits(az_srcptr a) {
   sz n = ZN(a);
   return n ? (size_t) (n * LB - (sz) arb_clz(a->d[n - 1])) : 0;

@@ -82,7 +82,10 @@ int main(int argc, char ** argv) {
     uint64_t u = UINT64_C(0x123456789abcdef);
     az_inits(a, b, c, d, e, r, q, s, NULL);
     mpz_inits(A, B, C, D, E, R, Q, S, NULL);
+    az_urandomb(a, &g, (size_t) n * 64);  az_setbit(a, (size_t) n * 64 - 1);
+    az_urandomb(b, &g, (size_t) n * 64);  az_setbit(b, (size_t) n * 64 - 1);  az_setbit(b, 0);
     az_mul(c, a, b);  az_set(e, c);  az_add(c, c, a);
+    az_urandomb(d, &g, (size_t) (n / 3 + 1) * 64);  az_setbit(d, 0);
     to_mpz(A, a);  to_mpz(B, b);  to_mpz(C, c);  to_mpz(D, d);  to_mpz(E, e);
     OP("add", az_add(r, a, b), mpz_add(R, A, B));
     OP("sub", az_sub(r, a, b), mpz_sub(R, A, B));
@@ -103,6 +106,13 @@ int main(int argc, char ** argv) {
     OP("div_1n", az_tdiv_q_u64(r, a, ~u), mpz_tdiv_q_ui(R, A, ~u));
     OP("mod_1n", sink += az_tdiv_u64(a, ~u), sink += mpz_tdiv_ui(A, ~u));
     ROT = (int) (n >= 4096 ? 16 : n >= 256 ? 64 : n >= 16 ? 1024 : ROTMAX);
+    { int j;
+      Fj(ROT,
+        az_init(ra[j]);  az_init(rb[j]);  mpz_init(RA[j]);  mpz_init(RB[j]);
+        az_urandomb(ra[j], &g, (size_t) n * 64);  az_setbit(ra[j], (size_t) n * 64 - 1);
+        az_urandomb(rb[j], &g, (size_t) n * 64);  az_setbit(rb[j], (size_t) n * 64 - 1);  az_setbit(rb[j], 0);
+        to_mpz(RA[j], ra[j]);  to_mpz(RB[j], rb[j]));
+    }
 #define RA_ ra[k_ % ROT]
 #define RB_ rb[k_ % ROT]
 #define GA_ RA[k_ % ROT]
@@ -115,6 +125,9 @@ int main(int argc, char ** argv) {
     { az_t w1, w2, h, nb, na;
       mpz_t W1, W2, H, NB, NA;
       az_inits(w1, w2, h, nb, na, NULL);  mpz_inits(W1, W2, H, NB, NA, NULL);
+      az_urandomb(w1, &g, 64);  az_setbit(w1, 63);  az_setbit(w1, 0);
+      az_urandomb(w2, &g, 128);  az_setbit(w2, 127);  az_setbit(w2, 0);
+      az_urandomb(h, &g, (size_t) (n / 2 + 1) * 64);  az_setbit(h, (size_t) (n / 2 + 1) * 64 - 1);
       az_neg(nb, b);  az_neg(na, a);
       to_mpz(W1, w1);  to_mpz(W2, w2);  to_mpz(H, h);  to_mpz(NB, nb);  to_mpz(NA, na);
       OP("mul_z1", az_mul(r, a, w1), mpz_mul(R, A, W1));
@@ -145,6 +158,17 @@ int main(int argc, char ** argv) {
       OP("submul2:1", az_submul(r, a, h), mpz_submul(R, A, H));
       az_mul_u64(s, a, u);  to_mpz(S, s);
       OP("divexact_1", az_divexact_u64(q, s, u), mpz_divexact_ui(Q, S, u));
+      { az_t d16;  mpz_t D16;
+        az_init(d16);  mpz_init(D16);
+        az_urandomb(d16, &g, 16 * 64);  az_setbit(d16, 16 * 64 - 1);  to_mpz(D16, d16);
+        az_mul(s, a, w2);  to_mpz(S, s);
+        OP("divexact_z2", az_divexact(q, s, w2), mpz_divexact(Q, S, W2));
+        az_mul(s, a, d16);  to_mpz(S, s);
+        OP("divexact_16", az_divexact(q, s, d16), mpz_divexact(Q, S, D16));
+        az_mul(s, a, h);  to_mpz(S, s);
+        OP("divexact2:1", az_divexact(q, s, h), mpz_divexact(Q, S, H));
+        az_clear(d16);  mpz_clear(D16);
+      }
       OP("divisible", sink += (uint64_t) az_divisible_p(e, b), sink += (uint64_t) mpz_divisible_p(E, B));
       OP("congruent", sink += (uint64_t) az_congruent_p(c, a, b), sink += (uint64_t) mpz_congruent_p(C, A, B));
       OP("tdiv_r2exp", az_tdiv_r_2exp(r, a, (uint64_t) n * 64 - 13), mpz_tdiv_r_2exp(R, A, (mp_bitcnt_t) n * 64 - 13));
