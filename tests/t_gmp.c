@@ -188,6 +188,18 @@ int main(void) {
       SAME(x, A, "set_str base %d", base);
       free(s1);  free(s2);
     }
+    { size_t cnt = 0, size = 1 + az_rand_u64(&g) % 9, nails = az_rand_u64(&g) % 5;
+      int order = az_rand_u64(&g) & 1 ? 1 : -1, endian = (int) (az_rand_u64(&g) % 3) - 1;
+      void * p1 = az_export(NULL, &cnt, order, size, endian, nails, a);
+      size_t cnt2 = 0;
+      void * p2 = mpz_export(NULL, &cnt2, order, size, endian, nails, A);
+      CHECK(cnt == cnt2 && (!cnt || !memcmp(p1, p2, cnt * size)));
+      az_import(x, cnt, order, size, endian, nails, p1);
+      mpz_abs(X, A);
+      SAME(x, X, "import");
+      if (p1) free(p1);
+      if (p2) free(p2);
+    }
   }
 
   for (it = 0; it < 300; it++) {

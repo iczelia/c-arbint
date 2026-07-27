@@ -187,6 +187,8 @@ AZ_API size_t az_nbits(az_srcptr a);
     endian is 1 for big, -1 for little, 0 for native.  */
 AZ_API void az_import(az_ptr r, size_t count, int order, size_t size,
                       int endian, size_t nails, const void * p);
+AZ_API void * az_export(void * p, size_t * count, int order, size_t size,
+                        int endian, size_t nails, az_srcptr a);
 
 typedef struct { uint64_t s[4]; } az_rand_t;
 AZ_API void az_rand_init(az_rand_t * g, uint64_t seed);

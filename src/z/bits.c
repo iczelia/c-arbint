@@ -517,6 +517,32 @@ static void import_bytes(lp rp, sz rn, size_t count, int order, size_t size,
     b[byte_at(j, count, order, size, endian)] << (8 * (j % sizeof (limb)));
 }
 
+static void export_bytes(u8 * b, size_t cnt, int order, size_t size, int endian,
+                         clp a, sz an) {
+  size_t nb = cnt * size, j = 0, i;
+#if ARB_LE && LB == 64
+  if (size == 8) {
+    if (order < 0 && endian < 0) { memcpy(b, a, nb);  return; }
+    Fi(cnt,
+      u64 x = endian < 0 ? a[i] : bswap64(a[i]);
+      memcpy(b + (order < 0 ? i : cnt - 1 - i) * 8, &x, 8));
+    return;
+  }
+  if (size == 1 && order < 0) { memcpy(b, a, nb);  return; }
+  if (size == 1) {
+    for (; j + 8 <= nb; j += 8) {
+      u64 x = bswap64(a[j / 8]);  memcpy(b + nb - 8 - j, &x, 8);
+    }
+  }
+#endif
+  for (; j < nb; j++) {
+    sz w = (sz) (j / sizeof (limb));
+    b[byte_at(j, cnt, order, size, endian)] =
+        (u8) (w < an ? a[w] >> (8 * (j % sizeof (limb))) : 0);
+  }
+  (void) i;
+}
+
 #define Z_COPYB_MAX 64
 
 static NOINLINE void import_any(az_ptr r, size_t count, int order,
@@ -570,4 +596,52 @@ void az_import(az_ptr r, size_t count, int order, size_t size, int endian,
   }
 #endif
   import_any(r, count, order, size, endian, nails, p);
+}
+
+void * az_export(void * p, size_t * count, int order, size_t size,
+                 int endian, size_t nails, az_srcptr a) {
+  size_t wbits = size * 8 - nails, nb, cnt, i, k;
+  sz an = ZN(a), bitpos = 0;
+  u8 * b;
+#if ARB_LE && LB == 64
+  if (size == 8 && order < 0 && endian <= 0 && !nails) {
+    if (count) *count = an;
+    if (!an) return p;
+    if (!p) p = arb_alloc(an * 8);
+    b = (u8 *) p;
+    if (an < Z_COPYB_MAX) z_copyb(b, a->d, an);
+    else if (!((uintptr_t) b & 7)) an_copy((lp) (void *) b, a->d, an);
+    else memcpy(b, a->d, an * 8);
+    return p;
+  }
+#endif
+  if (!endian) endian = native_big() ? 1 : -1;
+  nb = az_nbits(a);
+  cnt = nb ? (nb + wbits - 1) / wbits : 0;
+  if (count) *count = cnt;
+  if (!cnt) return p;
+  if (!p) p = arb_alloc((sz) (cnt * size));
+  b = (u8 *) p;
+  if (!nails) {
+    export_bytes(b, cnt, order, size, endian, a->d, an);  return p;
+  }
+  for (i = 0; i < cnt; i++) {
+    u8 * wd = b + (order < 0 ? i : cnt - 1 - i) * size;
+    size_t got = 0;
+    for (k = 0; k < size; k++) {
+      u8 * dst = wd + (endian < 0 ? k : size - 1 - k);
+      size_t take = got < wbits ? MIN((size_t) 8, wbits - got) : 0;
+      limb v = 0;
+      if (take) {
+        sz w = bitpos / LB;
+        unsigned o = (unsigned) (bitpos % LB);
+        if (w < an) v = a->d[w] >> o;
+        if (o + take > LB && w + 1 < an) v |= a->d[w + 1] << (LB - o);
+        bitpos += (sz) take;
+        got += take;
+      }
+      *dst = (u8) (v & ((1u << take) - 1));
+    }
+  }
+  return p;
 }
