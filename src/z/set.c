@@ -43,6 +43,47 @@ void az_set_i64(az_ptr r, i64 v) {
   if (v < 0) r->n = -r->n;
 }
 
+void az_set_d(az_ptr r, double v) {
+#if LB == 64
+  u64 u, m;
+  int e;
+  sz n, w, i;
+  unsigned s;
+  lp rp;
+  memcpy(&u, &v, 8);
+  e = (int) (u >> 52 & 0x7ff);
+  if (e == 0x7ff) arb_fatal("az_set_d: not finite");
+  if (e < 1023) { r->n = 0;  return; }
+  m = (u & ((UINT64_C(1) << 52) - 1)) | UINT64_C(1) << 52;
+  e -= 1075;
+  if (e <= 0) { z_room(r, 1)[0] = m >> -e;  n = 1; }
+  else {
+    w = e / LB;  s = (unsigned) (e % LB);
+    n = w + 1 + (s > 11);
+    rp = z_room(r, n);
+    Fi(w, rp[i] = 0);
+    rp[w] = m << s;
+    if (s > 11) rp[w + 1] = m >> (LB - s);
+  }
+  r->n = u >> 63 ? -(ptrdiff_t) n : (ptrdiff_t) n;
+#else
+  int e, neg = v < 0;
+  double m;
+  if (v != v || v == HUGE_VAL || v == -HUGE_VAL)
+    arb_fatal("az_set_d: not finite");
+  if (neg) v = -v;
+  if (v < 1) { r->n = 0;  return; }
+  m = frexp(v, &e);
+  { u64 bits = (u64) ldexp(m, 53);
+    if (e >= 53) {
+      az_set_u64(r, bits);
+      az_mul_2exp(r, r, (u64) (e - 53));
+    } else az_set_u64(r, bits >> (53 - e));
+  }
+  if (neg) r->n = -r->n;
+#endif
+}
+
 void az_init_set(az_ptr r, az_srcptr a) { az_init(r);  az_set(r, a); }
 void az_init_set_u64(az_ptr r, u64 v) { az_init(r);  az_set_u64(r, v); }
 void az_init_set_i64(az_ptr r, i64 v) { az_init(r);  az_set_i64(r, v); }
