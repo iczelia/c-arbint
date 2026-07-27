@@ -645,3 +645,15 @@ void * az_export(void * p, size_t * count, int order, size_t size,
   }
   return p;
 }
+
+u64 az_hash(az_srcptr a) {
+  sz n = ZN(a), i;
+  u64 h = UINT64_C(0x9E3779B97F4A7C15) ^ (u64) a->n;
+  Fi(n,
+    u64 x = (u64) a->d[i] ^ h;
+    x *= UINT64_C(0xBF58476D1CE4E5B9);
+    x ^= x >> 31;
+    h = (h ^ x) * UINT64_C(0x94D049BB133111EB);
+    h ^= h >> 29);
+  return h;
+}

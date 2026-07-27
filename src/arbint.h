@@ -189,6 +189,7 @@ AZ_API void az_import(az_ptr r, size_t count, int order, size_t size,
                       int endian, size_t nails, const void * p);
 AZ_API void * az_export(void * p, size_t * count, int order, size_t size,
                         int endian, size_t nails, az_srcptr a);
+AZ_API uint64_t az_hash(az_srcptr a);
 
 typedef struct { uint64_t s[4]; } az_rand_t;
 AZ_API void az_rand_init(az_rand_t * g, uint64_t seed);
