@@ -102,6 +102,7 @@ int main(void) {
     CHECK(az_cmp(a, b) == (mpz_cmp(A, B) > 0) - (mpz_cmp(A, B) < 0));
     CHECK(az_cmpabs(a, b) == (mpz_cmpabs(A, B) > 0) - (mpz_cmpabs(A, B) < 0));
     az_mul_i64(x, a, (int64_t) u);  set_i64(X, (int64_t) u);  mpz_mul(X, A, X);  SAME(x, X, "mul_i64");
+    CHECK_MSG(az_get_d(a) == mpz_get_d(A), "get_d %zu", an);
 
     if (az_sgn(b)) {
       az_tdiv_qr(q, r, a, b);  mpz_tdiv_qr(Q, R, A, B);

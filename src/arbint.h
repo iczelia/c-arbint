@@ -97,6 +97,7 @@ AZ_API void az_set_limbs(az_ptr r, const az_limb * p, size_t n, int neg);
 /*  The low 64 bits in two's complement.  */
 AZ_API uint64_t az_get_u64(az_srcptr a);
 AZ_API int64_t az_get_i64(az_srcptr a);
+AZ_API double az_get_d(az_srcptr a);
 /*  base is 2 to 62, or -2 to -36 for upper case.
     s has az_sizeinbase + 2 bytes, or is NULL to allocate the result.  */
 AZ_API char * az_get_str(char * s, int base, az_srcptr a);

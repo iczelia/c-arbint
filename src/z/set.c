@@ -99,6 +99,49 @@ u64 (az_get_u64)(az_srcptr a) {
 
 i64 (az_get_i64)(az_srcptr a) { return (i64) az_get_u64(a); }
 
+#if LB != 64
+static u64 bits64(clp p, sz n, sz sh) {
+  u64 v = 0;
+  int k;
+  for (k = 0; k < 64; k += LB) {
+    sz bit = sh + (sz) k, w = bit / LB;
+    unsigned o = (unsigned) (bit % LB);
+    limb x = w < n ? p[w] >> o : 0;
+    if (o && w + 1 < n) x |= p[w + 1] << (LB - o);
+    v |= (u64) x << k;
+  }
+  return v;
+}
+#endif
+
+double az_get_d(az_srcptr a) {
+  sz n = ZN(a), bits, sh;
+  double v;
+  if (!n) return 0;
+  bits = n * LB - (sz) arb_clz(a->d[n - 1]);
+  if (bits > 1024) return ZNEG(a) ? -HUGE_VAL : HUGE_VAL;
+#if LB == 64
+  { unsigned c = (unsigned) arb_clz(a->d[n - 1]);
+    u64 t = a->d[n - 1] << c, u;
+    (void) sh;
+    if (c && n > 1) t |= a->d[n - 2] >> (LB - c);
+    u = (u64) (bits + 1022) << 52 | (t >> 11 & ((UINT64_C(1) << 52) - 1)) |
+        (u64) ZNEG(a) << 63;
+    memcpy(&v, &u, 8);
+    return v;
+  }
+#else
+  if (bits <= 64) v = (double)
+    (bits64(a->d, n, 0) >> (bits > 53 ? bits - 53 : 0)) *
+        ldexp(1, (int) (bits > 53 ? bits - 53 : 0));
+  else {
+    sh = bits - 64;
+    v = ldexp((double) (bits64(a->d, n, sh) & (~(u64) 0 << 11)), (int) sh);
+  }
+  return ZNEG(a) ? -v : v;
+#endif
+}
+
 int (az_fits_u64)(az_srcptr a) {
   return a->n >= 0 && (sz) a->n <= 64 / LB;
 }
