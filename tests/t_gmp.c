@@ -101,6 +101,16 @@ int main(void) {
     az_neg(x, a);  mpz_neg(X, A);  SAME(x, X, "neg");
     CHECK(az_cmp(a, b) == (mpz_cmp(A, B) > 0) - (mpz_cmp(A, B) < 0));
     CHECK(az_cmpabs(a, b) == (mpz_cmpabs(A, B) > 0) - (mpz_cmpabs(A, B) < 0));
+    { double v = mpz_get_d(A), w[5];
+      int j;
+      w[0] = v;  w[1] = nextafter(v, HUGE_VAL);  w[2] = nextafter(v, -HUGE_VAL);  w[3] = v + 0.5;
+      w[4] = ldexp((double) (int64_t) u, (int) (u2 % 200) - 70);
+      for (j = 0; j < 5; j++) {
+        int c1 = az_cmp_d(a, w[j]), c2 = mpz_cmp_d(A, w[j]);
+        CHECK_MSG((c1 > 0) - (c1 < 0) == (c2 > 0) - (c2 < 0), "cmp_d %zu", an);
+        if (isfinite(w[j])) { az_set_d(x, w[j]);  mpz_set_d(X, w[j]);  SAME(x, X, "set_d"); }
+      }
+    }
     az_mul_i64(x, a, (int64_t) u);  set_i64(X, (int64_t) u);  mpz_mul(X, A, X);  SAME(x, X, "mul_i64");
     CHECK_MSG(az_get_d(a) == mpz_get_d(A), "get_d %zu", an);
 

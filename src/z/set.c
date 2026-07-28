@@ -191,3 +191,49 @@ int az_cmp_i64(az_srcptr a, i64 b) {
   if (a->n >= 0) return 1;
   return -az_cmpabs_u64(a, -(u64) b);
 }
+
+int az_cmp_d(az_srcptr a, double b) {
+#if LB == 64
+  u64 u, m, h, rest;
+  sz n = ZN(a), bits, i;
+  int e, s = ZNEG(a) ? -1 : 1;
+  unsigned c;
+  clp d = a->d;
+  memcpy(&u, &b, 8);
+  e = (int) (u >> 52 & 0x7ff);
+  m = u & ((UINT64_C(1) << 52) - 1);
+  if (e == 0x7ff) {
+    if (m) arb_fatal("az_cmp_d: NaN");
+    return u >> 63 ? 1 : -1;
+  }
+  if (!n) return !(u << 1) ? 0 : u >> 63 ? 1 : -1;
+  if ((int) (u >> 63) != ZNEG(a) || e < 1023) return s;
+  c = (unsigned) arb_clz(d[n - 1]);
+  bits = n * LB - (sz) c;
+  if (bits != (sz) (e - 1022)) return bits > (sz) (e - 1022) ? s : -s;
+  m = (m | UINT64_C(1) << 52) << 11;
+  h = d[n - 1] << c;
+  if (c && n > 1) h |= d[n - 2] >> (LB - c);
+  if (h != m) return h > m ? s : -s;
+  if (n < 2) return 0;
+  rest = c ? d[n - 2] << c : d[n - 2];
+  for (i = 0; !rest && i < n - 2; i++) rest = d[i];
+  return rest ? s : 0;
+#else
+  az_t t;
+  int c;
+  double fb;
+  if (b != b) arb_fatal("az_cmp_d: NaN");
+  if (b == HUGE_VAL) return -1;
+  if (b == -HUGE_VAL) return 1;
+  fb = floor(b);
+  az_init(t);
+  az_set_d(t, fb < 0 ? ceil(b) : fb);
+  c = az_cmp(a, t);
+  az_clear(t);
+  if (c) return c;
+  if (b > 0 && b != fb) return -1;
+  if (b < 0 && b != ceil(b)) return 1;
+  return 0;
+#endif
+}

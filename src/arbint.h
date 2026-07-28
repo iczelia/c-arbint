@@ -111,6 +111,7 @@ AZ_API int az_cmpabs(az_srcptr a, az_srcptr b);
 AZ_API int az_cmp_u64(az_srcptr a, uint64_t b);
 AZ_API int az_cmp_i64(az_srcptr a, int64_t b);
 AZ_API int az_cmpabs_u64(az_srcptr a, uint64_t b);
+AZ_API int az_cmp_d(az_srcptr a, double b);
 #define az_sgn(a) ((a)->n > 0 ? 1 : (a)->n < 0 ? -1 : 0)
 #define az_size(a) ((size_t) ((a)->n < 0 ? -(a)->n : (a)->n))
 #define az_odd_p(a) ((a)->n != 0 && ((a)->d[0] & 1))
