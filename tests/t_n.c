@@ -89,6 +89,38 @@ int main(void) {
     an_sqr(r1, a, n);
     an_mul_bc_c(r2, a, n, a, n);
     CHECK_MSG(!memcmp(r1, r2, 2 * n * sizeof (limb)), "sqr %zu", (size_t) n);
+    { sz w = an_wrap_size(n), wc = an_wrap_size_c(n), wi, an2 = n, j, k;
+      lp f = r3 + 2 * n + 2, a2 = f + 2 * n + 16;
+      an_copy(a2, a, n);
+      if (it & 1) Fj(n, a2[j] = LMAX);
+      if (it & 2) an2 = n - (sz) (az_rand_u64(&g) % (uint64_t) (n / 4 + 1));
+      Fk(2,
+        wi = k ? wc : w;
+        if (wi && an2 > 0 && wi < 2 * n) {
+          an_mul_bc_c(r2, a2, an2, b, m);
+          an_zero(f, wi);
+          an_copy(f, r2, MIN(an2 + m, wi));
+          if (an2 + m > wi) {
+            c1 = an_add_n(f, f, r2 + wi, an2 + m - wi);
+            if (an_add_1(f + an2 + m - wi, f + an2 + m - wi, 2 * wi - an2 - m, c1)) an_add_1(f, f, wi, 1);
+          }
+          for (j = 0; j < wi && f[j] == LMAX; j++) ;
+          if (j == wi) an_zero(f, wi);
+          if (k) an_mul_wrap_c(r1, wi, a2, an2, b, m);  else an_mul_wrap(r1, wi, a2, an2, b, m);
+          CHECK_MSG(!memcmp(r1, f, wi * sizeof (limb)), "mul_wrap%s %zu %zu x %zu", k ? "_c" : "", (size_t) wi, (size_t) an2, (size_t) m);
+          if (k) an_mul_wrap_c(r1, wi, a2, an2, a2, an2);  else an_mul_wrap(r1, wi, a2, an2, a2, an2);
+          an_mul_bc_c(r2, a2, an2, a2, an2);
+          an_zero(f, wi);
+          an_copy(f, r2, MIN(2 * an2, wi));
+          if (2 * an2 > wi) {
+            c1 = an_add_n(f, f, r2 + wi, 2 * an2 - wi);
+            if (an_add_1(f + 2 * an2 - wi, f + 2 * an2 - wi, 2 * wi - 2 * an2, c1)) an_add_1(f, f, wi, 1);
+          }
+          for (j = 0; j < wi && f[j] == LMAX; j++) ;
+          if (j == wi) an_zero(f, wi);
+          CHECK_MSG(!memcmp(r1, f, wi * sizeof (limb)), "sqr_wrap%s %zu %zu", k ? "_c" : "", (size_t) wi, (size_t) an2);
+        });
+    }
     an_mul_bc_c(r2, a, n, b, n);
     an_mullo(r1, a, b, n);
     CHECK_MSG(!memcmp(r1, r2, n * sizeof (limb)), "mullo %zu", (size_t) n);
@@ -110,6 +142,16 @@ int main(void) {
       an_mul_bc_c(r2, a, n, a, n);
       CHECK_MSG(!memcmp(r1, r2, 2 * n * sizeof (limb)), "sqr_ssa %zu", (size_t) n);
     }
+    { sz h = n & ~(sz) 15, sq;
+      for (sq = 0; h >= 32 && sq < 2; sq++) {
+        clp y = sq ? a : a + n - h;
+        if (!an_mul_fermat(r1, h, a, y)) break;
+        an_mul_bc_c(r2, a, h, y, h);
+        r3[h] = 0;
+        if (an_sub_n(r3, r2, r2 + h, h)) r3[h] = an_add_1(r3, r3, h, 1);
+        CHECK_MSG(!memcmp(r1, r3, (h + 1) * sizeof (limb)), "mul_fermat %zu%s", (size_t) h, sq ? " square" : "");
+      }
+    }
     if (n >= m) {
       sz qn = n - m + 1;
       an_tdiv_qr(r1, r3, a, n, b, m);
@@ -117,6 +159,24 @@ int main(void) {
       else an_mul(r2, b, m, r1, qn);
       an_add(r2, r2, n + 1, r3, m);
       CHECK_MSG(!memcmp(r2, a, n * sizeof (limb)) && an_cmp(r3, b, m) < 0, "tdiv %zu / %zu", (size_t) n, (size_t) m);
+    }
+    free(a);
+  }
+  { sz m0, j;
+    lp a = malloc((size_t) 8 * 1500 * sizeof (limb)), b = a + 1500, r1 = b + 1500, r2 = r1 + 3000;
+    for (m0 = 500; m0 <= 1400; m0 += 3) {
+      sz w = an_wrap_size(m0);
+      limb c1;
+      if (!w) continue;
+      fill(a, m0);  fill(b, m0);
+      an_mul(r2, a, m0, b, m0);
+      c1 = 0;
+      if (2 * m0 > w) c1 = an_add(r2, r2, w, r2 + w, 2 * m0 - w);
+      if (c1) an_add_1(r2, r2, w, 1);
+      for (j = 0; j < w && r2[j] == LMAX; j++) ;
+      if (j == w) an_zero(r2, w);
+      an_mul_wrap(r1, w, a, m0, b, m0);
+      CHECK_MSG(!memcmp(r1, r2, w * sizeof (limb)), "mul_wrap size %zu for %zu", (size_t) w, (size_t) m0);
     }
     free(a);
   }

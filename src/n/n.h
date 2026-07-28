@@ -42,6 +42,10 @@ typedef struct {
   an_mod1_fn mod_1;
   void (* mul_big)(lp r, clp a, sz an, clp b, sz bn);
   void (* sqr_big)(lp r, clp a, sz n);
+  /*  r = a b mod B^m - 1, m from wrap_size, an, bn <= m, r apart from both.  */
+  void (* mul_wrap)(lp r, sz m, clp a, sz an, clp b, sz bn);
+  /*  0 if a full product is as fast.  */
+  sz (* wrap_size)(sz n);
   /*  q = t / d mod B^qn, dm = -1 / d mod B.  Destroys t.  */
   void (* bdiv_rows)(lp q, lp t, sz qn, clp d, sz dn, limb dm);
   sz (* popcount)(clp a, sz n);
@@ -221,8 +225,17 @@ static INLINE void an_sqr(lp r, clp a, sz n) {
 void an_mul_n(lp r, clp a, clp b, sz n);
 /*  The low n limbs of a b.  r may be a or b.  */
 void an_mullo(lp r, clp a, clp b, sz n);
+void an_mul_wrap_c(lp r, sz m, clp a, sz an, clp b, sz bn);
+sz an_wrap_size_c(sz m);
+#define an_mul_wrap(r, m, a, an, b, bn) \
+  an_k.mul_wrap((r), (m), (a), (an), (b), (bn))
+#define an_wrap_size(n) an_k.wrap_size(n)
 void an_mul_ssa(lp r, clp a, sz an, clp b, sz bn);
 void an_sqr_ssa(lp r, clp a, sz n);
+void an_mul_wrap_ssa(lp r, sz m, clp a, sz an, clp b, sz bn);
+/*  r = a b mod B^h + 1, h + 1 limbs.  Returns 0 if h does not fit.  */
+int an_mul_fermat(lp r, sz h, clp a, clp b);
+sz an_wrap_size_ssa(sz m);
 
 /*  nn >= dn >= 1, d[dn - 1] != 0.  q has nn - dn + 1 limbs.  r may be n.  */
 void an_tdiv_qr(lp q, lp r, clp n, sz nn, clp d, sz dn);

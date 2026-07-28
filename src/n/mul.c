@@ -405,3 +405,83 @@ void an_mullo(lp r, clp a, clp b, sz n) {
   an_copy(r, t, n);
   TMP_FREE;
 }
+
+#define WRAP_HALF_MIN 48
+
+#define FERMAT_MIN 320
+
+sz an_wrap_size_c(sz m) {
+  sz s = 1;
+  if (m < WRAP_HALF_MIN) return 0;
+  while (s < 8 && m / s >= WRAP_HALF_MIN) s *= 2;
+  if (m >= 2 * FERMAT_MIN) {
+    s = 32;
+    while (m >= 1024 && s * s < 4 * m) s *= 2;
+  }
+  return (m + s - 1) / s * s;
+}
+
+static void fold_m(lp r, clp a, sz an, sz h) {
+  if (an <= h) { an_copy(r, a, an);  an_zero(r + an, h - an);  return; }
+  if (an_add(r, a, h, a + h, an - h)) an_add_1(r, r, h, 1);
+}
+
+static void fold_p(lp r, clp a, sz an, sz h) {
+  r[h] = 0;
+  if (an <= h) { an_copy(r, a, an);  an_zero(r + an, h - an);  return; }
+  if (an_sub(r, a, h, a + h, an - h)) r[h] = an_add_1(r, r, h, 1);
+}
+
+void an_mul_wrap_c(lp r, sz m, clp a, sz an, clp b, sz bn) {
+  lp t;
+  sz tn = an + bn, i, h = m / 2;
+  limb c;
+  TMP_DECL;
+  TMP_MARK;
+  if (!(m & 1) && m >= WRAP_HALF_MIN && tn > m) {
+    int sq = a == b && an == bn;
+    lp af, bf, x1, x2;
+    t = TMP_LIMBS(2 * h);  af = TMP_LIMBS(h + 1);
+    bf = sq ? af : TMP_LIMBS(h + 1);
+    x1 = TMP_LIMBS(h);  x2 = TMP_LIMBS(h + 1);
+    fold_m(af, a, an, h);
+    if (!sq) fold_m(bf, b, bn, h);
+    an_mul_wrap_c(x1, h, af, h, bf, h);
+    fold_p(af, a, an, h);
+    if (!sq) fold_p(bf, b, bn, h);
+    an_zero(x2, h + 1);
+    if (af[h] | bf[h]) {
+      clp v = af[h] ? bf : af;
+      x2[0] = 1;
+      if (!(af[h] & bf[h])) {
+        if (an_zero_p(v, h)) x2[0] = 0;
+        else { x2[h] = 1;  an_sub_n(x2, x2, v, h + 1); }
+      }
+    } else if (h < FERMAT_MIN || !an_mul_fermat(x2, h, af, bf)) {
+      if (sq) an_sqr(t, af, h);  else an_mul_n(t, af, bf, h);
+      if (an_sub_n(x2, t, t + h, h)) x2[h] = an_add_1(x2, x2, h, 1);
+    }
+    an_add_1(t, x2, h, x2[h]);
+    if (an_sub_n(t, x1, t, h)) an_sub_1(t, t, h, 1);
+    for (i = 0; i < h && t[i] == LMAX; i++) ;
+    if (i == h) an_zero(t, h);
+    c = t[0] & 1;
+    an_rshift(t, t, h, 1);
+    t[h - 1] |= c << (LB - 1);
+    an_copy(r, t, h);  an_copy(r + h, t, h);
+    an_add(r, r, m, x2, h + 1);
+    TMP_FREE;
+    return;
+  }
+  t = TMP_LIMBS(tn);
+  if (an >= bn) an_mul(t, a, an, b, bn);
+  else an_mul(t, b, bn, a, an);
+  if (tn <= m) { an_copy(r, t, tn);  an_zero(r + tn, m - tn); }
+  else {
+    c = an_add(r, t, m, t + m, tn - m);
+    while (c) c = an_add_1(r, r, m, c);
+    for (i = 0; i < m && r[i] == LMAX; i++) ;
+    if (i == m) an_zero(r, m);
+  }
+  TMP_FREE;
+}

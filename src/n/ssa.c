@@ -259,3 +259,106 @@ void an_mul_ssa(lp r, clp a, sz an, clp b, sz bn) {
 void an_sqr_ssa(lp r, clp a, sz n) {
   ssa_mul_k(r, a, n, a, n, ssa_k(2 * n, 1));
 }
+
+#define WRAP_SSA_MIN 1200
+
+sz an_wrap_size_ssa(sz m) {
+  sz K;
+  if (m < WRAP_SSA_MIN) return an_wrap_size_c(m);
+  K = (sz) 1 << ssa_k(m, 0);
+  return (m + K - 1) / K * K;
+}
+
+static sz fermat_n(sz h, int k) {
+  sz K = (sz) 1 << k, n = 2 * (h >> k) + 1 + (sz) k / LB,
+   g = K > LB ? K / LB : 1;
+  return (n + g - 1) / g * g;
+}
+
+static void fermat_fold(lp r, clp x, sz xn, sz h) {
+  r[h] = 0;
+  if (an_sub(r, x, h, x + h, xn - h)) r[h] = an_add_1(r, r, h, 1);
+}
+
+static void ssa_fermat(lp r, sz h, clp a, clp b, int k) {
+  sz K = (sz) 1 << k, m = h >> k, n = fermat_n(h, k), th = LB * n / K,
+   pn = h + n + 1, i;
+  int sqr = a == b;
+  lp * A, * Bp, sp, t, u, p, q;
+  TMP_DECL;
+  TMP_MARK;
+  A = (lp *) TMP_BYTES(2 * K * sizeof (lp));  Bp = A + K;
+  sp = TMP_LIMBS(n + 1);  t = TMP_LIMBS(2 * n);  u = TMP_LIMBS(n + 1);
+  split(A, TMP_LIMBS(K * (n + 1)), a, h, K, m, n);
+  for (i = 1; i < K; i++) { mul2exp(sp, A[i], i * th, n);  SWAP(lp, sp, A[i]); }
+  bitrev(A, K);
+  dit(A, K, 2 * LB * n / K, 0, n, &sp);
+  if (sqr) { Fi(K, pmul(A[i], A[i], A[i], n, t)); }
+  else {
+    split(Bp, TMP_LIMBS(K * (n + 1)), b, h, K, m, n);
+    for (i = 1; i < K; i++) {
+      mul2exp(sp, Bp[i], i * th, n);  SWAP(lp, sp, Bp[i]);
+    }
+    bitrev(Bp, K);
+    dit(Bp, K, 2 * LB * n / K, 0, n, &sp);
+    Fi(K, pmul(A[i], A[i], Bp[i], n, t));
+  }
+  bitrev(A, K);
+  dit(A, K, 2 * LB * n / K, 1, n, &sp);
+  p = TMP_LIMBS(2 * pn);  q = p + pn;
+  an_zero(p, 2 * pn);
+  for (i = 0; i < K; i++) {
+    sz l;
+    lp d = p;
+    mul2exp(u, A[i], th * (K - i) - (sz) k, n);
+    fullnorm(u, n);
+    negm(u, u, n);
+    fullnorm(u, n);
+    if (u[n] || u[n - 1] >> (LB - 1)) { negm(u, u, n);  d = q; }
+    l = an_norm(u, n);
+    if (l) an_add(d + i * m, d + i * m, pn - i * m, u, l);
+  }
+  u = TMP_LIMBS(h + 1);
+  fermat_fold(u, p, pn, h);
+  fermat_fold(r, q, pn, h);
+  if (an_sub_n(r, u, r, h + 1)) {
+    an_add_1(r, r, h + 1, 1);
+    r[h] += 1;
+  }
+  TMP_FREE;
+}
+
+static int fermat_k(sz h, int sqr) {
+  static const double m[2][4] =
+      { { 199.8, 2.332, 11.84, -1478 + 900 },
+        { 135.4, 1.005, 8.282, -921.9 + 600 } };
+  const double * c = m[sqr != 0];
+  int k, best = 0, z = (int) arb_ctz((limb) h);
+  double bc = 0;
+  for (k = 4; k <= z && k <= 24 && (h >> k) >= 2; k++) {
+    sz n = fermat_n(h, k);
+    double x;
+    if ((sz) LB * n / ((sz) 1 << k) <= (sz) k) continue;
+    x = (double) ((sz) 1 << k) *
+        (k * (c[0] + c[1] * (double) (n + 1)) + c[2] * pow((double) n, 1.45) +
+         c[3]);
+    if (!best || x < bc) { bc = x;  best = k; }
+  }
+  return best;
+}
+
+int an_mul_fermat(lp r, sz h, clp a, clp b) {
+  int k = fermat_k(h, a == b);
+  if (!k) return 0;
+  ssa_fermat(r, h, a, b, k);
+  return 1;
+}
+
+void an_mul_wrap_ssa(lp r, sz m, clp a, sz an, clp b, sz bn) {
+  int k;
+  if (m >= WRAP_SSA_MIN) {
+    k = MIN((int) arb_ctz((limb) m), ssa_k(m, a == b && an == bn));
+    if (k >= 4) { ssa_conv(r, m, a, an, b, bn, k, 1);  return; }
+  }
+  an_mul_wrap_c(r, m, a, an, b, bn);
+}
