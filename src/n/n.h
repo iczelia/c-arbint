@@ -60,7 +60,7 @@ typedef struct {
   limb (* sumdiff_n)(lp s, lp d, clp a, clp b, sz n);
   sz mul2, mul3, mul4, mulfft;
   sz sqr2, sqr3, sqr4, sqrfft;
-  sz div_dc;
+  sz div_dc, inv_newton;
   sz str_dc;
   sz bdiv_dc;
   sz sb_comp;
@@ -251,6 +251,8 @@ void an_divexact_1(lp q, clp a, sz n, limb d);
 void an_bdiv_1(lp q, clp a, sz n, limb d);
 int an_divisible(clp n, sz nn, clp d, sz dn);
 limb an_divrem_2(lp q, lp r, clp n, sz nn, clp d);
+/*  inv is about B^2n / d - B^n, d normalised.  */
+void an_invert(lp inv, clp d, sz n);
 limb an_mod_1_any(clp a, sz n, limb d);
 
 limb an_sb_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv);

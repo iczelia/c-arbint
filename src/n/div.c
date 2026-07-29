@@ -244,6 +244,68 @@ limb an_dc_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv) {
   return qh;
 }
 
+static void invert_appr(lp inv, clp d, sz n) {
+  sz l, h, m, i;
+  lp t, x, u;
+  TMP_DECL;
+  if (n < an_k.inv_newton || n <= 2) {
+    lp num, q;
+    TMP_MARK;
+    num = TMP_LIMBS(2 * n);  q = TMP_LIMBS(n + 1);
+    memset(num, 0xFF, 2 * n * sizeof (limb));
+    if (n == 1) {
+      limb r;
+      (void) r;
+      inv[0] = arb_inv(d[0]);
+    } else if (n == 2) {
+      divrem_2n(q, num, 4, d[1], d[0]);
+      an_copy(inv, q, 2);
+    } else {
+      an_dc_div_qr(q, num, 2 * n, d, n, arb_inv32(d[n - 1], d[n - 2]));
+      an_copy(inv, q, n);
+    }
+    TMP_FREE;
+    return;
+  }
+  l = (n - 1) / 2;  h = n - l;
+  TMP_MARK;
+  x = TMP_LIMBS(h + 1);
+  u = TMP_LIMBS(2 * h + 2);
+  invert_appr(x, d + l, h);
+  x[h] = 1;
+  m = an_wrap_size(n + 2);
+  if (m && m <= n + h) {
+    t = TMP_LIMBS(m);
+    an_mul_wrap(t, m, d, n, x, h + 1);
+    Fi(m, t[i] = ~t[i]);
+    if (an_add_1(t + n + h - m, t + n + h - m, 2 * m - n - h, 1))
+      an_add_1(t, t, m, 1);
+    while ((t[m - 1] >> (LB - 1)) || (!t[n] && an_zero_p(t, n))) {
+      an_sub_1(x, x, h + 1, 1);
+      if (an_add(t, t, m, d, n)) an_add_1(t, t, m, 1);
+    }
+  } else {
+    t = TMP_LIMBS(n + h + 1);
+    an_mul(t, d, n, x, h + 1);
+    while (t[n + h]) {
+      an_sub_1(x, x, h + 1, 1);
+      an_sub(t, t, n + h + 1, d, n);
+    }
+    Fi(n + h, t[i] = ~t[i]);
+    an_add_1(t, t, n + h, 1);
+  }
+  an_mul(u, x, h + 1, t + l, h + 1);
+  { lp X = TMP_LIMBS(n + 2);
+    an_zero(X, n + 2);
+    an_copy(X, u + 2 * h - l, l + 2);
+    an_add(X + l, X + l, n + 2 - l, x, h + 1);
+    an_copy(inv, X, n);
+  }
+  TMP_FREE;
+}
+
+void an_invert(lp inv, clp d, sz n) { invert_appr(inv, d, n); }
+
 static limb div_qr_norm(lp q, lp n, sz nn, clp d, sz dn) {
   if (dn == 2) return divrem_2n(q, n, nn, d[1], d[0]);
   return an_dc_div_qr(q, n, nn, d, dn, arb_inv32(d[dn - 1], d[dn - 2]));
