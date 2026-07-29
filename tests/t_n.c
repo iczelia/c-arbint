@@ -160,6 +160,20 @@ int main(void) {
       an_add(r2, r2, n + 1, r3, m);
       CHECK_MSG(!memcmp(r2, a, n * sizeof (limb)) && an_cmp(r3, b, m) < 0, "tdiv %zu / %zu", (size_t) n, (size_t) m);
     }
+    if (n >= m && m >= 2) {
+      sz qn = n - m + 1, i;
+      lp w = malloc((size_t) (4 * n + 4) * sizeof (limb)), bn = w, qe = bn + m, t = qe + qn + 1, qa = t + n;
+      limb bo;
+      memcpy(bn, b, m * sizeof (limb));
+      bn[m - 1] |= (limb) 1 << (LB - 1);
+      an_tdiv_qr(qe, r3, a, n, bn, m);
+      memcpy(t, a, n * sizeof (limb));
+      qa[qn - 1] = an_div_appr(qa, t, n, bn, m);
+      bo = an_sub_n(qa, qa, qe, qn);
+      for (i = 1; i < qn && !qa[i]; i++);
+      CHECK_MSG(!bo && i == qn && qa[0] <= AN_APPR_ERR, "div_appr %zu / %zu", (size_t) n, (size_t) m);
+      free(w);
+    }
     free(a);
   }
   { sz m0, j;

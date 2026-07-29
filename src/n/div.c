@@ -394,6 +394,91 @@ limb an_div_qr_norm(lp q, lp n, sz nn, clp d, sz dn) {
   return div_qr_norm(q, n, nn, d, dn);
 }
 
+static limb sb_div_appr(lp q, lp n, sz nn, clp d, sz dn, limb dinv) {
+  sz k = nn - dn, j;
+  limb qh, n1, n0, d1 = d[dn - 1], d0 = d[dn - 2], qq, cy, cy1, x;
+  int cm;
+  an_mul1_fn row;
+  lp w = n + dn - 2;
+  clp dj;
+  if (k >= dn) {
+    qh = an_sb_div_qr(q + dn - 1, n + dn - 1, nn - dn + 1, d, dn, dinv);
+    j = dn - 1;
+  } else {
+    qh = an_cmp(n + k, d, dn) >= 0;
+    if (qh) an_sub_n(n + k, n + k, d, dn);
+    j = k;
+  }
+  if (!j) return qh;
+  n1 = w[j + 1];  n0 = w[j];
+  dj = d + dn - 1 - j;
+  cm = j - 1 >= an_k.sb_comp + 3;
+  row = cm ? an_k.addmul_1 : an_k.submul_1;
+  x = cm ? LMAX : 0;
+  if (cm) an_logic(w, w, w, j, AN_COM);
+  while (--j > 0) {
+    if (UNLIKELY(n1 == d1 && n0 == d0)) {
+      if (cm) an_logic(w, w, w, j + 1, AN_COM);
+      w[j + 2] = n1;  w[j + 1] = n0;
+      if (!an_cmp(w + 1, dj, j + 2)) {
+        an_zero(w + 1, j + 2);
+        qq = 0;
+        if (j + 1 == k || an_add_1(q + j + 1, q + j + 1, k - j - 1, 1)) qh++;
+      } else {
+        qq = LMAX;
+        an_k.submul_1(w, dj, j + 2, qq);
+      }
+      n1 = w[j + 1];  n0 = w[j];
+      if (cm) an_logic(w, w, w, j, AN_COM);
+    } else {
+      DIV32(qq, n1, n0, n1, n0, w[j] ^ x, d1, d0, dinv);
+      cy = row(w, dj, j, qq);
+      cy1 = n0 < cy;  n0 -= cy;
+      cy = n1 < cy1;  n1 -= cy1;
+      if (UNLIKELY(cy)) {
+        w[j] = n0 ^ x;
+        n1 += d1 + (cm ? an_sub_n(w, w, dj, j + 1) : an_add_n(w, w, dj, j + 1));
+        n0 = w[j] ^ x;
+        qq--;
+      }
+    }
+    q[j] = qq;
+    dj++;
+  }
+  if (UNLIKELY(n1 == d1 && n0 == d0)) {
+    w[1] = w[2] = 0;
+    qq = 0;
+    if (k == 1 || an_add_1(q + 1, q + 1, k - 1, 1)) qh++;
+  } else {
+    DIV32(qq, n1, n0, n1, n0, w[0] ^ x, d1, d0, dinv);
+    w[1] = n1;  w[0] = n0;
+  }
+  q[0] = qq;
+  return qh;
+}
+
+static limb div_appr(lp q, lp n, sz k, clp d, sz dn, limb dinv) {
+  sz k1, k0, t;
+  limb qh, c;
+  if (k < an_k.divq_sb) return sb_div_appr(q, n, k + dn, d, dn, dinv);
+  k1 = k / 2;  k0 = k - k1;
+  qh = div_qr_norm(q + k0, n + k0, k1 + dn, d, dn);
+  t = dn > k0 + 1 ? dn - k0 - 1 : 0;
+  c = div_appr(q, n + t, k0, d + t, dn - t, dinv);
+  if (c) qh += an_add_1(q + k0, q + k0, k1, c);
+  return qh;
+}
+
+limb an_div_appr(lp q, lp n, sz nn, clp d, sz dn) {
+  sz k = nn - dn, t = 0;
+  if (dn == 2) return divrem_2n(q, n, nn, d[1], d[0]);
+  if (k >= an_k.divq_sb && dn > k + 1) {
+    t = dn - k - 1;  n += t;  d += t;  dn -= t;
+  }
+  if (mu_p(k, dn)) return mu_div(q, n, nn - t, d, dn, 1);
+  return div_appr(q, n, k, d, dn, arb_inv32(d[dn - 1], d[dn - 2]));
+}
+
 void an_tdiv_qr(lp q, lp r, clp n, sz nn, clp d, sz dn) {
   int s;
   lp nt, dt;
@@ -419,10 +504,43 @@ void an_tdiv_qr(lp q, lp r, clp n, sz nn, clp d, sz dn) {
 }
 
 int an_div_q(lp q, clp n, sz nn, clp d, sz dn) {
+  sz qn = nn - dn + 1, m = qn + 2, k;
   lp r;
   int nz;
   TMP_DECL;
   TMP_MARK;
+  if (dn >= 2 * qn + 4) {
+    lp t = TMP_LIMBS(qn + 1);
+    k = dn - m;
+    r = TMP_LIMBS(m);
+    an_tdiv_qr(t, r, n + k - 1, nn - k + 1, d + k, m);
+    if (t[0] >= 3 && t[0] <= ~(limb) 1) {
+      an_copy(q, t + 1, qn);
+      TMP_FREE;
+      return 1;
+    }
+  } else if (qn >= an_k.divq_appr && dn >= an_k.divq_appr) {
+    int s = arb_clz(d[dn - 1]);
+    lp nt = TMP_LIMBS(nn + 2), qt = TMP_LIMBS(qn + 1);
+    clp dt = d;
+    limb qa;
+    if (s) {
+      lp u = TMP_LIMBS(dn);
+      an_lshift(u, d, dn, (unsigned) s);
+      dt = u;
+      nt[nn + 1] = an_lshift(nt + 1, n, nn, (unsigned) s);
+    } else {
+      an_copy(nt + 1, n, nn);
+      nt[nn + 1] = 0;
+    }
+    nt[0] = 0;
+    qa = an_div_appr(qt, nt, nn + 2, dt, dn);
+    if (LIKELY(!qa && qt[0] > AN_APPR_ERR)) {
+      an_copy(q, qt + 1, qn);
+      TMP_FREE;
+      return 1;
+    }
+  }
   r = TMP_LIMBS(dn);
   an_tdiv_qr(q, r, n, nn, d, dn);
   nz = !an_zero_p(r, dn);

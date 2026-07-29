@@ -60,8 +60,8 @@ typedef struct {
   limb (* sumdiff_n)(lp s, lp d, clp a, clp b, sz n);
   sz mul2, mul3, mul4, mulfft;
   sz sqr2, sqr3, sqr4, sqrfft;
-  sz div_dc, div_mu, div_muh, inv_newton;
-  sz str_dc;
+  sz div_dc, div_mu, div_muh, divq_sb, inv_newton;
+  sz divq_appr, str_dc;
   sz bdiv_dc;
   sz sb_comp;
   int tier;
@@ -244,6 +244,9 @@ int an_div_q(lp q, clp n, sz nn, clp d, sz dn);
 /*  d normalised, dn >= 2.  The remainder replaces n.
     Returns the top limb of q.  */
 limb an_div_qr_norm(lp q, lp n, sz nn, clp d, sz dn);
+#define AN_APPR_ERR 64
+/*  q is at most AN_APPR_ERR too large.  Destroys n.  */
+limb an_div_appr(lp q, lp n, sz nn, clp d, sz dn);
 /*  n must be a multiple of d.  */
 void an_divexact(lp q, clp n, sz nn, clp d, sz dn);
 void an_divexact_1(lp q, clp a, sz n, limb d);
