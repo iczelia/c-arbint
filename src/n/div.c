@@ -726,6 +726,9 @@ void an_bdiv_rows_c(lp q, lp t, sz qn, clp d, sz dn, limb dm) {
 }
 
 #define BDIV_DC an_k.bdiv_dc
+#define DIVEXACT_APPR_Q 450
+#define DIVEXACT_APPR_D 150
+#define DIVEXACT_BIDI 28
 
 static void bdiv_dc(lp q, lp t, sz qn, clp d, sz dn, limb dm, lp w) {
   sz h, k, m;
@@ -769,6 +772,29 @@ static void bdiv_dc(lp q, lp t, sz qn, clp d, sz dn, limb dm, lp w) {
   bdiv_dc(q + h, t + h, k, d, MIN(dn, k), dm, w);
 }
 
+static void divexact_appr(lp q, clp n, sz nn, clp d, sz dn) {
+  int s = arb_clz(d[dn - 1]), z = arb_ctz(d[0]);
+  sz qn = nn - dn + 1, nnt = nn + (s != 0);
+  limb n0 = z ? (n[0] >> z) | (n[1] << (LB - z)) : n[0];
+  limb d0 = z ? (d[0] >> z) | (d[1] << (LB - z)) : d[0], qh;
+  lp nt, qt;
+  clp dt = d;
+  TMP_DECL;
+  TMP_MARK;
+  nt = TMP_LIMBS(nnt);  qt = TMP_LIMBS(qn + 1);
+  if (s) {
+    lp u = TMP_LIMBS(dn);
+    an_lshift(u, d, dn, (unsigned) s);
+    dt = u;
+    nt[nn] = an_lshift(nt, n, nn, (unsigned) s);
+  } else an_copy(nt, n, nn);
+  qh = an_div_appr(qt, nt, nnt, dt, dn);
+  qt[nnt - dn] = qh;
+  an_sub_1(qt, qt, nnt - dn + 1, qt[0] - n0 * arb_binv(d0));
+  an_copy(q, qt, qn);
+  TMP_FREE;
+}
+
 static void dx_low(lp q, clp n, sz nn, clp d, sz dn, sz qn) {
   lp t, dt;
   limb dm;
@@ -793,6 +819,31 @@ static void dx_low(lp q, clp n, sz nn, clp d, sz dn, sz qn) {
   TMP_FREE;
 }
 
+static void divexact_bidi(lp q, clp n, sz nn, clp d, sz dn) {
+  sz qn = nn - dn + 1, h = (qn + 1) / 2, k = qn - h, dt = MIN(dn, k + 3),
+   j = dn - dt, o = h - 1 + j, nl = k + dt;
+  unsigned s = (unsigned) arb_clz(d[dn - 1]);
+  lp nt, dd, qt;
+  limb del;
+  TMP_DECL;
+  TMP_MARK;
+  nt = TMP_LIMBS(nl + 1);  dd = TMP_LIMBS(dt);  qt = TMP_LIMBS(k + 2);
+  if (s) {
+    an_lshift(dd, d + j, dt, s);
+    if (j) dd[0] |= d[j - 1] >> (LB - s);
+    nt[nl] = an_lshift(nt, n + o, nl, s);
+    if (o) nt[0] |= n[o - 1] >> (LB - s);
+    nl++;
+  } else { an_copy(dd, d + j, dt);  an_copy(nt, n + o, nl); }
+  qt[nl - dt] = an_div_appr(qt, nt, nl, dd, dt);
+  dx_low(q, n, nn, d, dn, h);
+  del = qt[0] - q[h - 1];
+  if (del >> (LB - 1)) an_add_1(qt, qt, nl - dt + 1, -del);
+  else an_sub_1(qt, qt, nl - dt + 1, del);
+  an_copy(q + h, qt + 1, k);
+  TMP_FREE;
+}
+
 void an_divexact(lp q, clp n, sz nn, clp d, sz dn) {
   sz qn;
   clp n0 = n;
@@ -805,5 +856,14 @@ void an_divexact(lp q, clp n, sz nn, clp d, sz dn) {
     return;
   }
   qn = nn - dn + 1;
+  if ((4 * dn >= 3 * qn && qn >= DIVEXACT_BIDI &&
+       qn < 2 * an_k.mulfft + 1000) ||
+           (2 * dn >= qn && qn >= 150 && qn < 1500)) {
+    divexact_bidi(q, n, nn, d, dn);
+    return;
+  }
+  if (qn >= DIVEXACT_APPR_Q && dn >= DIVEXACT_APPR_D) {
+    divexact_appr(q, n, nn, d, dn);  return;
+  }
   dx_low(q, n, nn, d, dn, qn);
 }
