@@ -60,7 +60,7 @@ typedef struct {
   limb (* sumdiff_n)(lp s, lp d, clp a, clp b, sz n);
   sz mul2, mul3, mul4, mulfft;
   sz sqr2, sqr3, sqr4, sqrfft;
-  sz div_dc, inv_newton;
+  sz div_dc, div_mu, div_muh, inv_newton;
   sz str_dc;
   sz bdiv_dc;
   sz sb_comp;

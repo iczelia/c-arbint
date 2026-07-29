@@ -306,8 +306,87 @@ static void invert_appr(lp inv, clp d, sz n) {
 
 void an_invert(lp inv, clp d, sz n) { invert_appr(inv, d, n); }
 
+static sz mu_in(sz qn, sz dn) {
+  sz b;
+  if (qn > dn) {
+    b = (qn - 1) / dn + 1;  b += b <= 3 && 2 * qn >= 3 * dn;
+    return (qn - 1) / b + 1;
+  }
+  if (3 * qn > dn) return (qn - 1) / 2 + 1;
+  return qn;
+}
+
+static void mu_inverse(lp ip, clp d, sz dn, sz in) {
+  lp t, x;
+  TMP_DECL;
+  TMP_MARK;
+  t = TMP_LIMBS(in + 1);  x = TMP_LIMBS(in + 1);
+  if (dn == in) { t[0] = 1;  an_copy(t + 1, d, in); }
+  else if (an_add_1(t, d + dn - in - 1, in + 1, 1)) {
+    an_zero(ip, in);  TMP_FREE;  return;
+  }
+  invert_appr(x, t, in + 1);
+  an_copy(ip, x + 1, in);
+  TMP_FREE;
+}
+
+static INLINE void mu_est(lp q, clp r, sz k, sz dn, clp ip, lp t) {
+  an_mul_n(t, r + dn, ip, k);
+  an_add_n(q, t + k, r + dn, k);
+}
+
+static void mu_rem(lp q, lp r, sz k, clp d, sz dn, lp t, sz tn) {
+  if (!tn || k + dn <= tn) {
+    an_mul(t, d, dn, q, k);
+    an_sub_n(r, r, t, k + dn);
+  } else {
+    sz wn = k + dn - tn;
+    limb c;
+    an_mul_wrap(t, tn, d, dn, q, k);
+    c = an_add_n(r, r, r + tn, wn);
+    if (an_add_1(r + wn, r + wn, tn - wn, c)) an_add_1(r, r, tn, 1);
+    if (an_sub_n(r, r, t, tn)) an_sub_1(r, r, tn, 1);
+    if (UNLIKELY(r[tn - 1] == LMAX)) an_zero(r, tn);
+  }
+  while (r[dn] || an_cmp(r, d, dn) >= 0) {
+    an_add_1(q, q, k, 1);
+    r[dn] -= an_sub_n(r, r, d, dn);
+  }
+}
+
+static limb mu_div(lp q, lp n, sz nn, clp d, sz dn, int appr) {
+  sz qn = nn - dn, in = mu_in(qn, dn), tn = an_wrap_size(dn + 1), k;
+  limb qh;
+  lp ip, t;
+  TMP_DECL;
+  TMP_MARK;
+  ip = TMP_LIMBS(in);
+  t = TMP_LIMBS(MAX(2 * in, MAX(tn, in + dn)));
+  mu_inverse(ip, d, dn, in);
+  qh = an_cmp(n + qn, d, dn) >= 0;
+  if (qh) an_sub_n(n + qn, n + qn, d, dn);
+  while (qn) {
+    k = MIN(qn, in);
+    qn -= k;
+    mu_est(q + qn, n + qn, k, dn, ip + in - k, t);
+    if (appr && !qn) break;
+    mu_rem(q + qn, n + qn, k, d, dn, t, tn);
+  }
+  if (appr) qh += an_add_1(q, q, nn - dn, 4);
+  TMP_FREE;
+  return qh;
+}
+
+static INLINE int mu_p(sz qn, sz dn) {
+  return 4 * dn >= an_k.div_mu &&
+      ((4 * qn >= 3 * dn && qn + dn >= an_k.div_mu) ||
+       (2 * qn >= dn && dn >= an_k.div_muh));
+}
+
 static limb div_qr_norm(lp q, lp n, sz nn, clp d, sz dn) {
+  sz qn = nn - dn;
   if (dn == 2) return divrem_2n(q, n, nn, d[1], d[0]);
+  if (mu_p(qn, dn)) return mu_div(q, n, nn, d, dn, 0);
   return an_dc_div_qr(q, n, nn, d, dn, arb_inv32(d[dn - 1], d[dn - 2]));
 }
 
