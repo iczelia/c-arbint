@@ -48,6 +48,10 @@ typedef struct {
   sz (* wrap_size)(sz n);
   /*  q = t / d mod B^qn, dm = -1 / d mod B.  Destroys t.  */
   void (* bdiv_rows)(lp q, lp t, sz qn, clp d, sz dn, limb dm);
+  /*  r = u11 a - u01 b, b = u00 b - u10 a.  r may be a.  */
+  void (* mat22)(lp r, clp a, lp b, sz n, const limb * u);
+  /*  r = u11 a + u01 b, b = u10 a + u00 b, n + 1 limbs each.  r may be a.  */
+  void (* mat22a)(lp r, clp a, lp b, sz n, const limb * u);
   sz (* popcount)(clp a, sz n);
   sz (* hamdist)(clp a, clp b, sz n);
   /*  r may be a or b.  AN_COM does not read b.  */
@@ -101,6 +105,8 @@ void an_sqr_bc_c(lp r, clp a, sz n);
 limb an_divrem_1_c(lp q, clp a, sz n, limb d);
 limb an_mod_1_c(clp a, sz n, limb d);
 void an_bdiv_rows_c(lp q, lp t, sz qn, clp d, sz dn, limb dm);
+void an_mat22_c(lp r, clp a, lp b, sz n, const limb * u);
+void an_mat22a_c(lp r, clp a, lp b, sz n, const limb * u);
 sz an_popcount_c(clp a, sz n);
 sz an_hamdist_c(clp a, clp b, sz n);
 void an_logic_c(lp r, clp a, clp b, sz n, int op);

@@ -112,3 +112,54 @@ limb an_gcd_1(clp a, sz n, limb b) {
   r >>= arb_ctz(r);
   return an_gcd_11(r, b) << s;
 }
+
+void an_mat22_c(lp r, clp a, lp b, sz n, const limb * u) {
+#if ARB_DLIMB && LB == 64
+  limb u00 = u[0], u01 = u[1], u10 = u[2], u11 = u[3];
+  i64 c1 = 0, c2 = 0;
+  sz i;
+  Fi(n,
+    limb ai = a[i], bi = b[i];
+    __int128 s1 = (__int128) ((dlimb) u11 * ai) -
+        (__int128) ((dlimb) u01 * bi) + c1;
+    __int128 s2 = (__int128) ((dlimb) u00 * bi) -
+        (__int128) ((dlimb) u10 * ai) + c2;
+    r[i] = (limb) s1;  b[i] = (limb) s2;
+    c1 = (i64) (s1 >> 64);  c2 = (i64) (s2 >> 64));
+#else
+  limb p1 = 0, m1 = 0, p2 = 0, m2 = 0, h, l, x;
+  sz i;
+  Fi(n,
+    limb ai = a[i], bi = b[i];
+    UMUL(h, l, u[3], ai);  l += p1;  p1 = h + (l < p1);  x = l;
+    UMUL(h, l, u[1], bi);  l += m1;  m1 = h + (l < m1);  m1 += x < l;
+    r[i] = x - l;
+    UMUL(h, l, u[0], bi);  l += p2;  p2 = h + (l < p2);  x = l;
+    UMUL(h, l, u[2], ai);  l += m2;  m2 = h + (l < m2);  m2 += x < l;
+    b[i] = x - l);
+#endif
+}
+
+void an_mat22a_c(lp r, clp a, lp b, sz n, const limb * u) {
+#if ARB_DLIMB
+  limb c1 = 0, c2 = 0;
+  sz i;
+  Fi(n,
+    limb ai = a[i], bi = b[i];
+    dlimb s1 = (dlimb) u[3] * ai + (dlimb) u[1] * bi + c1;
+    dlimb s2 = (dlimb) u[2] * ai + (dlimb) u[0] * bi + c2;
+    r[i] = (limb) s1;  b[i] = (limb) s2;
+    c1 = (limb) (s1 >> LB);  c2 = (limb) (s2 >> LB));
+  r[n] = c1;  b[n] = c2;
+#else
+  limb c1 = 0, c2 = 0, h, l, h2, l2;
+  sz i;
+  Fi(n,
+    limb ai = a[i], bi = b[i];
+    UMUL(h, l, u[3], ai);  l += c1;  h += l < c1;
+    UMUL(h2, l2, u[1], bi);  l += l2;  c1 = h + h2 + (l < l2);  r[i] = l;
+    UMUL(h, l, u[2], ai);  l += c2;  h += l < c2;
+    UMUL(h2, l2, u[0], bi);  l += l2;  c2 = h + h2 + (l < l2);  b[i] = l);
+  r[n] = c1;  b[n] = c2;
+#endif
+}
