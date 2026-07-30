@@ -113,6 +113,210 @@ limb an_gcd_1(clp a, sz n, limb b) {
   return an_gcd_11(r, b) << s;
 }
 
+typedef struct { limb u00, u01, u10, u11; } mat1;
+
+#define JT_A(i) (((i) >> 4) & 3)
+#define JT_B(i) (((i) >> 6) & 3)
+#define JT_C(i) (((i) >> 2) & 1)
+#define JT_D(i) ((i) >> 8)
+#define JT_K(i) ((i) & 3)
+#define JT_Y(i) (JT_C(i) ? JT_A(i) : JT_B(i))
+#define JT_N(i) (JT_C(i) ? JT_B(i) : JT_A(i))
+#define JT_R(i) (JT_C(i) ^ JT_D(i))
+#define JT_S(i) ((JT_N(i) & 1) ? (JT_N(i) & JT_Y(i)) >> 1 : JT_N(i) == 2 ? \
+  (JT_K(i) * (JT_Y(i) >> 1) + JT_K(i) * (JT_K(i) + 3) / 2) & 1 : 0)
+#define JT_Y2(i) ((JT_Y(i) + 12 - JT_K(i) * JT_N(i)) & 3)
+#define JT(i) ((((i) >> 3 & 1) ^ (JT_R(i) & JT_S(i))) \
+  | (JT_C(i) ? JT_Y2(i) : JT_A(i)) << 1 | (JT_C(i) ? JT_B(i) : JT_Y2(i)) << 3 \
+  | (JT_D(i) ^ (JT_R(i) & JT_N(i) & 1)) << 5)
+#define JT4(i) JT(i), JT((i) + 1), JT((i) + 2), JT((i) + 3)
+#define JT16(i) JT4(i), JT4((i) + 4), JT4((i) + 8), JT4((i) + 12)
+#define JT64(i) JT16(i), JT16((i) + 16), JT16((i) + 32), JT16((i) + 48)
+static const unsigned char jac_tab[512] = {
+  JT64(0), JT64(64), JT64(128), JT64(192), JT64(256), JT64(320), JT64(384),
+  JT64(448)
+};
+
+static INLINE unsigned jac_upd(unsigned st, int col, limb q) {
+  return jac_tab[(st << 3) + ((unsigned) col << 2) + ((unsigned) q & 3)];
+}
+
+static limb div2(limb * r1, limb * r0, limb n1, limb n0, limb d1, limb d0) {
+  limb q = 0;
+  int c = arb_clz(d1) - arb_clz(n1), i;
+  if (c > 0) { d1 = (d1 << c) | (d0 >> (LB - c));  d0 <<= c; }
+  for (i = c; i >= 0; i--) {
+    q <<= 1;
+    if (n1 > d1 || (n1 == d1 && n0 >= d0)) {
+      SUB2(n1, n0, n1, n0, d1, d0);  q |= 1;
+    }
+    d0 = (d0 >> 1) | (d1 << (LB - 1));  d1 >>= 1;
+  }
+  *r1 = n1;  *r0 = n0;
+  return q;
+}
+
+#define HALF ((limb) 1 << (LB / 2))
+#define HALF1 ((limb) 1 << (LB / 2 + 1))
+
+#if ARB_DLIMB
+static INLINE int quot2(limb * qp, limb * n1, limb * n0, limb d1, limb d0) {
+  limb q = *n1 / d1, t, p0, p1, p2, r0, r1, r2, b, m, s0, s1;
+  dlimb pp;
+  UMUL(t, p0, q, d0);
+  pp = (dlimb) q * d1 + t;  p1 = (limb) pp;  p2 = (limb) (pp >> LB);
+  r0 = *n0 - p0;  b = *n0 < p0;
+  r1 = *n1 - p1 - b;  b = (*n1 < p1) | ((*n1 == p1) & b);
+  r2 = 0 - p2 - b;
+  m = r2;
+  s0 = r0 + (d0 & m);  b = s0 < r0;
+  r1 = r1 + (d1 & m) + b;  r0 = s0;  q += m;
+  s0 = r0 - d0;  b = r0 < d0;
+  s1 = r1 - d1 - b;  b = (r1 < d1) | ((r1 == d1) & b);
+  m = b - 1;
+  r0 = (s0 & m) | (r0 & ~m);  r1 = (s1 & m) | (r1 & ~m);  q -= m;
+  if (r1 < 2) { *qp = q - 1;  return 0; }
+  *qp = q;  *n1 = r1;  *n0 = r0;
+  return 1;
+}
+#endif
+
+static INLINE int hgcd2_any(limb ah, limb al, limb bh, limb bl, mat1 * M,
+                            unsigned * js) {
+  limb u00, u01, u10, u11, q, r1, r0;
+  unsigned j = js ? *js : 0;
+#define JU(col, q) do { if (js) j = jac_upd(j, (col), (q)); } while (0)
+  if (ah < 2 || bh < 2) return 0;
+  if (ah > bh || (ah == bh && al > bl)) {
+    SUB2(ah, al, ah, al, bh, bl);
+    if (ah < 2) return 0;
+    u00 = u01 = u11 = 1;  u10 = 0;  JU(1, 1);
+  } else {
+    SUB2(bh, bl, bh, bl, ah, al);
+    if (bh < 2) return 0;
+    u00 = u10 = u11 = 1;  u01 = 0;  JU(0, 1);
+  }
+#if ARB_DLIMB && LB == 64
+  if (ah >= HALF1 && bh >= HALF1) {
+    limb x = ah, y = bh, v00 = 1, v01 = 0, v10 = 0, v11 = 1, w;
+    int side;
+    if (x < y) goto p1b;
+    for (;;) {
+      q = x / y;  w = x - q * y;
+      if (w < HALF1) { side = 0;  break; }
+      x = w;  v01 += q * v00;  v11 += q * v10;  JU(1, q);
+    p1b:
+      q = y / x;  w = y - q * x;
+      if (w < HALF1) { side = 1;  break; }
+      y = w;  v00 += q * v01;  v10 += q * v11;  JU(0, q);
+    }
+    if (v01 | v10) {
+      __int128 pa = (__int128) ((dlimb) v11 * al) -
+          (__int128) ((dlimb) v01 * bl);
+      __int128 pb = (__int128) ((dlimb) v00 * bl) -
+          (__int128) ((dlimb) v10 * al);
+      limb t00 = u00 * v00 + u01 * v10, t01 = u00 * v01 + u01 * v11;
+      limb t10 = u10 * v00 + u11 * v10, t11 = u10 * v01 + u11 * v11;
+      al = (limb) pa;  ah = x + (limb) (pa >> 64);
+      bl = (limb) pb;  bh = y + (limb) (pb >> 64);
+      u00 = t00;  u01 = t01;  u10 = t10;  u11 = t11;
+    }
+    (void) side;
+  }
+#endif
+  if (ah < bh) goto sub_b;
+  for (;;) {
+    if (ah == bh) goto done;
+    if (ah < HALF) {
+      ah = (ah << (LB / 2)) + (al >> (LB / 2));
+      bh = (bh << (LB / 2)) + (bl >> (LB / 2));
+      break;
+    }
+#if ARB_DLIMB
+    if (LIKELY(bh >= HALF)) {
+      if (!quot2(&q, &ah, &al, bh, bl)) {
+        u01 += q * u00;  u11 += q * u10;  JU(1, q);  goto done;
+      }
+      u01 += q * u00;  u11 += q * u10;  JU(1, q);
+      goto sub_b;
+    }
+#endif
+    SUB2(ah, al, ah, al, bh, bl);
+    if (ah < 2) goto done;
+    if (ah <= bh) { u01 += u00;  u11 += u10;  JU(1, 1); }
+    else {
+      q = div2(&r1, &r0, ah, al, bh, bl);
+      ah = r1;  al = r0;
+      if (ah < 2) { u01 += q * u00;  u11 += q * u10;  JU(1, q);  goto done; }
+      q++;
+      u01 += q * u00;  u11 += q * u10;  JU(1, q);
+    }
+  sub_b:
+    if (ah == bh) goto done;
+    if (bh < HALF) {
+      ah = (ah << (LB / 2)) + (al >> (LB / 2));
+      bh = (bh << (LB / 2)) + (bl >> (LB / 2));
+      goto sub_b1;
+    }
+#if ARB_DLIMB
+    if (LIKELY(ah >= HALF)) {
+      if (!quot2(&q, &bh, &bl, ah, al)) {
+        u00 += q * u01;  u10 += q * u11;  JU(0, q);  goto done;
+      }
+      u00 += q * u01;  u10 += q * u11;  JU(0, q);
+      continue;
+    }
+#endif
+    SUB2(bh, bl, bh, bl, ah, al);
+    if (bh < 2) goto done;
+    if (bh <= ah) { u00 += u01;  u10 += u11;  JU(0, 1); }
+    else {
+      q = div2(&r1, &r0, bh, bl, ah, al);
+      bh = r1;  bl = r0;
+      if (bh < 2) { u00 += q * u01;  u10 += q * u11;  JU(0, q);  goto done; }
+      q++;
+      u00 += q * u01;  u10 += q * u11;  JU(0, q);
+    }
+  }
+  for (;;) {
+    q = ah / bh;  r0 = ah % bh;
+    if (r0 < HALF1) {
+      q--;  u01 += q * u00;  u11 += q * u10;  JU(1, q);  break;
+    }
+    u01 += q * u00;  u11 += q * u10;  JU(1, q);  ah = r0;
+  sub_b1:
+    q = bh / ah;  r0 = bh % ah;
+    if (r0 < HALF1) {
+      q--;  u00 += q * u01;  u10 += q * u11;  JU(0, q);  break;
+    }
+    u00 += q * u01;  u10 += q * u11;  JU(0, q);  bh = r0;
+  }
+done:
+  M->u00 = u00;  M->u01 = u01;  M->u10 = u10;  M->u11 = u11;
+  if (js) *js = j;
+  return 1;
+#undef JU
+}
+
+static int hgcd2(limb ah, limb al, limb bh, limb bl, mat1 * M) {
+  return hgcd2_any(ah, al, bh, bl, M, NULL);
+}
+
+static void tops(clp a, clp b, sz n, limb * ah, limb * al, limb * bh,
+                 limb * bl) {
+  limb m = a[n - 1] | b[n - 1];
+  int s = arb_clz(m);
+  if (!s) {
+    *ah = a[n - 1];  *al = a[n - 2];  *bh = b[n - 1];  *bl = b[n - 2];
+  } else {
+    limb a3 = n >= 3 ? a[n - 3] : 0, b3 = n >= 3 ? b[n - 3] : 0;
+    *ah = (a[n - 1] << s) | (a[n - 2] >> (LB - s));
+    *al = (a[n - 2] << s) | (a3 >> (LB - s));
+    *bh = (b[n - 1] << s) | (b[n - 2] >> (LB - s));
+    *bl = (b[n - 2] << s) | (b3 >> (LB - s));
+  }
+}
+
 void an_mat22_c(lp r, clp a, lp b, sz n, const limb * u) {
 #if ARB_DLIMB && LB == 64
   limb u00 = u[0], u01 = u[1], u10 = u[2], u11 = u[3];
@@ -162,4 +366,109 @@ void an_mat22a_c(lp r, clp a, lp b, sz n, const limb * u) {
     UMUL(h2, l2, u[0], bi);  l += l2;  c2 = h + h2 + (l < l2);  b[i] = l);
   r[n] = c1;  b[n] = c2;
 #endif
+}
+
+static sz mat_inv_apply(const mat1 * M, lp r, clp a, lp b, sz n) {
+  limb u[4];
+  u[0] = M->u00;  u[1] = M->u01;  u[2] = M->u10;  u[3] = M->u11;
+  an_k.mat22(r, a, b, n, u);
+  return n - ((r[n - 1] | b[n - 1]) == 0);
+}
+
+static u64 strip2(lp a, sz * n) {
+  sz z = 0;
+  int s;
+  while (!a[z]) z++;
+  s = arb_ctz(a[z]);
+  if (z) an_copy(a, a + z, *n - z);
+  *n -= z;
+  if (s) an_rshift(a, a, *n, (unsigned) s);
+  *n = an_norm(a, *n);
+  return (u64) z * LB + (u64) s;
+}
+
+sz an_gcd(lp g, lp a, sz an, lp b, sz bn) {
+  u64 za, zb, s;
+  sz n, gn = 0;
+  lp t, q;
+  mat1 M;
+  TMP_DECL;
+  an = an_norm(a, an);  bn = an_norm(b, bn);
+  if (!bn) { an_copy(g, a, an);  return an; }
+  if (!an) { an_copy(g, b, bn);  return bn; }
+  TMP_MARK;
+  { sz m = MAX(an, bn) + 1;
+    lp wa = TMP_LIMBS(m), wb = TMP_LIMBS(m);
+    an_copy(wa, a, an);  an_copy(wb, b, bn);
+    a = wa;  b = wb;
+    t = TMP_LIMBS(m);  q = TMP_LIMBS(m);
+  }
+  if (an < bn) { SWAP(lp, a, b);  SWAP(sz, an, bn); }
+  if (an > bn) {
+    sz z = 0;
+    while (!a[z]) z++;
+    za = (u64) z * LB + (u64) arb_ctz(a[z]);
+    zb = strip2(b, &bn);
+    an_tdiv_qr(q, a, a, an, b, bn);
+    an = an_norm(a, bn);
+    if (an) strip2(a, &an);
+  } else {
+    za = strip2(a, &an);
+    zb = strip2(b, &bn);
+  }
+  s = MIN(za, zb);
+  if (!an || an < bn || (an == bn && an_cmp(a, b, an) < 0)) {
+    SWAP(lp, a, b);  SWAP(sz, an, bn);
+  }
+  for (;;) {
+    limb ah, al, bh, bl;
+    if (!bn) { an_copy(g, a, an);  gn = an;  break; }
+    if (bn == 1) { limb x = an_gcd_1(a, an, b[0]);  g[0] = x;  gn = 1;  break; }
+    if (an == 1) { limb x = an_gcd_1(b, bn, a[0]);  g[0] = x;  gn = 1;  break; }
+    if (an == 2 && bn == 2) {
+      limb a1 = a[1], a0 = a[0], b1 = b[1], b0 = b[0];
+      int c;
+      if (!a0) { a0 = a1;  a1 = 0; }
+      c = arb_ctz(a0);
+      if (c) { a0 = (a0 >> c) | (a1 << (LB - c));  a1 >>= c; }
+      if (!b0) { b0 = b1;  b1 = 0; }
+      c = arb_ctz(b0);
+      if (c) { b0 = (b0 >> c) | (b1 << (LB - c));  b1 >>= c; }
+      an_gcd_22(g, a1, a0, b1, b0);
+      gn = g[1] ? 2 : 1;
+      break;
+    }
+    n = MAX(an, bn);
+    if (an < n) an_zero(a + an, n - an);
+    if (bn < n) an_zero(b + bn, n - bn);
+    tops(a, b, n, &ah, &al, &bh, &bl);
+    if (hgcd2(ah, al, bh, bl, &M)) {
+      n = mat_inv_apply(&M, t, a, b, n);
+      SWAP(lp, a, t);
+      an = an_norm(a, n);  bn = an_norm(b, n);
+    } else {
+      if (an < bn || (an == bn && an_cmp(a, b, an) < 0)) {
+        SWAP(lp, a, b);  SWAP(sz, an, bn);
+      }
+      an_tdiv_qr(q, t, a, an, b, bn);
+      an_copy(a, t, bn);
+      an = an_norm(a, bn);
+      SWAP(lp, a, b);  SWAP(sz, an, bn);
+    }
+    if (!bn) { an_copy(g, a, an);  gn = an;  break; }
+    if (!an) { an_copy(g, b, bn);  gn = bn;  break; }
+  }
+  TMP_FREE;
+  if (s) {
+    sz z = (sz) (s / LB);
+    int sh = (int) (s % LB);
+    an_copy(g + z, g, gn);
+    an_zero(g, z);
+    gn += z;
+    if (sh) {
+      limb c = an_lshift(g + z, g + z, gn - z, (unsigned) sh);
+      if (c) g[gn++] = c;
+    }
+  }
+  return gn;
 }

@@ -267,6 +267,8 @@ limb an_mod_1_any(clp a, sz n, limb d);
 limb an_sb_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv);
 limb an_dc_div_qr(lp q, lp n, sz nn, clp d, sz dn, limb dinv);
 
+/*  g has max(an, bn) + 1 limbs.  Returns the size of g.  */
+sz an_gcd(lp g, lp a, sz an, lp b, sz bn);
 limb an_gcd_1(clp a, sz n, limb b);
 
 /*  +-a / B^n mod d, d odd, di = 1 / d mod B.  0 or d if d divides a.  */
