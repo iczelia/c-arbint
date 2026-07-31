@@ -387,6 +387,8 @@ static u64 strip2(lp a, sz * n) {
   return (u64) z * LB + (u64) s;
 }
 
+typedef struct { lp p[2][2];  sz n, alloc; } hmat;
+
 sz an_gcd(lp g, lp a, sz an, lp b, sz bn) {
   u64 za, zb, s;
   sz n, gn = 0;
@@ -471,4 +473,98 @@ sz an_gcd(lp g, lp a, sz an, lp b, sz bn) {
     }
   }
   return gn;
+}
+
+static sz cof_update(lp sa, lp sb, sz cn, const hmat * M) {
+  sz mn = M->n, rn = cn + mn, n0, n1;
+  lp t, u, r0, r1;
+  limb c;
+  TMP_DECL;
+  TMP_MARK;
+  t = TMP_LIMBS(rn);  u = TMP_LIMBS(rn);  r0 = TMP_LIMBS(rn + 1);
+  r1 = TMP_LIMBS(rn + 1);
+#define MULC(r, m, x) \
+  (mn >= cn ? an_mul((r), (m), mn, (x), cn) : an_mul((r), (x), cn, (m), mn))
+  MULC(t, M->p[1][1], sa);  MULC(u, M->p[0][1], sb);
+  c = an_add_n(r0, t, u, rn);  r0[rn] = c;
+  MULC(t, M->p[1][0], sa);  MULC(u, M->p[0][0], sb);
+  c = an_add_n(r1, t, u, rn);  r1[rn] = c;
+#undef MULC
+  n0 = an_norm(r0, rn + 1);  n1 = an_norm(r1, rn + 1);
+  rn = MAX(n0, n1);
+  an_copy(sa, r0, rn);  an_copy(sb, r1, rn);
+  TMP_FREE;
+  return rn ? rn : 1;
+}
+
+void an_gcdext(lp g, sz * gn, lp s, sd * sn, clp a0, sz an, clp b0, sz bn) {
+  lp sa, sb, st, t, q, a, b;
+  sz n, cn, m;
+  int k = 0;
+  mat1 M;
+  TMP_DECL;
+  an = an_norm(a0, an);  bn = an_norm(b0, bn);
+  m = MAX(an, bn) + 4;
+  TMP_MARK;
+  sa = TMP_LIMBS(7 * m);  sb = sa + m;  st = sb + m;  t = st + m;  q = t + m;
+  a = q + m;  b = a + m;
+  an_copy(a, a0, an);  an_copy(b, b0, bn);
+  an_zero(sa, m);  an_zero(sb, m);  an_zero(st, m);
+  sa[0] = 1;  cn = 1;
+  if (an < bn || (an == bn && an_cmp(a, b, an) < 0)) {
+    SWAP(lp, a, b);  SWAP(sz, an, bn);  SWAP(lp, sa, sb);  k ^= 1;
+  }
+  while (bn) {
+    limb ah, al, bh, bl;
+    if (an == 1) {
+      limb u = a[0], v = b[0], x0 = 1, y0 = 0, x1 = 0, y1 = 1, c1;
+      while (v) {
+        limb qq = u / v, r = u % v;
+        x0 += qq * x1;  y0 += qq * y1;  u = r;
+        SWAP(limb, u, v);  SWAP(limb, x0, x1);  SWAP(limb, y0, y1);  k ^= 1;
+      }
+      c1 = an_mul_1(st, sa, cn, x0);
+      c1 += an_addmul_1(st, sb, cn, y0);
+      st[cn] = c1;
+      cn += c1 != 0;
+      SWAP(lp, sa, st);
+      a[0] = u;  an = 1;  bn = 0;
+      break;
+    }
+    n = an;
+    if (bn < n) an_zero(b + bn, n - bn);
+    if (n >= 2) tops(a, b, n, &ah, &al, &bh, &bl);
+    if (n >= 2 && hgcd2(ah, al, bh, bl, &M)) {
+      limb u[4];
+      n = mat_inv_apply(&M, t, a, b, n);
+      SWAP(lp, a, t);
+      an = an_norm(a, n);  bn = an_norm(b, n);
+      u[0] = M.u00;  u[1] = M.u01;  u[2] = M.u10;  u[3] = M.u11;
+      an_k.mat22a(st, sa, sb, cn, u);
+      cn += (st[cn] | sb[cn]) != 0;
+      SWAP(lp, sa, st);
+      if (an < bn || (an == bn && an_cmp(a, b, an) < 0)) {
+        SWAP(lp, a, b);  SWAP(sz, an, bn);  SWAP(lp, sa, sb);  k ^= 1;
+      }
+    } else {
+      sz qn = an - bn + 1, i;
+      an_tdiv_qr(q, t, a, an, b, bn);
+      an_copy(a, t, bn);
+      an = an_norm(a, bn);
+      qn = an_norm(q, qn);
+      for (i = 0; i < qn; i++) {
+        limb c = an_addmul_1(sa + i, sb, cn, q[i]);
+        if (i + cn < m) an_add_1(sa + i + cn, sa + i + cn, m - i - cn, c);
+      }
+      cn = MAX(an_norm(sa, m), an_norm(sb, m));
+      if (!cn) cn = 1;
+      SWAP(lp, a, b);  SWAP(sz, an, bn);  SWAP(lp, sa, sb);  k ^= 1;
+    }
+  }
+  an_copy(g, a, an);
+  *gn = an;
+  cn = an_norm(sa, m);
+  an_copy(s, sa, cn);
+  *sn = k ? -(sd) cn : (sd) cn;
+  TMP_FREE;
 }
