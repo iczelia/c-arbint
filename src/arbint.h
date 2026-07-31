@@ -172,6 +172,8 @@ AZ_API int az_congruent_p(az_srcptr a, az_srcptr b, az_srcptr m);
 
 AZ_API void az_gcd(az_ptr g, az_srcptr a, az_srcptr b);
 AZ_API uint64_t az_gcd_u64(az_ptr g, az_srcptr a, uint64_t b);
+AZ_API void az_lcm(az_ptr r, az_srcptr a, az_srcptr b);
+AZ_API void az_lcm_u64(az_ptr r, az_srcptr a, uint64_t b);
 
 /*  Bit operations use the two's complement value.  */
 AZ_API void az_and(az_ptr r, az_srcptr a, az_srcptr b);

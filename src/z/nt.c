@@ -85,3 +85,51 @@ u64 az_gcd_u64(az_ptr g, az_srcptr a, u64 b) {
   if (g) az_set_u64(g, r);
   return r;
 }
+
+void az_lcm(az_ptr r, az_srcptr a, az_srcptr b) {
+  sz an = ZN(a), bn = ZN(b);
+  if (!an || !bn) { r->n = 0;  return; }
+  if (an < bn) { az_srcptr t = a;  a = b;  b = t;  SWAP(sz, an, bn); }
+  if (bn == 1) {
+    limb y = b->d[0], q;
+    lp rp;
+    if (an == 1) {
+      limb x = a->d[0], h, l;
+      int s = arb_ctz(x | y);
+      q = y / (an_gcd_11(x >> arb_ctz(x), y >> arb_ctz(y)) << s);
+      UMUL(h, l, x, q);
+      rp = z_room(r, 2);
+      rp[0] = l;  rp[1] = h;
+      r->n = h ? 2 : 1;
+      return;
+    }
+    q = y / an_gcd_1(a->d, an, y);
+    rp = z_need(r, an + 1);
+    rp[an] = an_mul_1(rp, a->d, an, q);
+    r->n = (ptrdiff_t) (an + (rp[an] != 0));
+    return;
+  }
+  { sz gn, qn;
+    lp gp, qp, pp;
+    TMP_DECL;
+    TMP_MARK;
+    gp = TMP_LIMBS(an + 1);
+    gn = an_gcd(gp, a->d, an, b->d, bn);
+    if (gn == 1 && gp[0] == 1) { qp = a->d;  qn = an; }
+    else {
+      qp = TMP_LIMBS(an - gn + 1);
+      an_divexact(qp, a->d, an, gp, gn);
+      qn = an_norm(qp, an - gn + 1);
+    }
+    pp = TMP_LIMBS(qn + bn);
+    if (qn >= bn) an_mul(pp, qp, qn, b->d, bn);
+    else an_mul(pp, b->d, bn, qp, qn);
+    z_setmag(r, pp, qn + bn, 0);
+    TMP_FREE;
+  }
+}
+
+void az_lcm_u64(az_ptr r, az_srcptr a, u64 b) {
+  Z_U64(t, b);
+  az_lcm(r, a, t);
+}

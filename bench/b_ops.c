@@ -184,6 +184,7 @@ int main(int argc, char ** argv) {
       OP("export", az_export(str, NULL, -1, 8, 0, 0, a), mpz_export(str, NULL, -1, 8, 0, 0, A));
       OP("import", az_import(r, (size_t) n, -1, 8, 0, 0, str), mpz_import(R, (size_t) n, -1, 8, 0, 0, str));
       az_sqr(s, a);  to_mpz(S, s);
+      if (n <= 10000) OP("lcm", az_lcm(r, RA_, RB_), mpz_lcm(R, GA_, GB_));
       az_clears(w1, w2, h, nb, na, NULL);  mpz_clears(W1, W2, H, NB, NA, NULL);
     }
     { int j;

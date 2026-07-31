@@ -112,6 +112,7 @@ int main(void) {
       }
     }
     az_mul_i64(x, a, (int64_t) u);  set_i64(X, (int64_t) u);  mpz_mul(X, A, X);  SAME(x, X, "mul_i64");
+    if (u) { az_lcm_u64(x, a, u);  mpz_lcm(X, A, U);  SAME(x, X, "lcm_u64"); }
     CHECK_MSG(az_get_d(a) == mpz_get_d(A), "get_d %zu", an);
 
     if (az_sgn(b)) {
@@ -170,6 +171,7 @@ int main(void) {
     az_mul(y, a, c);  az_mul(d, b, c);  to_mpz(Y, y);  to_mpz(D, d);
     az_gcd(x, y, d);  mpz_gcd(X, Y, D);  SAME(x, X, "gcd common");
     SAME(x, X, "gcdext g %zu %zu", an, bn);  SAME(q, Q, "gcdext s");  SAME(r, R, "gcdext t");
+    az_lcm(x, a, b);  mpz_lcm(X, A, B);  SAME(x, X, "lcm");
     { uint64_t g1 = az_gcd_u64(x, a, u), g2;
       mpz_gcd(X, A, U);  g2 = fits64(X) ? low64(X) : 0;
       CHECK(g1 == g2);  SAME(x, X, "gcd_u64");
