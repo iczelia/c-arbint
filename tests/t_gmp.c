@@ -170,6 +170,7 @@ int main(void) {
     az_gcd(x, a, b);  mpz_gcd(X, A, B);  SAME(x, X, "gcd %zu %zu", an, bn);
     az_mul(y, a, c);  az_mul(d, b, c);  to_mpz(Y, y);  to_mpz(D, d);
     az_gcd(x, y, d);  mpz_gcd(X, Y, D);  SAME(x, X, "gcd common");
+    az_gcdext(x, q, r, a, b);  mpz_gcdext(X, Q, R, A, B);
     SAME(x, X, "gcdext g %zu %zu", an, bn);  SAME(q, Q, "gcdext s");  SAME(r, R, "gcdext t");
     az_lcm(x, a, b);  mpz_lcm(X, A, B);  SAME(x, X, "lcm");
     { uint64_t g1 = az_gcd_u64(x, a, u), g2;

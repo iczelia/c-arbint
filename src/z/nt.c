@@ -86,6 +86,108 @@ u64 az_gcd_u64(az_ptr g, az_srcptr a, u64 b) {
   return r;
 }
 
+#if LB == 64 && ARB_DLIMB
+typedef __int128 sdlimb;
+
+static INLINE limb euclid_11(limb x, limb y, limb * sp, limb * tp, int * kp) {
+  limb s0 = 1, s1 = 0, t0 = 0, t1 = 1;
+  int k = 0;
+  while (y) {
+    limb q = x / y, r = x - q * y;
+    s0 += q * s1;  t0 += q * t1;
+    SWAP(limb, s0, s1);  SWAP(limb, t0, t1);
+    x = y;  y = r;  k ^= 1;
+  }
+  *sp = s0;  *tp = t0;  *kp = k;
+  return x;
+}
+
+static void gcdext_11(az_ptr g, az_ptr s, az_ptr t, az_srcptr a, az_srcptr b) {
+  int na = ZNEG(a), nb = ZNEG(b), k;
+  limb sv, tv, gv = euclid_11(a->d[0], b->d[0], &sv, &tv, &k);
+  az_set_u64(g, gv);
+  if (s) { az_set_u64(s, sv);  if (k ^ na) s->n = -s->n; }
+  if (t) { az_set_u64(t, tv);  if (!k ^ nb) t->n = -t->n; }
+}
+#endif
+
+static int cmp2x(clp s, sz sn, clp b, sz bn) {
+  sz tn, i;
+  if (!sn) return bn ? -1 : 0;
+  tn = sn + (s[sn - 1] >> (LB - 1));
+  if (tn != bn) return tn < bn ? -1 : 1;
+  for (i = tn; i-- > 0;) {
+    limb v = (i < sn ? s[i] << 1 : 0) | (i ? s[i - 1] >> (LB - 1) : 0);
+    if (v != b[i]) return v < b[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+void az_gcdext(az_ptr g, az_ptr s, az_ptr t, az_srcptr a, az_srcptr b) {
+  sz an = ZN(a), bn = ZN(b), gn, m, sm;
+  sd sn;
+  lp gp, sp;
+  int c, sneg;
+  az_struct Gv, Sv;
+  TMP_DECL;
+#if LB == 64 && ARB_DLIMB
+  if (an == 1 && bn == 1) { gcdext_11(g, s, t, a, b);  return; }
+#endif
+  if (!an || !bn) {
+    az_t G, S, T;
+    az_inits(G, S, T, NULL);
+    if (!bn) { az_abs(G, a);  az_set_i64(S, az_sgn(a)); }
+    else { az_abs(G, b);  az_set_i64(T, az_sgn(b)); }
+    if (s) az_swap(s, S);
+    if (t) az_swap(t, T);
+    az_swap(g, G);
+    az_clears(G, S, T, NULL);
+    return;
+  }
+  TMP_MARK;
+  m = MAX(an, bn) + 2;
+  gp = TMP_LIMBS(2 * m);  sp = gp + m;
+  an_gcdext(gp, &gn, sp, &sn, a->d, an, b->d, bn);
+  sneg = sn < 0;  sm = (sz) (sneg ? -sn : sn);
+  if (gn == 1 && gp[0] == 1) c = cmp2x(sp, sm, b->d, bn);
+  else if (!sm) c = -1;
+  else {
+    lp p = TMP_LIMBS(sm + gn);
+    if (sm >= gn) an_mul(p, sp, sm, gp, gn); else an_mul(p, gp, gn, sp, sm);
+    c = cmp2x(p, an_norm(p, sm + gn), b->d, bn);
+  }
+  if (c > 0 || (c == 0 && sneg)) {
+    az_t S, bg, T;
+    az_struct ab = *b;
+    az_inits(S, bg, T, NULL);
+    if (ab.n < 0) ab.n = -ab.n;
+    Gv.d = gp;  Gv.n = (ptrdiff_t) gn;  Gv.cap = m;
+    z_setmag(S, sp, sm, sneg);
+    az_divexact(bg, &ab, &Gv);
+    az_mod(S, S, bg);
+    az_mul_2exp(T, S, 1);
+    if (az_cmp(T, bg) > 0) az_sub(S, S, bg);
+    sneg = S->n < 0;  sm = ZN(S);
+    an_copy(sp, S->d, sm);
+    az_clears(S, bg, T, NULL);
+  }
+  if (ZNEG(a) && sm) sneg ^= 1;
+  Gv.d = gp;  Gv.n = (ptrdiff_t) gn;  Gv.cap = m;
+  Sv.d = sp;  Sv.n = sneg ? -(ptrdiff_t) sm : (ptrdiff_t) sm;  Sv.cap = m;
+  if (t) {
+    az_t T;
+    az_init(T);
+    az_mul(T, a, &Sv);
+    az_sub(T, &Gv, T);
+    az_divexact(T, T, b);
+    az_swap(t, T);
+    az_clear(T);
+  }
+  if (s) az_set(s, &Sv);
+  az_set(g, &Gv);
+  TMP_FREE;
+}
+
 void az_lcm(az_ptr r, az_srcptr a, az_srcptr b) {
   sz an = ZN(a), bn = ZN(b);
   if (!an || !bn) { r->n = 0;  return; }
