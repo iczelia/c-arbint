@@ -170,6 +170,9 @@ AZ_API int az_divisible_u64_p(az_srcptr n, uint64_t d);
 AZ_API int az_divisible_2exp_p(az_srcptr n, uint64_t k);
 AZ_API int az_congruent_p(az_srcptr a, az_srcptr b, az_srcptr m);
 
+AZ_API void az_gcd(az_ptr g, az_srcptr a, az_srcptr b);
+AZ_API uint64_t az_gcd_u64(az_ptr g, az_srcptr a, uint64_t b);
+
 /*  Bit operations use the two's complement value.  */
 AZ_API void az_and(az_ptr r, az_srcptr a, az_srcptr b);
 AZ_API void az_ior(az_ptr r, az_srcptr a, az_srcptr b);
@@ -200,6 +203,12 @@ AZ_API uint64_t az_rand_u64(az_rand_t * g);
 AZ_API void az_urandomb(az_ptr r, az_rand_t * g, size_t bits);
 AZ_API void az_urandomm(az_ptr r, az_rand_t * g, az_srcptr n);
 AZ_API void az_rrandomb(az_ptr r, az_rand_t * g, size_t bits);
+
+static inline int az_fits_u64_i(az_srcptr a) {
+  return a->n >= 0 && a->n <= 64 / AZ_LIMB_BITS;
+}
+
+#define az_fits_u64(a) az_fits_u64_i(a)
 
 #ifdef __cplusplus
 }

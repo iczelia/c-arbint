@@ -118,6 +118,7 @@ int main(int argc, char ** argv) {
 #define GA_ RA[k_ % ROT]
 #define GB_ RB[k_ % ROT]
     if (n <= 100000) {
+      OP("gcd", az_gcd(r, RA_, RB_), mpz_gcd(R, GA_, GB_));
       OP("get_str", az_get_str(str, 10, a), mpz_get_str(str, 10, A));
       az_get_str(str, 10, a);
       OP("set_str", az_set_str(r, str, 10), mpz_set_str(R, str, 10));
@@ -141,6 +142,7 @@ int main(int argc, char ** argv) {
       OP("div_z1", az_tdiv_q(q, a, w1), mpz_tdiv_q(Q, A, W1));
       OP("mod_z1", az_tdiv_r(r, a, w1), mpz_tdiv_r(R, A, W1));
       OP("div_z2", az_tdiv_q(q, a, w2), mpz_tdiv_q(Q, A, W2));
+      OP("gcd_z1", az_gcd(r, RA_, w1), mpz_gcd(R, GA_, W1));
       OP("shr", az_tdiv_q_2exp(r, a, 13), mpz_tdiv_q_2exp(R, A, 13));
       OP("fshr_neg", az_fdiv_q_2exp(r, na, 13), mpz_fdiv_q_2exp(R, NA, 13));
       OP("cmp", sink += (uint64_t) az_cmp(a, b), sink += (uint64_t) mpz_cmp(A, B));

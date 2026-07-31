@@ -166,8 +166,14 @@ int main(void) {
     az_abs(x, a);  mpz_abs(X, A);
     az_sqr(y, q);  mpz_mul(Y, Q, Q);
 
+    az_gcd(x, a, b);  mpz_gcd(X, A, B);  SAME(x, X, "gcd %zu %zu", an, bn);
     az_mul(y, a, c);  az_mul(d, b, c);  to_mpz(Y, y);  to_mpz(D, d);
+    az_gcd(x, y, d);  mpz_gcd(X, Y, D);  SAME(x, X, "gcd common");
     SAME(x, X, "gcdext g %zu %zu", an, bn);  SAME(q, Q, "gcdext s");  SAME(r, R, "gcdext t");
+    { uint64_t g1 = az_gcd_u64(x, a, u), g2;
+      mpz_gcd(X, A, U);  g2 = fits64(X) ? low64(X) : 0;
+      CHECK(g1 == g2);  SAME(x, X, "gcd_u64");
+    }
     if (it % 64 == 0) {
       size_t mn = 30 + (size_t) (az_rand_u64(&g) % 500);
       az_urandomb(y, &g, mn * AZ_LIMB_BITS);  az_setbit(y, mn * AZ_LIMB_BITS - 1);  az_setbit(y, 0);
