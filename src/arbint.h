@@ -175,6 +175,8 @@ AZ_API uint64_t az_gcd_u64(az_ptr g, az_srcptr a, uint64_t b);
 AZ_API void az_gcdext(az_ptr g, az_ptr s, az_ptr t, az_srcptr a, az_srcptr b);
 AZ_API void az_lcm(az_ptr r, az_srcptr a, az_srcptr b);
 AZ_API void az_lcm_u64(az_ptr r, az_srcptr a, uint64_t b);
+/*  Returns 0 if there is no inverse.  */
+AZ_API int az_invert(az_ptr r, az_srcptr a, az_srcptr m);
 
 /*  Bit operations use the two's complement value.  */
 AZ_API void az_and(az_ptr r, az_srcptr a, az_srcptr b);

@@ -124,6 +124,7 @@ int main(int argc, char ** argv) {
       OP("set_str", az_set_str(r, str, 10), mpz_set_str(R, str, 10));
     }
     if (n <= 10000) OP("gcdext", az_gcdext(r, q, s, RA_, RB_), mpz_gcdext(R, Q, S, GA_, GB_));
+    if (n <= 1000) OP("invert", az_invert(r, RA_, RB_), mpz_invert(R, GA_, GB_));
     { az_t w1, w2, h, nb, na;
       mpz_t W1, W2, H, NB, NA;
       az_inits(w1, w2, h, nb, na, NULL);  mpz_inits(W1, W2, H, NB, NA, NULL);

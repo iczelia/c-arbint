@@ -177,6 +177,11 @@ int main(void) {
       mpz_gcd(X, A, U);  g2 = fits64(X) ? low64(X) : 0;
       CHECK(g1 == g2);  SAME(x, X, "gcd_u64");
     }
+    if (az_sgn(b)) {
+      int i1 = az_invert(x, a, b), i2 = mpz_invert(X, A, B);
+      CHECK(!i1 == !i2);
+      if (i1 && i2) SAME(x, X, "invert");
+    }
     if (it % 64 == 0) {
       size_t mn = 30 + (size_t) (az_rand_u64(&g) % 500);
       az_urandomb(y, &g, mn * AZ_LIMB_BITS);  az_setbit(y, mn * AZ_LIMB_BITS - 1);  az_setbit(y, 0);

@@ -235,3 +235,57 @@ void az_lcm_u64(az_ptr r, az_srcptr a, u64 b) {
   Z_U64(t, b);
   az_lcm(r, a, t);
 }
+
+int az_invert(az_ptr r, az_srcptr a, az_srcptr m) {
+  az_struct mm = *m;
+  int ok;
+  if (!m->n) ARB_DIV0();
+  if (mm.n < 0) mm.n = -mm.n;
+  if (mm.n == 1 && mm.d[0] == 1) { r->n = 0;  return 1; }
+#if LB == 64 && ARB_DLIMB
+  if (mm.n == 1) {
+    limb mv = mm.d[0],
+     av = a->n ? (ZN(a) == 1 ? a->d[0] % mv : an_mod_1(a->d, ZN(a), mv)) : 0,
+   sv, tv;
+    int k;
+    if (ZNEG(a) && av) av = mv - av;
+    if (!av || euclid_11(mv, av, &tv, &sv, &k) != 1) return 0;
+    if (!k) sv = mv - sv;
+    az_set_u64(r, sv);
+    return 1;
+  }
+#endif
+  { sz mn = (sz) mm.n, an = ZN(a), gn, sm;
+    sd sn;
+    clp ap = a->d;
+    lp gp, sp;
+    TMP_DECL;
+    TMP_MARK;
+    gp = TMP_LIMBS(3 * mn + 4);  sp = gp + mn + 2;
+    if (ZNEG(a) || an_cmp2(ap, an, mm.d, mn) >= 0) {
+      lp t = sp + mn + 2;
+      if (an >= mn) {
+        lp q = TMP_LIMBS(an - mn + 1);
+        an_tdiv_qr(q, t, ap, an, mm.d, mn);
+        an = an_norm(t, mn);
+      } else an_copy(t, ap, an);
+      if (ZNEG(a) && an) {
+        an_sub(t, mm.d, mn, t, an);
+        an = an_norm(t, mn);
+      }
+      ap = t;
+    }
+    if (!an) { TMP_FREE;  return 0; }
+    an_gcdext(gp, &gn, sp, &sn, ap, an, mm.d, mn);
+    ok = gn == 1 && gp[0] == 1;
+    if (ok) {
+      sm = (sz) (sn < 0 ? -sn : sn);
+      if (sn < 0) {
+        an_sub(gp, mm.d, mn, sp, sm);
+        z_setmag(r, gp, mn, 0);
+      } else z_setmag(r, sp, sm, 0);
+    }
+    TMP_FREE;
+  }
+  return ok;
+}
