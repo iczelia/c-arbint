@@ -611,6 +611,24 @@ static sz hgcd(lp a, lp b, sz n, hmat * M, unsigned * js) {
   }
 }
 
+static sz gcd_dc_step(lp g, sz * gn, lp a, lp b, sz n, unsigned * js) {
+  sz p = 2 * n / 3, nn;
+  hmat M;
+  TMP_DECL;
+  TMP_MARK;
+  hmat_init(&M, n - p);
+  nn = hgcd(a + p, b + p, n - p, &M, js);
+  if (nn) n = hmat_adjust(&M, p + nn, a, b, p);
+  else {
+    subdiv_ctx c;
+    c.M = NULL;  c.g = g;  c.gn = 0;  c.js = js;
+    n = subdiv_step(a, b, n, 0, &c);
+    if (!n) *gn = c.gn;
+  }
+  TMP_FREE;
+  return n;
+}
+
 sz an_gcd(lp g, lp a, sz an, lp b, sz bn) {
   u64 za, zb, s;
   sz n, gn = 0;
@@ -648,6 +666,17 @@ sz an_gcd(lp g, lp a, sz an, lp b, sz bn) {
     limb ah, al, bh, bl;
     if (!bn) { an_copy(g, a, an);  gn = an;  break; }
     if (bn == 1) { limb x = an_gcd_1(a, an, b[0]);  g[0] = x;  gn = 1;  break; }
+    n = MAX(an, bn);
+    if (n >= (sz) an_k.gcd_dc && an + 1 >= bn && bn + 1 >= an) {
+      if (an < n) an_zero(a + an, n - an);
+      if (bn < n) an_zero(b + bn, n - bn);
+      n = gcd_dc_step(g, &gn, a, b, n, NULL);
+      if (!n) break;
+      an = an_norm(a, n);  bn = an_norm(b, n);
+      if (!bn) { an_copy(g, a, an);  gn = an;  break; }
+      if (!an) { an_copy(g, b, bn);  gn = bn;  break; }
+      continue;
+    }
     if (an == 1) { limb x = an_gcd_1(b, bn, a[0]);  g[0] = x;  gn = 1;  break; }
     if (an == 2 && bn == 2) {
       limb a1 = a[1], a0 = a[0], b1 = b[1], b0 = b[0];
