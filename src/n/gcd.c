@@ -302,6 +302,11 @@ static int hgcd2(limb ah, limb al, limb bh, limb bl, mat1 * M) {
   return hgcd2_any(ah, al, bh, bl, M, NULL);
 }
 
+static int hgcd2_jac(limb ah, limb al, limb bh, limb bl, mat1 * M,
+                     unsigned * js) {
+  return hgcd2_any(ah, al, bh, bl, M, js);
+}
+
 static void tops(clp a, clp b, sz n, limb * ah, limb * al, limb * bh,
                  limb * bl) {
   limb m = a[n - 1] | b[n - 1];
@@ -388,6 +393,223 @@ static u64 strip2(lp a, sz * n) {
 }
 
 typedef struct { lp p[2][2];  sz n, alloc; } hmat;
+
+static void hmat_init(hmat * M, sz n) {
+  sz s = (n + 1) / 2 + 1;
+  lp p = TMP_LIMBS(4 * s);
+  an_zero(p, 4 * s);
+  M->alloc = s;  M->n = 1;
+  M->p[0][0] = p;  M->p[0][1] = p + s;  M->p[1][0] = p + 2 * s;
+  M->p[1][1] = p + 3 * s;
+  M->p[0][0][0] = M->p[1][1][0] = 1;
+}
+
+static void hmat_update_q(hmat * M, clp q, sz qn, int col) {
+  if (qn == 1) {
+    limb c0 = an_addmul_1(M->p[0][col], M->p[0][1 - col], M->n, q[0]);
+    limb c1 = an_addmul_1(M->p[1][col], M->p[1][1 - col], M->n, q[0]);
+    M->p[0][col][M->n] = c0;  M->p[1][col][M->n] = c1;
+    M->n += (c0 | c1) != 0;
+  } else {
+    limb c[2];
+    sz n, row;
+    lp t;
+    TMP_DECL;
+    for (n = M->n; n + qn > M->n; n--)
+      if (M->p[0][1 - col][n - 1] || M->p[1][1 - col][n - 1]) break;
+    TMP_MARK;
+    t = TMP_LIMBS(n + qn);
+    for (row = 0; row < 2; row++) {
+      if (qn <= n) an_mul(t, M->p[row][1 - col], n, q, qn);
+      else an_mul(t, q, qn, M->p[row][1 - col], n);
+      c[row] = an_add(M->p[row][col], t, n + qn, M->p[row][col], M->n);
+    }
+    n += qn;
+    if (c[0] | c[1]) { M->p[0][col][n] = c[0];  M->p[1][col][n] = c[1];  n++; }
+    else n -= (M->p[0][col][n - 1] | M->p[1][col][n - 1]) == 0;
+    M->n = n;
+    TMP_FREE;
+  }
+}
+
+static void hmat_mul_1(hmat * M, const mat1 * M1) {
+  limb u[4];
+  sz n = M->n;
+  u[0] = M1->u11;  u[1] = M1->u10;  u[2] = M1->u01;  u[3] = M1->u00;
+  an_k.mat22a(M->p[0][0], M->p[0][0], M->p[0][1], n, u);
+  an_k.mat22a(M->p[1][0], M->p[1][0], M->p[1][1], n, u);
+  M->n = n +
+      ((M->p[0][0][n] | M->p[0][1][n] | M->p[1][0][n] | M->p[1][1][n]) != 0);
+}
+
+static void hmat_mul(hmat * M, const hmat * M1) {
+  sz n = M->n, m = M1->n, rn = n + m + 1, i, j;
+  lp t, u, r[2][2];
+  TMP_DECL;
+  TMP_MARK;
+  t = TMP_LIMBS(n + m);  u = TMP_LIMBS(n + m);
+  for (i = 0; i < 2; i++)
+    for (j = 0; j < 2; j++) {
+      limb c;
+      r[i][j] = TMP_LIMBS(rn);
+      if (n >= m) {
+        an_mul(t, M->p[i][0], n, M1->p[0][j], m);
+        an_mul(u, M->p[i][1], n, M1->p[1][j], m);
+      } else { an_mul(t, M1->p[0][j], m, M->p[i][0], n);
+              an_mul(u, M1->p[1][j], m, M->p[i][1], n); }
+      c = an_add_n(r[i][j], t, u, n + m);
+      r[i][j][n + m] = c;
+    }
+  for (i = 0; i < 2; i++)
+    for (j = 0; j < 2; j++) an_copy(M->p[i][j], r[i][j], rn);
+  rn--;
+  while (rn > 0 &&
+         !(M->p[0][0][rn] | M->p[0][1][rn] | M->p[1][0][rn] |
+           M->p[1][1][rn])) rn--;
+  M->n = rn + 1;
+  TMP_FREE;
+}
+
+static sz hmat_adjust(const hmat * M, sz n, lp a, lp b, sz p) {
+  sz mn = M->n;
+  lp t0, t1;
+  limb ah, bh, cy;
+  TMP_DECL;
+  TMP_MARK;
+  t0 = TMP_LIMBS(p + mn);  t1 = TMP_LIMBS(p + mn);
+#define MULP(r, m, x) \
+  (mn >= p ? an_mul((r), (m), mn, (x), p) : an_mul((r), (x), p, (m), mn))
+  MULP(t0, M->p[1][1], a);
+  MULP(t1, M->p[1][0], a);
+  an_copy(a, t0, p);
+  ah = an_add(a + p, a + p, n - p, t0 + p, mn);
+  MULP(t0, M->p[0][1], b);
+  cy = an_sub(a, a, n, t0, p + mn);
+  ah -= cy;
+  MULP(t0, M->p[0][0], b);
+  an_copy(b, t0, p);
+  bh = an_add(b + p, b + p, n - p, t0 + p, mn);
+  cy = an_sub(b, b, n, t1, p + mn);
+  bh -= cy;
+#undef MULP
+  if (ah | bh) { a[n] = ah;  b[n] = bh;  n++; }
+  else if (!(a[n - 1] | b[n - 1])) n--;
+  TMP_FREE;
+  return n;
+}
+
+typedef struct { hmat * M;  lp g;  sz gn;  unsigned * js; } subdiv_ctx;
+
+static void subdiv_report(subdiv_ctx * c, clp g, sz gn, clp q, sz qn, int d) {
+  if (g) { an_copy(c->g, g, gn);  c->gn = gn;  return; }
+  if (c->js) *c->js = jac_upd(*c->js, d, q[0]);
+  if (c->M) {
+    qn = an_norm(q, qn);
+    if (qn) hmat_update_q(c->M, q, qn, d);
+  }
+}
+
+static sz subdiv_step(lp a, lp b, sz n, sz s, subdiv_ctx * c) {
+  static const limb one = 1;
+  sz an = an_norm(a, n), bn = an_norm(b, n), qn;
+  int sw = 0;
+  lp q;
+  TMP_DECL;
+  if (an == bn) {
+    int k = an_cmp(a, b, an);
+    if (!k) { if (!s) subdiv_report(c, a, an, NULL, 0, -1);  return 0; }
+    if (k > 0) { SWAP(lp, a, b);  sw ^= 1; }
+  } else if (an > bn) { SWAP(lp, a, b);  SWAP(sz, an, bn);  sw ^= 1; }
+  if (an <= s) { if (!s) subdiv_report(c, b, bn, NULL, 0, sw ^ 1);  return 0; }
+  an_sub(b, b, bn, a, an);
+  bn = an_norm(b, bn);
+  if (bn <= s) {
+    limb cy = an_add(b, a, an, b, bn);
+    if (cy) b[an] = cy;
+    return 0;
+  }
+  if (an == bn) {
+    int k = an_cmp(a, b, an);
+    if (!k) {
+      if (s) subdiv_report(c, NULL, 0, &one, 1, sw);
+      else subdiv_report(c, b, bn, NULL, 0, sw);
+      return 0;
+    }
+    subdiv_report(c, NULL, 0, &one, 1, sw);
+    if (k > 0) { SWAP(lp, a, b);  sw ^= 1; }
+  } else {
+    subdiv_report(c, NULL, 0, &one, 1, sw);
+    if (an > bn) { SWAP(lp, a, b);  SWAP(sz, an, bn);  sw ^= 1; }
+  }
+  TMP_MARK;
+  qn = bn - an + 1;
+  q = TMP_LIMBS(qn);
+  an_tdiv_qr(q, b, b, bn, a, an);
+  bn = an_norm(b, an);
+  if (UNLIKELY(bn <= s)) {
+    if (!s) { subdiv_report(c, a, an, q, qn, sw);  TMP_FREE;  return 0; }
+    if (bn) { limb cy = an_add(b, a, an, b, bn);  if (cy) b[an++] = cy; }
+    else an_copy(b, a, an);
+    an_decr(q, 1);
+  }
+  subdiv_report(c, NULL, 0, q, qn, sw);
+  TMP_FREE;
+  return an;
+}
+
+static sz hgcd_step(sz n, lp a, lp b, sz s, hmat * M, unsigned * js) {
+  limb ah, al, bh, bl, mask = a[n - 1] | b[n - 1];
+  mat1 M1;
+  subdiv_ctx c;
+  if (n == s + 1) {
+    if (mask < 4) goto subtract;
+    ah = a[n - 1];  al = a[n - 2];  bh = b[n - 1];  bl = b[n - 2];
+  } else tops(a, b, n, &ah, &al, &bh, &bl);
+  if (js ? hgcd2_jac(ah, al, bh, bl, &M1, js) : hgcd2(ah, al, bh, bl, &M1)) {
+    hmat_mul_1(M, &M1);
+    return mat_inv_apply(&M1, a, a, b, n);
+  }
+subtract:
+  c.M = M;  c.g = NULL;  c.gn = 0;  c.js = js;
+  return subdiv_step(a, b, n, s, &c);
+}
+
+#define HGCD_THRESHOLD 60
+
+static sz hgcd(lp a, lp b, sz n, hmat * M, unsigned * js) {
+  sz s = n / 2 + 1, nn;
+  int ok = 0;
+  if (n <= s) return 0;
+  if (n >= HGCD_THRESHOLD) {
+    sz n2 = (3 * n) / 4 + 1, p = n / 2;
+    nn = hgcd(a + p, b + p, n - p, M, js);
+    if (nn) { n = hmat_adjust(M, p + nn, a, b, p);  ok = 1; }
+    while (n > n2) {
+      nn = hgcd_step(n, a, b, s, M, js);
+      if (!nn) return ok ? n : 0;
+      n = nn;  ok = 1;
+    }
+    if (n > s + 2) {
+      hmat M1;
+      TMP_DECL;
+      p = 2 * s - n + 1;
+      TMP_MARK;
+      hmat_init(&M1, n - p);
+      nn = hgcd(a + p, b + p, n - p, &M1, js);
+      if (nn) {
+        n = hmat_adjust(&M1, p + nn, a, b, p);
+        hmat_mul(M, &M1);
+        ok = 1;
+      }
+      TMP_FREE;
+    }
+  }
+  for (;;) {
+    nn = hgcd_step(n, a, b, s, M, js);
+    if (!nn) return ok ? n : 0;
+    n = nn;  ok = 1;
+  }
+}
 
 sz an_gcd(lp g, lp a, sz an, lp b, sz bn) {
   u64 za, zb, s;
