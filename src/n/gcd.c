@@ -748,6 +748,25 @@ static sz cof_update(lp sa, lp sb, sz cn, const hmat * M) {
   return rn ? rn : 1;
 }
 
+static int gcdext_dc_step(lp a, sz * an, lp b, sz * bn, lp sa, lp sb, sz * cn) {
+  sz n = *an, p = n / 3, nn;
+  hmat M;
+  int ok = 0;
+  TMP_DECL;
+  if (*bn < n) an_zero(b + *bn, n - *bn);
+  TMP_MARK;
+  hmat_init(&M, n - p);
+  nn = hgcd(a + p, b + p, n - p, &M, NULL);
+  if (nn) {
+    n = hmat_adjust(&M, p + nn, a, b, p);
+    *cn = cof_update(sa, sb, *cn, &M);
+    *an = an_norm(a, n);  *bn = an_norm(b, n);
+    ok = 1;
+  }
+  TMP_FREE;
+  return ok;
+}
+
 void an_gcdext(lp g, sz * gn, lp s, sd * sn, clp a0, sz an, clp b0, sz bn) {
   lp sa, sb, st, t, q, a, b;
   sz n, cn, m;
@@ -781,6 +800,13 @@ void an_gcdext(lp g, sz * gn, lp s, sd * sn, clp a0, sz an, clp b0, sz bn) {
       SWAP(lp, sa, st);
       a[0] = u;  an = 1;  bn = 0;
       break;
+    }
+    if (an >= (sz) an_k.gcdext_dc && an <= bn + 1 &&
+        gcdext_dc_step(a, &an, b, &bn, sa, sb, &cn)) {
+      if (an < bn || (an == bn && an_cmp(a, b, an) < 0)) {
+        SWAP(lp, a, b);  SWAP(sz, an, bn);  SWAP(lp, sa, sb);  k ^= 1;
+      }
+      continue;
     }
     n = an;
     if (bn < n) an_zero(b + bn, n - bn);
