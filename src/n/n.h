@@ -310,6 +310,8 @@ static INLINE limb an_bmod_1(clp a, sz n, limb d, limb di) {
 #endif
 }
 
+/*  b odd.  */
+int an_jacobi(clp a, sz an, clp b, sz bn);
 limb an_gcd_11(limb a, limb b);
 void an_gcd_22(lp g, limb u1, limb u0, limb v1, limb v0);
 /*  a s = g mod b.  g and s have max(an, bn) + 2 limbs.  *sn < 0 if s < 0.  */

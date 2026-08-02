@@ -115,6 +115,10 @@ limb an_gcd_1(clp a, sz n, limb b) {
 
 typedef struct { limb u00, u01, u10, u11; } mat1;
 
+#define JST(e, a, b, d) \
+  ((unsigned) (e) | ((unsigned) (a) & 3) << 1 | ((unsigned) (b) & 3) << 3 | \
+   (unsigned) (d) << 5)
+
 #define JT_A(i) (((i) >> 4) & 3)
 #define JT_B(i) (((i) >> 6) & 3)
 #define JT_C(i) (((i) >> 2) & 1)
@@ -724,6 +728,116 @@ sz an_gcd(lp g, lp a, sz an, lp b, sz bn) {
     }
   }
   return gn;
+}
+
+static int jac_11(limb n, limb d, unsigned e) {
+  int v;
+  if (!n) return d == 1 ? 1 - 2 * (int) (e & 1) : 0;
+  v = arb_ctz(n);  n >>= v;
+  e ^= (unsigned) v & (unsigned) ((d >> 1) ^ (d >> 2));
+  while (n != d) {
+    limb t = n - d, u = d - n, lt = n < d;
+    v = arb_ctz(t);
+    e ^= (unsigned) (lt & ((n & d) >> 1));
+    d = lt ? n : d;
+    n = (lt ? u : t) >> v;
+    e ^= (unsigned) v & (unsigned) ((d >> 1) ^ (d >> 2));
+  }
+  return n == 1 ? 1 - 2 * (int) (e & 1) : 0;
+}
+
+static int jac_22(limb n1, limb n0, limb d1, limb d0, unsigned e) {
+  int v;
+  if (!(n1 | n0)) return 0;
+  if (!n0) { n0 = n1;  n1 = 0; }
+  v = arb_ctz(n0);
+  if (v) { n0 = (n0 >> v) | (n1 << (LB - v));  n1 >>= v; }
+  e ^= (unsigned) v & (unsigned) ((d0 >> 1) ^ (d0 >> 2));
+  while (n1 | d1) {
+    limb t1, t0, u1, u0, lt = n1 < d1 || (n1 == d1 && n0 < d0);
+    SUB2(t1, t0, n1, n0, d1, d0);
+    SUB2(u1, u0, d1, d0, n1, n0);
+    if (!(t1 | t0)) return 0;
+    e ^= (unsigned) (lt & ((n0 & d0) >> 1));
+    d1 = lt ? n1 : d1;  d0 = lt ? n0 : d0;
+    n1 = lt ? u1 : t1;  n0 = lt ? u0 : t0;
+    if (UNLIKELY(!t0)) { n0 = n1;  n1 = 0;  v = arb_ctz(n0);  n0 >>= v; }
+    else { v = arb_ctz(t0);  n0 = (n0 >> v) | (n1 << (LB - v));  n1 >>= v; }
+    e ^= (unsigned) v & (unsigned) ((d0 >> 1) ^ (d0 >> 2));
+  }
+  return jac_11(n0, d0, e);
+}
+
+static int jac_small(clp n, sz nn, clp d, sz dn, unsigned e) {
+  limb x;
+  int v;
+  if (dn == 1)
+    return jac_11(nn == 1 ? n[0] % d[0] : an_mod_1(n, nn, d[0]), d[0], e);
+  x = n[0];
+  v = arb_ctz(x);  x >>= v;
+  e ^= (unsigned) v & (unsigned) ((d[0] >> 1) ^ (d[0] >> 2));
+  if (x == 1) return 1 - 2 * (int) (e & 1);
+  e ^= (unsigned) ((x & d[0]) >> 1);
+  return jac_11(an_mod_1(d, dn, x), x, e);
+}
+
+int an_jacobi(clp a0, sz an, clp b0, sz bn) {
+  lp a, b, t;
+  sz n, m;
+  unsigned js;
+  int r;
+  mat1 M;
+  TMP_DECL;
+  an = an_norm(a0, an);  bn = an_norm(b0, bn);
+  if (bn == 1)
+    return jac_11(an == 1 ? a0[0] : an ? an_mod_1(a0, an, b0[0]) : 0, b0[0], 0);
+  if (bn == 2 && an <= 2)
+    return jac_22(an == 2 ? a0[1] : 0, an ? a0[0] : 0, b0[1], b0[0], 0);
+  TMP_MARK;
+  m = bn + 1;
+  a = TMP_LIMBS(m);  b = TMP_LIMBS(m);
+  t = TMP_LIMBS(an >= bn ? MAX(m, an - bn + 1) : m);
+  an_copy(b, b0, bn);
+  if (an >= bn) { an_tdiv_qr(t, a, a0, an, b0, bn);  an = an_norm(a, bn); }
+  else an_copy(a, a0, an);
+  js = JST(0, 0, 0, 1);
+  for (;;) {
+    limb ah, al, bh, bl;
+    if (!an || !bn) {
+      r = (an ? an == 1 && a[0] == 1 : bn == 1 && b[0] == 1) ?
+          1 - 2 * (int) (js & 1) : 0;
+      break;
+    }
+    js = JST(js & 1, a[0], b[0], js >> 5);
+    if (an == 1 || bn == 1) {
+      r = js >> 5 ? jac_small(a, an, b, bn, js) : jac_small(b, bn, a, an, js);
+      break;
+    }
+    n = MAX(an, bn);
+    if (n == 2) {
+      r = js >> 5 ? jac_22(a[1], a[0], b[1], b[0], js) :
+          jac_22(b[1], b[0], a[1], a[0], js);
+      break;
+    }
+    if (an < n) an_zero(a + an, n - an);
+    if (bn < n) an_zero(b + bn, n - bn);
+    tops(a, b, n, &ah, &al, &bh, &bl);
+    if (hgcd2_jac(ah, al, bh, bl, &M, &js)) {
+      n = mat_inv_apply(&M, t, a, b, n);
+      SWAP(lp, a, t);
+      an = an_norm(a, n);  bn = an_norm(b, n);
+    } else if (an > bn || (an == bn && an_cmp(a, b, an) >= 0)) {
+      an_tdiv_qr(t, a, a, an, b, bn);
+      js = jac_upd(js, 1, t[0]);
+      an = an_norm(a, bn);
+    } else {
+      an_tdiv_qr(t, b, b, bn, a, an);
+      js = jac_upd(js, 0, t[0]);
+      bn = an_norm(b, an);
+    }
+  }
+  TMP_FREE;
+  return r;
 }
 
 static sz cof_update(lp sa, lp sb, sz cn, const hmat * M) {
