@@ -177,6 +177,9 @@ AZ_API void az_lcm(az_ptr r, az_srcptr a, az_srcptr b);
 AZ_API void az_lcm_u64(az_ptr r, az_srcptr a, uint64_t b);
 /*  Returns 0 if there is no inverse.  */
 AZ_API int az_invert(az_ptr r, az_srcptr a, az_srcptr m);
+AZ_API int az_jacobi(az_srcptr a, az_srcptr b);
+AZ_API int az_legendre(az_srcptr a, az_srcptr p);
+AZ_API int az_kronecker(az_srcptr a, az_srcptr b);
 
 /*  Bit operations use the two's complement value.  */
 AZ_API void az_and(az_ptr r, az_srcptr a, az_srcptr b);

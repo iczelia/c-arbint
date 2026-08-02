@@ -289,3 +289,39 @@ int az_invert(az_ptr r, az_srcptr a, az_srcptr m) {
   }
   return ok;
 }
+
+static int kr2(limb b) { return ((b & 7) == 3 || (b & 7) == 5) ? -1 : 1; }
+
+int az_kronecker(az_srcptr a, az_srcptr b) {
+  sz an = ZN(a), bn = ZN(b), z;
+  clp bd = b->d;
+  limb b0;
+  int k = 1, v, r;
+  lp t;
+  TMP_DECL;
+  if (!bn) return an == 1 && a->d[0] == 1;
+  if (!an) return bn == 1 && bd[0] == 1;
+  if (!((a->d[0] | bd[0]) & 1)) return 0;
+  if (b->n < 0 && a->n < 0) k = -k;
+  for (z = 0; !bd[z]; z++) {}
+  v = arb_ctz(bd[z]);
+  if ((z * LB + (sz) v) & 1) k *= kr2(a->d[0]);
+  if (!z && !v) {
+    if (a->n < 0 && (bd[0] & 2)) k = -k;
+    return k * an_jacobi(a->d, an, bd, bn);
+  }
+  TMP_MARK;
+  bn -= z;
+  t = TMP_LIMBS(bn);
+  if (v) an_rshift(t, bd + z, bn, (unsigned) v);
+  else an_copy(t, bd + z, bn);
+  bn = an_norm(t, bn);
+  b0 = t[0];
+  if (a->n < 0 && (b0 & 2)) k = -k;
+  r = k * an_jacobi(a->d, an, t, bn);
+  TMP_FREE;
+  return r;
+}
+
+int az_jacobi(az_srcptr a, az_srcptr b) { return az_kronecker(a, b); }
+int az_legendre(az_srcptr a, az_srcptr p) { return az_kronecker(a, p); }

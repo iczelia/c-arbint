@@ -182,6 +182,7 @@ int main(void) {
       CHECK(!i1 == !i2);
       if (i1 && i2) SAME(x, X, "invert");
     }
+    CHECK(az_kronecker(a, b) == mpz_kronecker(A, B));
     if (it % 64 == 0) {
       size_t mn = 30 + (size_t) (az_rand_u64(&g) % 500);
       az_urandomb(y, &g, mn * AZ_LIMB_BITS);  az_setbit(y, mn * AZ_LIMB_BITS - 1);  az_setbit(y, 0);
