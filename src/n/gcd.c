@@ -767,6 +767,47 @@ static int gcdext_dc_step(lp a, sz * an, lp b, sz * bn, lp sa, lp sb, sz * cn) {
   return ok;
 }
 
+#define GCDEXT_TAIL 16
+
+static void gcdext_tail(lp g, sz * gn, lp s, sd * sn, clp a, sz an, clp b,
+                        sz bn, clp sa, clp sb, sz cn, int k) {
+  sz m = an + 2, un, vn, wn, rn;
+  sd usn;
+  lp u, w, r;
+  limb c;
+  int neg;
+  TMP_DECL;
+  TMP_MARK;
+  u = TMP_LIMBS(m);  w = TMP_LIMBS(2 * m + 1);  r = TMP_LIMBS(2 * (cn + m) + 2);
+  an_gcdext(g, gn, u, &usn, a, an, b, bn);
+  neg = usn <= 0;  un = (sz) (neg ? -usn : usn);
+  if (un) { an_mul(w, a, an, u, un);  wn = an + un; }
+  else { an_zero(w, an);  wn = an; }
+  w[wn] = 0;
+  if (neg) an_add(w, w, wn + 1, g, *gn); else an_sub(w, w, wn, g, *gn);
+  wn = an_norm(w, wn + 1);
+  cn = MAX(an_norm(sa, cn), an_norm(sb, cn));
+  an_zero(r, cn + m + 1);
+  if (wn) {
+    vn = wn - bn + 1;
+    an_divexact(w, w, wn, b, bn);
+    vn = an_norm(w, vn);
+    if (vn) {
+      if (vn >= cn) an_mul(r, w, vn, sb, cn); else an_mul(r, sb, cn, w, vn);
+    }
+  }
+  if (un) {
+    lp p = r + cn + m + 1;
+    if (un >= cn) an_mul(p, u, un, sa, cn); else an_mul(p, sa, cn, u, un);
+    c = an_add(r, r, cn + m, p, cn + un);
+    r[cn + m] = c;
+  }
+  rn = an_norm(r, cn + m + 1);
+  an_copy(s, r, rn);
+  *sn = (k & 1) ^ neg ? -(sd) rn : (sd) rn;
+  TMP_FREE;
+}
+
 void an_gcdext(lp g, sz * gn, lp s, sd * sn, clp a0, sz an, clp b0, sz bn) {
   lp sa, sb, st, t, q, a, b;
   sz n, cn, m;
@@ -786,6 +827,11 @@ void an_gcdext(lp g, sz * gn, lp s, sd * sn, clp a0, sz an, clp b0, sz bn) {
   }
   while (bn) {
     limb ah, al, bh, bl;
+    if (cn > an && an >= GCDEXT_TAIL) {
+      gcdext_tail(g, gn, s, sn, a, an, b, bn, sa, sb, cn, k);
+      TMP_FREE;
+      return;
+    }
     if (an == 1) {
       limb u = a[0], v = b[0], x0 = 1, y0 = 0, x1 = 0, y1 = 1, c1;
       while (v) {
