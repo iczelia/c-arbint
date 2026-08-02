@@ -782,7 +782,7 @@ static int jac_small(clp n, sz nn, clp d, sz dn, unsigned e) {
 }
 
 int an_jacobi(clp a0, sz an, clp b0, sz bn) {
-  lp a, b, t;
+  lp a, b, t, g;
   sz n, m;
   unsigned js;
   int r;
@@ -796,7 +796,7 @@ int an_jacobi(clp a0, sz an, clp b0, sz bn) {
   TMP_MARK;
   m = bn + 1;
   a = TMP_LIMBS(m);  b = TMP_LIMBS(m);
-  t = TMP_LIMBS(an >= bn ? MAX(m, an - bn + 1) : m);
+  t = TMP_LIMBS(an >= bn ? MAX(m, an - bn + 1) : m);  g = TMP_LIMBS(m);
   an_copy(b, b0, bn);
   if (an >= bn) { an_tdiv_qr(t, a, a0, an, b0, bn);  an = an_norm(a, bn); }
   else an_copy(a, a0, an);
@@ -821,6 +821,13 @@ int an_jacobi(clp a0, sz an, clp b0, sz bn) {
     }
     if (an < n) an_zero(a + an, n - an);
     if (bn < n) an_zero(b + bn, n - bn);
+    if (n >= (sz) an_k.gcd_dc && an + 1 >= bn && bn + 1 >= an) {
+      sz gn = 0;
+      n = gcd_dc_step(g, &gn, a, b, n, &js);
+      if (!n) { r = gn == 1 && g[0] == 1 ? 1 - 2 * (int) (js & 1) : 0;  break; }
+      an = an_norm(a, n);  bn = an_norm(b, n);
+      continue;
+    }
     tops(a, b, n, &ah, &al, &bh, &bl);
     if (hgcd2_jac(ah, al, bh, bl, &M, &js)) {
       n = mat_inv_apply(&M, t, a, b, n);
