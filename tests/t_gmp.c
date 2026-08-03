@@ -165,6 +165,7 @@ int main(void) {
     CHECK(az_divisible_2exp_p(a, k) == mpz_divisible_2exp_p(A, k));
 
     az_abs(x, a);  mpz_abs(X, A);
+    az_sqrtrem(q, r, x);  mpz_sqrtrem(Q, R, X);  SAME(q, Q, "sqrt %zu", an);  SAME(r, R, "sqrtrem");
     az_sqr(y, q);  mpz_mul(Y, Q, Q);
 
     az_gcd(x, a, b);  mpz_gcd(X, A, B);  SAME(x, X, "gcd %zu %zu", an, bn);
@@ -272,6 +273,33 @@ int main(void) {
       if (b0 != m0) { t_fail++;  fprintf(stderr, "set_str base 0 rc [%s]\n", odd[i]); }
       else if (!m0) SAME(x, X, "set_str base 0 [%s]", odd[i]);
     }
+  }
+  { static const size_t dls[] = { 1000, 1700, 2600, 4100, 9000 };
+    static const double qls[] = { 0.3, 0.5, 0.9, 1.0, 2.6 };
+    size_t i, k, j;
+    for (i = 0; i < sizeof dls / sizeof * dls; i++)
+      for (k = 0; k < sizeof qls / sizeof * qls; k++)
+        for (j = 0; j < 4; j++) {
+          size_t dl = dls[i], ql = (size_t) (dl * qls[k]) + j;
+          az_urandomb(b, &g, dl * 64);  az_setbit(b, dl * 64 - 1);
+          if (j == 3) {
+            az_set_u64(y, 1);  az_mul_2exp(y, y, 64 * 40);  az_sub_u64(y, y, 1);
+            az_mul_2exp(y, y, (dl - 40) * 64);  az_ior(b, b, y);
+          }
+          if (j & 1) az_tdiv_q_2exp(b, b, az_rand_u64(&g) % 64);
+          az_urandomb(c, &g, ql * 64);
+          az_mul(y, b, c);
+          if (j == 1) az_add_u64(y, y, 1);
+          else if (j == 2) { az_add(y, y, b);  az_sub_u64(y, y, 1); }
+          to_mpz(Y, y);  to_mpz(B, b);
+          az_tdiv_qr(q, r, y, b);  mpz_tdiv_qr(Q, R, Y, B);
+          SAME(q, Q, "big tdiv_qr q %zu %zu %zu", dl, ql, j);  SAME(r, R, "big tdiv_qr r %zu %zu %zu", dl, ql, j);
+          az_neg(y, y);  mpz_neg(Y, Y);
+          az_fdiv_q(x, y, b);  mpz_fdiv_q(X, Y, B);  SAME(x, X, "big fdiv_q %zu %zu %zu", dl, ql, j);
+          az_neg(y, y);  mpz_neg(Y, Y);
+          az_tdiv_q(x, y, b);  mpz_tdiv_q(X, Y, B);  SAME(x, X, "big tdiv_q %zu %zu %zu", dl, ql, j);
+          az_sqrt(x, y);  mpz_sqrt(X, Y);  SAME(x, X, "big sqrt %zu %zu", dl, ql);
+        }
   }
   az_clears(a, b, c, d, q, r, x, y, NULL);
   mpz_clears(A, B, C, D, Q, R, X, Y, U, T, NULL);

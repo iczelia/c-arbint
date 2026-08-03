@@ -34,6 +34,8 @@ int main(void) {
   az_mul(c, a, a);
   CHECK(is(c, "15241578753238836750495351562536198787501905199875019052100"));
   az_set_str(a, "170141183460469231731687303715884105727", 10);
+  az_sqrt(c, a);
+  CHECK(is(c, "13043817825332782212"));
   az_clears(a, b, c, NULL);
   return t_finish("t_z");
 }

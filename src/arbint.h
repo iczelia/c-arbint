@@ -170,6 +170,9 @@ AZ_API int az_divisible_u64_p(az_srcptr n, uint64_t d);
 AZ_API int az_divisible_2exp_p(az_srcptr n, uint64_t k);
 AZ_API int az_congruent_p(az_srcptr a, az_srcptr b, az_srcptr m);
 
+AZ_API void az_sqrt(az_ptr r, az_srcptr a);
+AZ_API void az_sqrtrem(az_ptr r, az_ptr rem, az_srcptr a);
+
 AZ_API void az_gcd(az_ptr g, az_srcptr a, az_srcptr b);
 AZ_API uint64_t az_gcd_u64(az_ptr g, az_srcptr a, uint64_t b);
 AZ_API void az_gcdext(az_ptr g, az_ptr s, az_ptr t, az_srcptr a, az_srcptr b);

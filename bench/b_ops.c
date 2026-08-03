@@ -119,6 +119,7 @@ int main(int argc, char ** argv) {
 #define GB_ RB[k_ % ROT]
     if (n <= 100000) {
       OP("gcd", az_gcd(r, RA_, RB_), mpz_gcd(R, GA_, GB_));
+      OP("sqrt", az_sqrt(r, a), mpz_sqrt(R, A));
       OP("get_str", az_get_str(str, 10, a), mpz_get_str(str, 10, A));
       az_get_str(str, 10, a);
       OP("set_str", az_set_str(r, str, 10), mpz_set_str(R, str, 10));
@@ -186,6 +187,7 @@ int main(int argc, char ** argv) {
       OP("get_d", sink += az_get_d(a) > 1, sink += mpz_get_d(A) > 1);
       OP("export", az_export(str, NULL, -1, 8, 0, 0, a), mpz_export(str, NULL, -1, 8, 0, 0, A));
       OP("import", az_import(r, (size_t) n, -1, 8, 0, 0, str), mpz_import(R, (size_t) n, -1, 8, 0, 0, str));
+      OP("sqrtrem", az_sqrtrem(r, s, a), mpz_sqrtrem(R, S, A));
       az_sqr(s, a);  to_mpz(S, s);
       if (n <= 10000) OP("lcm", az_lcm(r, RA_, RB_), mpz_lcm(R, GA_, GB_));
       az_clears(w1, w2, h, nb, na, NULL);  mpz_clears(W1, W2, H, NB, NA, NULL);
