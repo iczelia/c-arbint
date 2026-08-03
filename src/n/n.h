@@ -65,7 +65,7 @@ typedef struct {
   sz mul2, mul3, mul4, mulfft;
   sz sqr2, sqr3, sqr4, sqrfft;
   sz div_dc, div_mu, div_muh, divq_sb, inv_newton;
-  sz gcd_dc, gcdext_dc, divq_appr, str_dc;
+  sz gcd_dc, gcdext_dc, sqrt_dc, divq_appr, str_dc;
   sz bdiv_dc;
   sz sb_comp;
   int tier;
@@ -316,6 +316,9 @@ limb an_gcd_11(limb a, limb b);
 void an_gcd_22(lp g, limb u1, limb u0, limb v1, limb v0);
 /*  a s = g mod b.  g and s have max(an, bn) + 2 limbs.  *sn < 0 if s < 0.  */
 void an_gcdext(lp g, sz * gn, lp s, sd * sn, clp a, sz an, clp b, sz bn);
+
+/*  a[n - 1] != 0.  rem may be NULL.  Returns the size of rem.  */
+sz an_sqrtrem(lp s, lp rem, clp a, sz n);
 
 sz an_get_str(char * s, int base, const char * tab, lp a, sz n);
 /*  s holds digit values, not characters.  */
