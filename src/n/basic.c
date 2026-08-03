@@ -242,8 +242,8 @@ an_kern an_k = {
   st_rshift, st_mul_bc, st_sqr_bc, st_divrem_1, st_mod_1, st_mul_big,
   st_sqr_big, st_mul_wrap, st_wrap_size, st_bdiv_rows, st_mat22, st_mat22a,
   st_popcount, st_hamdist, st_logic, st_copy, st_cmp, st_sumdiff_n, 24, 80,
-  200, 1800, 32, 100, 300, 1400, 14, 3000, 6000, 50, 150, 100, 90, 200, 3, 32,
-  120, 4,
+  200, 1800, 32, 100, 300, 1400, 14, 3000, 6000, 50, 150, 100, 90, 200, 5, 8,
+  3, 32, 120, 4,
   -1,
   { ST4(ST4(st_mul_tab)), st_mul_tab },
   { ST4(ST4(st_sqr_tab)), ST4(st_sqr_tab), ST4(st_sqr_tab), ST4(st_sqr_tab),
@@ -270,7 +270,8 @@ void an_kern_generic(an_kern * k) {
   k->sqr2 = 32;  k->sqr3 = 100;  k->sqr4 = 300;  k->sqrfft = 1400;
   k->div_dc = 14;  k->div_mu = 3000;  k->div_muh = 6000;  k->divq_sb = 50;
   k->inv_newton = 150;
-  k->gcd_dc = 100;  k->gcdext_dc = 90;  k->sqrt_dc = 200;
+  k->gcd_dc = 100;  k->gcdext_dc = 90;  k->sqrt_dc = 200;  k->sqrt_root = 5;
+  k->sqrt_appr = 8;
   k->divq_appr = 3;  k->str_dc = 32;
   k->bdiv_dc = 120;
   k->sb_comp = 4;

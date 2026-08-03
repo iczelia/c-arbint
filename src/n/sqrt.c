@@ -134,6 +134,43 @@ static limb dc_sqrtrem(lp sp, lp np, sz dn, limb approx, lp scratch) {
   return (limb) cc;
 }
 
+static void dc_sqrt(lp sp, lp t, sz dn, limb mask, lp scratch) {
+  sz l = (dn - 1) / 2, h = dn - l, i;
+  limb q, qa, w;
+  lp qp, sq, nc;
+  TMP_DECL;
+  q = dc_sqrtrem(sp + l, t + 2 * l, h, 0, scratch);
+  if (q) an_sub_n(t + 2 * l, t + 2 * l, sp + l, h);
+  TMP_MARK;
+  qp = TMP_LIMBS(l + 2);
+  if (l + 1 >= an_k.sqrt_appr) {
+    nc = TMP_LIMBS(dn + 1);
+    an_copy(nc, t + l - 1, dn + 1);
+    qa = q + an_div_appr(qp, t + l - 1, dn + 1, sp + l, h);
+    if (LIKELY(qa <= 1 && ((qp[1] & 1) || qp[0] >= AN_APPR_ERR + 4))) {
+      an_rshift(sp, qp + 1, l, 1);
+      sp[l - 1] |= qa << (LB - 1);
+      TMP_FREE;
+      return;
+    }
+    an_copy(t + l - 1, nc, dn + 1);
+  }
+  q += an_div_qr_norm(qp, t + l - 1, dn + 1, sp + l, h);
+  if (UNLIKELY(q > 1)) { Fi(l, sp[i] = LMAX);  TMP_FREE;  return; }
+  an_rshift(sp, qp + 1, l, 1);
+  sp[l - 1] |= q << (LB - 1);
+  if (LIKELY((qp[0] >> 2) | (qp[1] & 1) | (sp[0] & mask))) {
+    TMP_FREE;  return;
+  }
+  w = qp[0];
+  t[l - 1 + h] = an_addmul_1(t + l - 1, sp + l, h, w);
+  sq = TMP_LIMBS(2 * l);
+  an_sqr(sq, sp, l);
+  if (an_zero_p(t + 2 * l, dn - 2 * l) && an_cmp(t, sq, 2 * l) < 0)
+    an_sub_1(sp, sp, dn, 1);
+  TMP_FREE;
+}
+
 static sz sqrtrem_2(lp s, lp rem, limb a1, limb a0) {
   int c = arb_clz(a1) / 2;
   limb r0, rh, x;
@@ -175,6 +212,12 @@ sz an_sqrtrem(lp s, lp rem, clp a, sz n) {
   if (c) an_lshift(t + i, a, n, (unsigned) (2 * c));
   else an_copy(t + i, a, n);
   sh = (unsigned) c + (n & 1 ? HB : 0);
+  if (!rem && n >= an_k.sqrt_root && tn != 4) {
+    dc_sqrt(s, t, tn, ((limb) 1 << sh) - 1, sc);
+    if (sh) an_rshift(s, s, tn, sh);
+    TMP_FREE;
+    return 0;
+  }
   if (!sh) {
     rl = dc_sqrtrem(s, t, tn, 0, sc);
     if (rem) { an_copy(rem, t, tn);  rem[tn] = rl;  rn = an_norm(rem, tn + 1); }

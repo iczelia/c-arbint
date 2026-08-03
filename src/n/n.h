@@ -65,7 +65,7 @@ typedef struct {
   sz mul2, mul3, mul4, mulfft;
   sz sqr2, sqr3, sqr4, sqrfft;
   sz div_dc, div_mu, div_muh, divq_sb, inv_newton;
-  sz gcd_dc, gcdext_dc, sqrt_dc, divq_appr, str_dc;
+  sz gcd_dc, gcdext_dc, sqrt_dc, sqrt_root, sqrt_appr, divq_appr, str_dc;
   sz bdiv_dc;
   sz sb_comp;
   int tier;
