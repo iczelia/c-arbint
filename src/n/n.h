@@ -319,6 +319,7 @@ void an_gcdext(lp g, sz * gn, lp s, sd * sn, clp a, sz an, clp b, sz bn);
 
 /*  a[n - 1] != 0.  rem may be NULL.  Returns the size of rem.  */
 sz an_sqrtrem(lp s, lp rem, clp a, sz n);
+int an_perfect_square_p(clp a, sz n);
 
 sz an_get_str(char * s, int base, const char * tab, lp a, sz n);
 /*  s holds digit values, not characters.  */

@@ -70,3 +70,10 @@ void az_sqrtrem(az_ptr r, az_ptr rem, az_srcptr a) {
   if (r == rem) { sqrtrem(NULL, rem, a);  return; }
   sqrtrem(r, rem, a);
 }
+
+int az_perfect_square_p(az_srcptr a) {
+  ptrdiff_t n = a->n;
+  if (n <= 0) return !n;
+  if (!((UINT64_C(0x0202021202030213) >> (a->d[0] & 63)) & 1)) return 0;
+  return an_perfect_square_p(a->d, (sz) n);
+}

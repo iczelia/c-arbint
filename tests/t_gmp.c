@@ -167,6 +167,7 @@ int main(void) {
     az_abs(x, a);  mpz_abs(X, A);
     az_sqrtrem(q, r, x);  mpz_sqrtrem(Q, R, X);  SAME(q, Q, "sqrt %zu", an);  SAME(r, R, "sqrtrem");
     az_sqr(y, q);  mpz_mul(Y, Q, Q);
+    CHECK(az_perfect_square_p(y) && az_perfect_square_p(x) == mpz_perfect_square_p(X));
 
     az_gcd(x, a, b);  mpz_gcd(X, A, B);  SAME(x, X, "gcd %zu %zu", an, bn);
     az_mul(y, a, c);  az_mul(d, b, c);  to_mpz(Y, y);  to_mpz(D, d);
@@ -230,8 +231,29 @@ int main(void) {
   }
 
   for (it = 0; it < 300; it++) {
-    unsigned long n = (unsigned long) (az_rand_u64(&g) % (it < 250 ? 200 : it < 296 ? 5000 : 300000));
+    unsigned long n = (unsigned long) (az_rand_u64(&g) % (it < 250 ? 200 : it < 296 ? 5000 : 300000)), m = 1 + n % 7;
     az_set_i64(y, -(int64_t) n);  mpz_set_si(Y, -(long) n);
+  }
+  { static const size_t far[] = { 200, 257, 400, 701, 1200, 2500 };
+    size_t n, nb = sizeof far / sizeof far[0], j;
+    for (n = 1; n < 130 + nb; n++) {
+      size_t m = n < 130 ? n : far[n - 130];
+      for (j = 0; j < 12; j++) {
+        if (j < 4) { t_rand(a, &g, m, 0);  az_abs(a, a); }
+        else {
+          t_rand(b, &g, (m + 1) / 2, 0);  az_abs(b, b);
+          if (j & 1) az_tdiv_q_2exp(b, b, az_rand_u64(&g) % 64);
+          az_sqr(a, b);
+          if (j % 3 == 0 && az_sgn(a)) az_sub_u64(a, a, 1);
+          else if (j % 3 == 1) { az_add(a, a, b);  az_add(a, a, b); }
+        }
+        to_mpz(A, a);
+        az_sqrt(x, a);  mpz_sqrt(X, A);  SAME(x, X, "sqrt root %zu %zu", m, j);
+        az_set(y, a);  az_sqrt(y, y);  SAME(y, X, "sqrt root aliased %zu", m);
+        az_sqrtrem(q, r, a);  mpz_sqrtrem(Q, R, A);  SAME(q, Q, "sqrtrem %zu", m);  SAME(r, R, "sqrtrem r %zu %zu", m, j);
+        CHECK(az_perfect_square_p(a) == mpz_perfect_square_p(A));
+      }
+    }
   }
   { size_t dl, ql, j;
     for (dl = 2; dl <= 90; dl += 1 + dl / 8)
