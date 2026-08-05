@@ -7,3 +7,53 @@ Report issues to Kamila Szewczyk <k@iczelia.net>. The project is hosted at
 <https://github.com/iczelia/c-arbint>.
 
 ![AGPLv3](contrib/agplv3.png)
+
+## Library
+
+The API is in `src/arbint.h`. Integers have type `az_t`, which is used like
+`mpz_t` in GNU MP.
+
+```c
+#include <arbint.h>
+
+az_t a, b;
+az_init(a);  az_init(b);
+az_set_str(a, "123456789012345678901234567890", 10);
+az_pow_u64(b, a, 20);
+az_out_str(stdout, 10, b);
+az_clears(a, b, NULL);
+```
+
+- An output may be the same object as an input.
+- Division by zero and running out of memory call the error handler, which
+  prints a message and aborts. Use `az_set_error_handler` to replace it.
+- `az_set_memory_functions` replaces `malloc`, `realloc` and `free`.
+- Threads may share objects that no thread writes.
+
+Link with `pkg-config`:
+
+```sh
+cc file.c $(pkg-config --cflags --libs c-arbint)
+```
+
+## Installation
+
+```sh
+./configure
+make
+make check
+sudo make install
+```
+
+The library uses C99.
+
+| Configure option | Effect |
+| --- | --- |
+| `--with-gmp=PREFIX` | Test and benchmark against the GNU MP at PREFIX |
+| `--disable-asm` | Build the portable kernels only |
+| `--enable-sanitizers` | Enable ASan and UBSan |
+
+Run `./bootstrap` first when building from a Git checkout. It requires autoconf
+and automake.
+
+Limbs have 32 bits on 32-bit targets.
