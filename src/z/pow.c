@@ -190,6 +190,248 @@ void az_sqrtrem(az_ptr r, az_ptr rem, az_srcptr a) {
   sqrtrem(r, rem, a);
 }
 
+static sz pow_n(lp r, lp t, clp b, sz bn, u64 e) {
+  lp x = r;
+  sz rn = bn;
+  int i;
+  if (e == 2) { an_sqr(r, b, bn);  return an_norm(r, 2 * bn); }
+  an_copy(x, b, bn);
+  for (i = arb_ilog2(e) - 1; i >= 0; i--) {
+    an_sqr(t, x, rn);
+    rn = an_norm(t, 2 * rn);
+    if (!((e >> i) & 1)) SWAP(lp, x, t);
+    else if (bn == 1) {
+      t[rn] = an_mul_1(t, t, rn, b[0]);  rn += t[rn] != 0;  SWAP(lp, x, t);
+    } else {
+      if (rn >= bn) an_mul(x, t, rn, b, bn);
+      else an_mul(x, b, bn, t, rn);
+      rn = an_norm(x, rn + bn);
+    }
+  }
+  if (x != r) an_copy(r, x, rn);
+  return rn;
+}
+
+static sz shr_bits(lp r, clp a, sz an, u64 b) {
+  sz w = (sz) (b / LB);
+  unsigned c = (unsigned) (b % LB);
+  if (w >= an) return 0;
+  if (c) an_rshift(r, a + w, an - w, c);
+  else an_copy(r, a + w, an - w);
+  return an_norm(r, an - w);
+}
+
+static sz shl_bits(lp r, clp a, sz an, u64 b) {
+  sz w = (sz) (b / LB);
+  unsigned c = (unsigned) (b % LB);
+  if (!an) return 0;
+  an_zero(r, w);
+  if (!c) { an_copy(r + w, a, an);  return an + w; }
+  r[an + w] = an_lshift(r + w, a, an, c);
+  return an + w + (r[an + w] != 0);
+}
+
+static u64 nbits_n(clp a, sz an) {
+  return an ? (u64) an * LB - (u64) arb_clz(a[an - 1]) : 0;
+}
+
+static sz root_up_n(lp x, clp a, sz an, u64 k) {
+  u64 nb = nbits_n(a, an), g = (u64) arb_ilog2(k) + 6, S[64], h[64],
+    R = (nb - 1) / k + 1, R0 = R, B = 46;
+  int L = 0, j;
+  sz xn, cap, pn, qn, tn, yn;
+  lp y, p, t, q, d, z;
+  TMP_DECL;
+  S[0] = 0;
+#if LDBL_MANT_DIG == 64
+  if (k <= 256) B = 58;
+#endif
+  while (R > B) {
+    h[L] = R > g + 2 ? (R - g) / 2 : 1;
+    S[L + 1] = S[L] + h[L];
+    L++;
+    R = (nb - k * S[L] - 1) / k + 1;
+  }
+  { u64 e = nb - k * S[L];
+    unsigned c = (unsigned) arb_clz(a[an - 1]);
+    double f;
+#if LB == 64
+    u64 top = a[an - 1] << c;
+    if (c && an > 1) top |= a[an - 2] >> (LB - c);
+#else
+    u64 top = (u64) a[an - 1] << (32 + c);
+    if (an > 1) top |= (u64) a[an - 2] << c;
+    if (c && an > 2) top |= a[an - 3] >> (LB - c);
+#endif
+    f = ldexp(pow(ldexp((double) top, (int) (e % k) - 64), 1.0 / (double) k),
+              (int) (e / k));
+#if LDBL_MANT_DIG == 64
+    if (R > 46) {
+      long double A = ldexpl((long double) top, (int) e - 64),
+     x0 = floorl((long double) f + 0.5L), w = 1, b = x0;
+      u64 m = k - 1;
+      while (m) {
+        if (m & 1) w *= b;
+        m >>= 1;
+        if (m) b *= b;
+      }
+      xn = z_u64(x, (u64) floorl(x0 - (w * x0 - A) / ((long double) k * w) +
+                                 0.125L));
+    } else
+#endif
+    xn = z_u64(x, (u64) floor(f + 0.0625));
+  }
+  if (!L) return xn;
+  TMP_MARK;
+  cap = (sz) (((k - 1) * (R0 + 2)) / LB) + 4;
+  y = TMP_LIMBS(R0 / LB + 4);  p = TMP_LIMBS(cap);
+  t = TMP_LIMBS(MAX(cap, an + 1));
+  d = TMP_LIMBS(R0 / LB + 4);  q = TMP_LIMBS(an + 2);
+  z = TMP_LIMBS(cap + R0 / LB + 8);
+  for (j = L - 1; j >= 0; j--) {
+    u64 kh = (k - 1) * h[j], C, cw, s1 = 0, yb, top;
+    i64 sh;
+    sz zn, en, wn;
+    clp ps;
+    limb c;
+    an_copy(y, x, xn);
+    c = an_add_1(y, y, xn, 1);
+    yn = xn;
+    if (c) y[yn++] = c;
+    pn = pow_n(p, t, y, yn, k - 1);
+    cw = nbits_n(p, pn);
+    cw = cw > h[j] + g + 8 ? cw - (h[j] + g + 8) : 0;
+    C = cw + kh;
+    wn = shr_bits(d, p, pn, cw);
+    c = an_mul_1(d, d, wn, (limb) k);
+    if (c) d[wn++] = c;
+    if (cw) { c = an_add_1(d, d, wn, (limb) k);  if (c) d[wn++] = c; }
+    yb = nbits_n(y, yn);
+    top = C + h[j] + 1;
+    if (top > k * h[j] + yb) s1 = top - k * h[j] - yb;
+    if (s1 >= nbits_n(p, pn)) s1 = 0;
+    ps = p;  tn = pn;
+    if (s1) { tn = shr_bits(t, p, pn, s1);  ps = t; }
+    if (tn >= yn) an_mul(z, ps, tn, y, yn);
+    else an_mul(z, y, yn, ps, tn);
+    zn = an_norm(z, tn + yn);
+    sh = (i64) (s1 + k * h[j]) - (i64) C;
+    tn = sh >= 0 ? shl_bits(t, z, zn, (u64) sh) : shr_bits(t, z, zn, (u64) -sh);
+    qn = shr_bits(q, a, an, k * S[j] + C);
+    en = 0;
+    if (an_cmp2(t, tn, q, qn) > 0) {
+      an_sub(t, t, tn, q, qn);
+      an_sub_1(t, t, tn, 1);
+      en = an_norm(t, tn);
+    }
+    if (en >= wn) {
+      qn = en - wn + 1;
+      an_div_q(z, t, en, d, wn);
+      qn = an_norm(z, qn);
+    } else qn = 0;
+    xn = shl_bits(x, y, yn, h[j]);
+    if (qn) an_sub(x, x, xn, z, qn);
+    an_sub_1(x, x, xn, 1);
+    xn = an_norm(x, xn);
+  }
+  TMP_FREE;
+  return xn;
+}
+
+#if ARB_DLIMB && LB == 64
+static dlimb pow_sat(limb x, u64 k) {
+  dlimb p = 1, m = ~(dlimb) 0;
+  for (; k; k--) {
+    if (x && p > m / x) return m;
+    p *= x;
+  }
+  return p;
+}
+#endif
+
+static int root_any(az_ptr r, az_ptr rem, az_srcptr a, u64 k) {
+  sz n = ZN(a), xn, pn, cap;
+  int neg = ZNEG(a), c;
+  lp x, p, t;
+  TMP_DECL;
+  if (!n) { if (r) r->n = 0;  if (rem) rem->n = 0;  return 1; }
+#if ARB_DLIMB && LB == 64
+  if (n <= 2) {
+    dlimb v = n == 2 ? (dlimb) a->d[1] << 64 | a->d[0] : a->d[0], q;
+    limb y = (limb) (pow((double) v, 1.0 / (double) k) + 0.5);
+    while ((q = pow_sat(y, k)) > v) y--;
+    for (;;) {
+      dlimb q1 = pow_sat(y + 1, k);
+      if (q1 > v) break;
+      y++;  q = q1;
+    }
+    c = v == q;
+    if (rem) {
+      v -= q;
+      z_need(rem, 2);
+      rem->d[0] = (limb) v;  rem->d[1] = (limb) (v >> 64);
+      z_fix(rem, 2, neg);
+    }
+    if (r) { az_set_u64(r, y);  if (neg) r->n = -r->n; }
+    return c;
+  }
+#endif
+  TMP_MARK;
+  cap = n + (sz) k + 3;
+  x = TMP_LIMBS(cap);  p = TMP_LIMBS(cap);  t = TMP_LIMBS(cap);
+  if (k >= nbits_n(a->d, n)) { x[0] = 1;  xn = 1; }
+  else if (!rem && n > 2 * (sz) k) {
+    xn = shl_bits(t, a->d, n, 16 * k);
+    xn = root_up_n(x, t, xn, k);
+    c = (x[0] & 0xffff) < 2;
+    an_rshift(x, x, xn, 16);
+    xn = an_norm(x, xn);
+    if (!c) {
+      if (r) z_setmag(r, x, xn, neg);
+      TMP_FREE;
+      return 0;
+    }
+    c = an_add_1(x, x, xn, 1);
+    if (c) x[xn++] = c;
+  } else xn = root_up_n(x, a->d, n, k);
+  for (;;) {
+    pn = pow_n(p, t, x, xn, k);
+    c = an_cmp2(p, pn, a->d, n);
+    if (c <= 0) break;
+    an_sub_1(x, x, xn, 1);
+    xn = an_norm(x, xn);
+  }
+  if (rem) {
+    an_sub(p, a->d, n, p, pn);
+    z_setmag(rem, p, n, neg);
+  }
+  if (r) z_setmag(r, x, xn, neg);
+  TMP_FREE;
+  return c == 0;
+}
+
+int az_root(az_ptr r, az_srcptr a, u64 k) {
+  az_t p;
+  int exact;
+  if (!k) arb_fatal("az_root: k = 0");
+  if (ZNEG(a) && !(k & 1)) arb_fatal("az_root: even root of a negative number");
+  if (k == 1 || !a->n) { az_set(r, a);  return 1; }
+  if (k > 2) return root_any(r, NULL, a, k);
+  az_init(p);
+  az_sqrtrem(r, p, a);
+  exact = p->n == 0;
+  az_clear(p);
+  return exact;
+}
+
+void az_rootrem(az_ptr r, az_ptr rem, az_srcptr a, u64 k) {
+  if (!k) arb_fatal("az_root: k = 0");
+  if (ZNEG(a) && !(k & 1)) arb_fatal("az_root: even root of a negative number");
+  if (k == 1) { az_set(r, a);  rem->n = 0;  return; }
+  if (k == 2) { az_sqrtrem(r, rem, a);  return; }
+  root_any(r, rem, a, k);
+}
+
 int az_perfect_square_p(az_srcptr a) {
   ptrdiff_t n = a->n;
   if (n <= 0) return !n;
