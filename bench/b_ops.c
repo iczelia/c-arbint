@@ -191,6 +191,7 @@ int main(int argc, char ** argv) {
       OP("perfsq", sink += (uint64_t) az_perfect_square_p(a), sink += (uint64_t) mpz_perfect_square_p(A));
       az_sqr(s, a);  to_mpz(S, s);
       OP("perfsq_y", sink += (uint64_t) az_perfect_square_p(s), sink += (uint64_t) mpz_perfect_square_p(S));
+      if (n <= 3000) OP("pow_u64", az_pow_u64(r, a, 7), mpz_pow_ui(R, A, 7));
       if (n <= 10000) OP("lcm", az_lcm(r, RA_, RB_), mpz_lcm(R, GA_, GB_));
       az_clears(w1, w2, h, nb, na, NULL);  mpz_clears(W1, W2, H, NB, NA, NULL);
     }

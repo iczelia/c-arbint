@@ -232,7 +232,9 @@ int main(void) {
 
   for (it = 0; it < 300; it++) {
     unsigned long n = (unsigned long) (az_rand_u64(&g) % (it < 250 ? 200 : it < 296 ? 5000 : 300000)), m = 1 + n % 7;
+    unsigned long kk = (unsigned long) (az_rand_u64(&g) % (n + 2));
     az_set_i64(y, -(int64_t) n);  mpz_set_si(Y, -(long) n);
+    az_u64_pow_u64(x, n, kk % 300);  mpz_ui_pow_ui(X, n, kk % 300);  SAME(x, X, "ui_pow_ui");
   }
   { static const size_t far[] = { 200, 257, 400, 701, 1200, 2500 };
     size_t n, nb = sizeof far / sizeof far[0], j;
