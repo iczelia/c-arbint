@@ -168,6 +168,16 @@ int main(void) {
     az_sqrtrem(q, r, x);  mpz_sqrtrem(Q, R, X);  SAME(q, Q, "sqrt %zu", an);  SAME(r, R, "sqrtrem");
     az_sqr(y, q);  mpz_mul(Y, Q, Q);
     CHECK(az_perfect_square_p(y) && az_perfect_square_p(x) == mpz_perfect_square_p(X));
+    if (an < 40) {
+      uint64_t kk = 2 + az_rand_u64(&g) % 7;
+      int e1, e2;
+      e1 = az_root(q, a, kk | (az_sgn(a) < 0));  e2 = mpz_root(Q, A, kk | (az_sgn(a) < 0));
+      SAME(q, Q, "root %llu", (unsigned long long) kk);  CHECK(!e1 == !e2);
+      az_rootrem(q, r, x, kk);  mpz_rootrem(Q, R, X, kk);  SAME(q, Q, "rootrem");  SAME(r, R, "rootrem r");
+      CHECK(az_perfect_power_p(a) == mpz_perfect_power_p(A));
+      az_pow_u64(y, a, kk);
+      CHECK(az_perfect_power_p(y));
+    }
 
     az_gcd(x, a, b);  mpz_gcd(X, A, B);  SAME(x, X, "gcd %zu %zu", an, bn);
     az_mul(y, a, c);  az_mul(d, b, c);  to_mpz(Y, y);  to_mpz(D, d);

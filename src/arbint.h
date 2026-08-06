@@ -178,6 +178,7 @@ AZ_API void az_sqrtrem(az_ptr r, az_ptr rem, az_srcptr a);
 AZ_API int az_root(az_ptr r, az_srcptr a, uint64_t k);
 AZ_API void az_rootrem(az_ptr r, az_ptr rem, az_srcptr a, uint64_t k);
 AZ_API int az_perfect_square_p(az_srcptr a);
+AZ_API int az_perfect_power_p(az_srcptr a);
 
 AZ_API void az_gcd(az_ptr g, az_srcptr a, az_srcptr b);
 AZ_API uint64_t az_gcd_u64(az_ptr g, az_srcptr a, uint64_t b);

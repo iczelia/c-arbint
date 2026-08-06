@@ -438,3 +438,17 @@ int az_perfect_square_p(az_srcptr a) {
   if (!((UINT64_C(0x0202021202030213) >> (a->d[0] & 63)) & 1)) return 0;
   return an_perfect_square_p(a->d, (sz) n);
 }
+
+int az_perfect_power_p(az_srcptr a) {
+  sz n = ZN(a);
+  int res = 0;
+  u64 k, bits;
+  az_t r;
+  if (!n || (n == 1 && a->d[0] == 1)) return 1;
+  if (az_perfect_square_p(a)) return 1;
+  bits = nbits_n(a->d, n);
+  az_init(r);
+  for (k = 3; k < bits && !res; k += 2) res = az_root(r, a, k);
+  az_clear(r);
+  return res;
+}
