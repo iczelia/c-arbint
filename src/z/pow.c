@@ -439,16 +439,395 @@ int az_perfect_square_p(az_srcptr a) {
   return an_perfect_square_p(a->d, (sz) n);
 }
 
+static const u8 pp_q[53] = {
+  3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73,
+  79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157,
+  163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239,
+  241, 251
+};
+
+static const u64 pp_inv[53] = {
+  UINT64_C(0xaaaaaaaaaaaaaaab), UINT64_C(0xcccccccccccccccd),
+  UINT64_C(0x6db6db6db6db6db7), UINT64_C(0x2e8ba2e8ba2e8ba3),
+  UINT64_C(0x4ec4ec4ec4ec4ec5), UINT64_C(0xf0f0f0f0f0f0f0f1),
+  UINT64_C(0x86bca1af286bca1b), UINT64_C(0xd37a6f4de9bd37a7),
+  UINT64_C(0x34f72c234f72c235), UINT64_C(0xef7bdef7bdef7bdf),
+  UINT64_C(0x14c1bacf914c1bad), UINT64_C(0x8f9c18f9c18f9c19),
+  UINT64_C(0x82fa0be82fa0be83), UINT64_C(0x51b3bea3677d46cf),
+  UINT64_C(0x21cfb2b78c13521d), UINT64_C(0xcbeea4e1a08ad8f3),
+  UINT64_C(0x4fbcda3ac10c9715), UINT64_C(0xf0b7672a07a44c6b),
+  UINT64_C(0x193d4bb7e327a977), UINT64_C(0x7e3f1f8fc7e3f1f9),
+  UINT64_C(0x9b8b577e613716af), UINT64_C(0xa3784a062b2e43db),
+  UINT64_C(0xf47e8fd1fa3f47e9), UINT64_C(0xa3a0fd5c5f02a3a1),
+  UINT64_C(0x3a4c0a237c32b16d), UINT64_C(0xdab7ec1dd3431b57),
+  UINT64_C(0x77a04c8f8d28ac43), UINT64_C(0xa6c0964fda6c0965),
+  UINT64_C(0x90fdbc090fdbc091), UINT64_C(0x7efdfbf7efdfbf7f),
+  UINT64_C(0x03e88cb3c9484e2b), UINT64_C(0xe21a291c077975b9),
+  UINT64_C(0x3aef6ca970586723), UINT64_C(0xdf5b0f768ce2cabd),
+  UINT64_C(0x6fe4dfc9bf937f27), UINT64_C(0x5b4fe5e92c0685b5),
+  UINT64_C(0x1f693a1c451ab30b), UINT64_C(0x8d07aa27db35a717),
+  UINT64_C(0x882383b30d516325), UINT64_C(0xed6866f8d962ae7b),
+  UINT64_C(0x3454dca410f8ed9d), UINT64_C(0x1d7ca632ee936f3f),
+  UINT64_C(0x70bf015390948f41), UINT64_C(0xc96bdb9d3d137e0d),
+  UINT64_C(0x2697cc8aef46c0f7), UINT64_C(0xc0e8f2a76e68575b),
+  UINT64_C(0x687763dfdb43bb1f), UINT64_C(0x1b10ea929ba144cb),
+  UINT64_C(0x1d10c4c0478bbced), UINT64_C(0x63fb9aeb1fdcd759),
+  UINT64_C(0x64afaa4f437b2e0f), UINT64_C(0xf010fef010fef011),
+  UINT64_C(0x28cbfbeb9a020a33)
+};
+
+static const u64 pp_lim[53] = {
+  UINT64_C(0x5555555555555555), UINT64_C(0x3333333333333333),
+  UINT64_C(0x2492492492492492), UINT64_C(0x1745d1745d1745d1),
+  UINT64_C(0x13b13b13b13b13b1), UINT64_C(0x0f0f0f0f0f0f0f0f),
+  UINT64_C(0x0d79435e50d79435), UINT64_C(0x0b21642c8590b216),
+  UINT64_C(0x08d3dcb08d3dcb08), UINT64_C(0x0842108421084210),
+  UINT64_C(0x06eb3e45306eb3e4), UINT64_C(0x063e7063e7063e70),
+  UINT64_C(0x05f417d05f417d05), UINT64_C(0x0572620ae4c415c9),
+  UINT64_C(0x04d4873ecade304d), UINT64_C(0x0456c797dd49c341),
+  UINT64_C(0x04325c53ef368eb0), UINT64_C(0x03d226357e16ece5),
+  UINT64_C(0x039b0ad12073615a), UINT64_C(0x0381c0e070381c0e),
+  UINT64_C(0x033d91d2a2067b23), UINT64_C(0x03159721ed7e7534),
+  UINT64_C(0x02e05c0b81702e05), UINT64_C(0x02a3a0fd5c5f02a3),
+  UINT64_C(0x0288df0cac5b3f5d), UINT64_C(0x027c45979c95204f),
+  UINT64_C(0x02647c69456217ec), UINT64_C(0x02593f69b02593f6),
+  UINT64_C(0x0243f6f0243f6f02), UINT64_C(0x0204081020408102),
+  UINT64_C(0x01f44659e4a42715), UINT64_C(0x01de5d6e3f8868a4),
+  UINT64_C(0x01d77b654b82c339), UINT64_C(0x01b7d6c3dda338b2),
+  UINT64_C(0x01b2036406c80d90), UINT64_C(0x01a16d3f97a4b01a),
+  UINT64_C(0x01920fb49d0e228d), UINT64_C(0x01886e5f0abb0499),
+  UINT64_C(0x017ad2208e0ecc35), UINT64_C(0x016e1f76b4337c6c),
+  UINT64_C(0x016a13cd15372904), UINT64_C(0x01571ed3c506b39a),
+  UINT64_C(0x015390948f40feac), UINT64_C(0x014cab88725af6e7),
+  UINT64_C(0x0149539e3b2d066e), UINT64_C(0x013698df3de07479),
+  UINT64_C(0x0125e22708092f11), UINT64_C(0x0120b470c67c0d88),
+  UINT64_C(0x011e2ef3b3fb8744), UINT64_C(0x0119453808ca29c0),
+  UINT64_C(0x0112358e75d30336), UINT64_C(0x010fef010fef010f),
+  UINT64_C(0x0105197f7d734041)
+};
+
+static const u8 pp_ix[128] = {
+  0, 1, 2, 3, 0, 4, 5, 0, 6, 7, 0, 8, 0, 0, 9, 10, 0, 0, 11, 0, 12, 13,
+  0, 14, 0, 0, 15, 0, 0, 16, 17, 0, 0, 18, 0, 19, 20, 0, 0, 21, 0, 22, 0, 0,
+  23, 0, 0, 0, 24, 0, 25, 26, 0, 27, 28, 0, 29, 0, 0, 0, 0, 0, 0, 30, 0, 31,
+  0, 0, 32, 33, 0, 0, 0, 0, 34, 35, 0, 0, 36, 0, 0, 37, 0, 38, 0, 0, 39, 0,
+  0, 40, 41, 0, 0, 0, 0, 42, 43, 0, 44, 45, 0, 0, 0, 0, 0, 46, 0, 0, 0, 0,
+  0, 47, 0, 48, 49, 0, 50, 0, 0, 51, 52, 0, 0, 0, 0, 53, 0, 0
+};
+
+static const u16 pp_l64[54] = {
+  101, 148, 179, 221, 236, 261, 271, 289, 310, 317, 333, 342, 347, 355,
+  366, 376, 379, 388, 393, 396, 403, 408, 414, 422, 426, 427, 431, 433,
+  436, 447, 450, 454, 455, 462, 463, 466, 470, 472, 475, 478, 479, 484,
+  485, 487, 488, 494, 499, 500, 501, 503, 505, 506, 510, 512
+};
+
+#if LB == 64
+static const limb pp_g[] = {
+  UINT64_C(0xe221f97c30e94e1d), UINT64_C(0x6329899ea9f2714b),
+  UINT64_C(0x58edcb4c9ed39c8b), UINT64_C(0x09966ff94fd516fb),
+  UINT64_C(0x3bd7632c1f36eb51), UINT64_C(0x0000000000dc9a05)
+};
+static const u8 pp_ge[] = { 15, 25, 34, 42, 50, 53 };
+static const u8 pp_gi[53] =
+    { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4,
+      5, 5, 5 };
+#else
+static const limb pp_g[] = {
+  0xc0cfd797u, 0x05aa381fu, 0x361592b7u, 0xf64d985du,
+  0x073b5a0du, 0x0f5a0395u, 0x1d43ffddu, 0x323e7003u,
+  0x4e5884b7u, 0x7eb0f0b1u, 0xb72efc93u, 0x000000fbu
+};
+static const u8 pp_ge[] = { 9, 14, 19, 24, 28, 32, 36, 40, 44, 48, 52, 53 };
+static const u8 pp_gi[53] =
+    { 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4,
+      4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 9, 10,
+      10, 10, 10, 11 };
+#endif
+#define PP_NG ((sz) ARRAY_LEN(pp_g))
+
+static u64 pp_pow64(u64 x, u64 k) {
+  u64 y = 1;
+  for (; k; k >>= 1) { if (k & 1) y *= x;  x *= x; }
+  return y;
+}
+
+static u64 pp_powq(u64 r, u64 e, u64 q) {
+  u64 y = 1;
+  if (q < 65536) {
+    u32 a = (u32) r, b = 1, m = (u32) q;
+    for (; e; e >>= 1) { if (e & 1) b = b * a % m;  a = a * a % m; }
+    return b;
+  }
+  for (; e; e >>= 1) { if (e & 1) y = y * r % q;  r = r * r % q; }
+  return y;
+}
+
+static int pp_prime(u64 q) {
+  u64 d;
+  sz i;
+  Fi(53, d = pp_q[i];  if (d * d > q) return 1;  if (q % d == 0) return 0);
+  for (d = 257; d * d <= q; d += 2) if (q % d == 0) return 0;
+  return 1;
+}
+
+static u64 pp_top(clp m, sz mn) {
+  unsigned c = (unsigned) arb_clz(m[mn - 1]);
+#if LB == 64
+  u64 t = m[mn - 1] << c;
+  if (c && mn > 1) t |= m[mn - 2] >> (LB - c);
+#else
+  u64 t = ((u64) m[mn - 1] << 32 | (mn > 1 ? m[mn - 2] : 0)) << c;
+  if (c && mn > 2) t |= m[mn - 3] >> (LB - c);
+#endif
+  return t;
+}
+
+static void pp_mods(u32 * r, const u32 * q, sz nq, clp m, sz mn) {
+  sz i = 0, nw = 0, j, z, pn, tn;
+  lp w, p, t;
+  sz * e;
+  clp u = m;
+  TMP_DECL;
+  TMP_MARK;
+  w = TMP_LIMBS(nq + 1);
+  e = (sz *) TMP_BYTES((nq + 2) * sizeof (sz));
+  e[0] = 0;
+  while (i < nq) {
+    limb v = 1;
+    int bits = 0;
+    while (i < nq && bits + arb_ilog2(q[i]) + 1 <= LB) {
+      v *= q[i];  bits += arb_ilog2(q[i]) + 1;  i++;
+    }
+    w[nw++] = v;  e[nw] = i;
+  }
+  tn = mn;
+  if (nw >= 8 && mn >= 2 * nw) {
+    limb c;
+    p = TMP_LIMBS(nw);  t = TMP_LIMBS(mn + 1);
+    p[0] = w[0];  pn = 1;
+    for (j = 1; j < (sz) nw; j++) {
+      c = an_mul_1(p, p, pn, w[j]);  if (c) p[pn++] = c;
+    }
+    an_tdiv_qr(t + pn, t, m, mn, p, pn);
+    tn = an_norm(t, pn);
+    u = t;
+  }
+  Fj(nw,
+    limb R = !tn ? 0 : tn == 1 ? u[0] % w[j] : an_mod_1(u, tn, w[j]);
+    for (z = e[j]; z < e[j + 1]; z++) r[z] = (u32) (R % q[z]));
+  TMP_FREE;
+}
+
+static int pp_check(clp m, sz mn, clp b, sz bn, u64 k) {
+  sz cap = (sz) (k * nbits_n(b, bn) / LB) + 3, pn;
+  lp p, t;
+  int res;
+  TMP_DECL;
+  TMP_MARK;
+  p = TMP_LIMBS(cap);  t = TMP_LIMBS(cap);
+  pn = pow_n(p, t, b, bn, k);
+  res = pn == mn && !an_cmp(p, m, mn);
+  TMP_FREE;
+  return res;
+}
+
+static void pp_powlo(lp r, clp a, sz n, u64 e, lp t) {
+  int i;
+  an_copy(r, a, n);
+  for (i = arb_ilog2(e) - 1; i >= 0; i--) {
+    an_sqr(t, r, n);
+    if ((e >> i) & 1) an_mullo(r, t, a, n);
+    else an_copy(r, t, n);
+  }
+}
+
+static int pp_exact(clp m, sz mn, u64 f, u64 k) {
+  u64 b = (f - 1) / k + 1, ki = arb_binv((limb) k), r0 = m[0];
+  sz w = (sz) ((b + LB - 1) / LB), st[64], ns = 0, p, np, h, xn, j;
+  lp r, t, u, mm;
+  int i, res;
+  TMP_DECL;
+  for (i = 0; i < 5; i++)
+    r0 = r0 * (k + 1 - z_low64(m, mn) * pp_pow64(r0, k)) * (u64) ki;
+  if (LB == 32) r0 = r0 * (k + 1 - z_low64(m, mn) * pp_pow64(r0, k)) * (u64) ki;
+  TMP_MARK;
+  r = TMP_LIMBS(w);  u = TMP_LIMBS(w);  t = TMP_LIMBS(2 * w);
+  mm = TMP_LIMBS(w);
+  an_copy(mm, m, MIN(mn, w));
+  if (mn < w) an_zero(mm + mn, w - mn);
+  r[0] = (limb) r0;
+  for (p = w; p > 1; p = (p + 1) / 2) st[ns++] = p;
+  p = 1;
+  while (ns) {
+    np = st[--ns];  h = np - p;
+    an_zero(r + p, h);
+    pp_powlo(u, r, np, k, t);
+    an_mullo(u, u, mm, np);
+    Fj(h, u[p + j] = ~u[p + j]);
+    an_add_1(u + p, u + p, h, 1);
+    an_mullo(t, r, u + p, h);
+    an_bdiv_1(r + p, t, h, (limb) k);
+    p = np;
+  }
+  pp_powlo(u, r, w, k - 1, t);
+  an_mullo(r, u, mm, w);
+  if (b % LB) r[w - 1] &= ((limb) 1 << (b % LB)) - 1;
+  xn = an_norm(r, w);
+  res = xn && pp_check(m, mn, r, xn, k);
+  TMP_FREE;
+  return res;
+}
+
+static int pp_long(clp m, sz mn, u64 f, u64 k, const limb * R, int c,
+                   const u32 * xq, const u32 * xr, sz na) {
+  sz i;
+  u64 q, r;
+  for (q = 2 * k + 1; c && q < 256; q += 2 * k) {
+    unsigned j = pp_ix[q >> 1];
+    if (!j) continue;
+    c--;
+    r = R[pp_gi[j - 1]] % q;
+    if (r && pp_powq(r, (q - 1) / k, q) != 1) return 0;
+  }
+  Fi(na,
+    r = xr[i];
+      q = xq[i];
+      if (r && pp_powq(r, (q - 1) / k, q) != 1) return 0);
+  return pp_exact(m, mn, f, k);
+}
+
+static u64 pp_nextk(clp sv, u64 k, u64 n) {
+  for (k += 2; k <= n; k += 2) if (!(sv[k / 2 / LB] >> (k / 2 % LB) & 1))
+    return k;
+  return n + 1;
+}
+
+static int pp_nfilt(u64 k, int c) {
+  int n = 0;
+  u64 q;
+  for (q = 2 * k + 1; n < c && q < 256; q += 2 * k) n += pp_ix[q >> 1] != 0;
+  return n;
+}
+
 int az_perfect_power_p(az_srcptr a) {
-  sz n = ZN(a);
-  int res = 0;
-  u64 k, bits;
-  az_t r;
+  sz n = ZN(a), z, mn, ng, i, j, nk = 0, nq = 0, w;
+  int neg = ZNEG(a), res = 0, stale = 0;
+  u64 s, g, f, ub, km, E, lo, k, fac[64];
+  int nf = 0, fi;
+  limb R[PP_NG];
+  lp m, mt, sv = NULL;
+  u32 * kq = NULL, * xq = NULL, * xr = NULL;
+  u8 * kc = NULL;
+  double l, tol;
+  TMP_DECL;
   if (!n || (n == 1 && a->d[0] == 1)) return 1;
-  if (az_perfect_square_p(a)) return 1;
-  bits = nbits_n(a->d, n);
-  az_init(r);
-  for (k = 3; k < bits && !res; k += 2) res = az_root(r, a, k);
-  az_clear(r);
+  for (z = 0; !a->d[z]; z++) ;
+  s = (u64) z * LB + (u64) arb_ctz(a->d[z]);
+  if (s == 1) return 0;
+  if (z == n - 1 && !(a->d[z] & (a->d[z] - 1))) return !(neg && !(s & (s - 1)));
+  TMP_MARK;
+  mn = n - z;
+  m = TMP_LIMBS(mn);  mt = TMP_LIMBS(mn);
+  if (s % LB) an_rshift(m, a->d + z, mn, (unsigned) (s % LB));
+  else an_copy(m, a->d + z, mn);
+  mn = an_norm(m, mn);
+  g = s;
+  ng = mn * LB <= 128 ? 2 : PP_NG;
+  for (i = 0; i < ng; i++) {
+    R[i] = mn == 1 ? m[0] % pp_g[i] : an_mod_1(m, mn, pp_g[i]);
+    for (j = i ? pp_ge[i - 1] : 0; j < pp_ge[i]; j++) {
+      limb q = pp_q[j];
+      u64 e = 0;
+      if ((u64) R[i] * pp_inv[j] > pp_lim[j]) continue;
+      if ((mn == 1 ? m[0] % (q * q) : an_mod_1(m, mn, q * q)) != 0) goto out;
+      an_divexact_1(m, m, mn, q * q);
+      mn = an_norm(m, mn);
+      e = 2;
+      for (;;) {
+        if (mn == 1 ? m[0] % q : an_divrem_1(mt, m, mn, q)) break;
+        if (mn == 1) m[0] /= q;
+        else an_copy(m, mt, mn);
+        mn = an_norm(m, mn);
+        e++;
+      }
+      while (e) { u64 t = g % e;  g = e;  e = t; }
+      if (g == 1) goto out;
+      if (mn == 1 && m[0] == 1) { res = !(neg && !(g & (g - 1)));  goto out; }
+      stale = 1;
+    }
+  }
+  if (stale) Fi(ng, R[i] = mn == 1 ? m[0] % pp_g[i] : an_mod_1(m, mn, pp_g[i]));
+  f = nbits_n(m, mn);
+  ub = f * 64 / pp_l64[pp_ge[ng - 1]];
+  if (ub < 2) goto out;
+  if (!neg && !(g & 1) && an_perfect_square_p(m, mn)) { res = 1;  goto out; }
+  if (g) {
+    u64 h = g;
+    while (!(h & 1)) h >>= 1;
+    for (k = 3; k * k <= h; k += 2) if (h % k == 0) {
+      fac[nf++] = k;  while (h % k == 0) h /= k;
+    }
+    if (h > 1) fac[nf++] = h;
+  } else {
+    w = (sz) (ub / 2 / LB) + 1;
+    sv = TMP_LIMBS(w);
+    an_zero(sv, w);
+    for (k = 3; k * k <= ub; k += 2)
+      if (!(sv[k / 2 / LB] >> (k / 2 % LB) & 1))
+        for (E = k * k; E <= ub; E += 2 * k) sv[E / 2 / LB] |= (limb)
+          1 << (E / 2 % LB);
+  }
+#define PP_NEXT(k) (g ? (++fi < nf ? fac[fi] : ub + 1) : pp_nextk(sv, k, ub))
+#define PP_FIRST() (fi = -1, PP_NEXT(1))
+  km = MIN(ub, (f - 1) / 46);
+  if (km >= 3) {
+    sz cap = (sz) (g ? (u64) nf : km / 2 + 1), qa;
+    u64 T = (u64) 1 << MIN(16, 6 + 3 * arb_ilog2(mn) / 2);
+    kq = (u32 *) TMP_BYTES((cap + 1) * sizeof (u32));
+    kc = TMP_BYTES(cap + 1);
+    xq = (u32 *) TMP_BYTES((11 * cap + 1) * sizeof (u32));
+    for (k = PP_FIRST(); k <= km; k = PP_NEXT(k)) {
+      u64 t = 1, q;
+      int c = 0, need = 0;
+      while (t < T) { t *= k;  need++; }
+      c = pp_nfilt(k, need);
+      kc[nk] = (u8) c;
+      kq[nk++] = (u32) nq;
+      for (q = 2 * k + 1, need -= c; need > 0; q += 2 * k)
+        if (q > 251 && pp_prime(q)) { xq[nq++] = (u32) q;  need--; }
+    }
+    kq[nk] = (u32) nq;
+    xr = (u32 *) TMP_BYTES((nq + 1) * sizeof (u32));
+    if (nq) pp_mods(xr, xq, nq, m, mn);
+    for (k = PP_FIRST(), qa = 0; k <= km; k = PP_NEXT(k), qa++)
+      if (pp_long(m, mn, f, k, R, kc[qa], xq + kq[qa], xr + kq[qa],
+                  (sz) (kq[qa + 1] - kq[qa]))) {
+        res = 1;  goto out;
+      }
+  }
+  E = f - 1;
+  l = log2(ldexp((double) pp_top(m, mn), -63));
+  lo = z_low64(m, mn);
+  tol = ldexp(1.0, -49);
+  for (k = PP_FIRST(); k <= ub; k = PP_NEXT(k)) {
+    u64 qk = E / k, x;
+    double sc, y, d;
+    if (qk > 45) continue;
+    sc = (double) ((u64) 1 << qk);
+    y = exp2(((double) (E % k) + l) / (double) k) * sc;
+    x = (u64) (y + 0.5);
+    d = y - (double) x;
+    if (d < 0) d = -d;
+    if (d > sc * tol || !(x & 1) || pp_pow64(x, k) != lo) continue;
+    { limb xb[2];
+      if (pp_check(m, mn, xb, z_u64(xb, x), k)) { res = 1;  goto out; }
+    }
+  }
+#undef PP_NEXT
+#undef PP_FIRST
+out:
+  TMP_FREE;
   return res;
 }
