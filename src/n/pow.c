@@ -16,6 +16,24 @@
 #include "n/n.h"
 #include "sys/cpu.h"
 
+void an_redc_c(lp r, lp t, clp m, sz n, limb minv) {
+  sz j;
+  limb cy;
+  Fj(n,
+    limb q = t[j] * minv;
+    t[j] = an_addmul_1(t + j, m, n, q));
+  cy = an_add_n(r, t + n, t, n);
+  if (cy || an_cmp(r, m, n) >= 0) an_sub_n(r, r, m, n);
+}
+
+void an_redcl_c(lp r, lp t, clp m, sz n, limb minv) {
+  sz j;
+  Fj(n,
+    limb q = t[j] * minv;
+    t[j] = an_addmul_1(t + j, m, n, q));
+  if (an_add_n(r, t + n, t, n)) an_sub_n(r, r, m, n);
+}
+
 #if LB == 64
 #define POPC_BYTES(x) do { \
   x -= (x >> 1) & UINT64_C(0x5555555555555555); \

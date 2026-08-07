@@ -48,6 +48,8 @@ typedef struct {
   sz (* wrap_size)(sz n);
   /*  q = t / d mod B^qn, dm = -1 / d mod B.  Destroys t.  */
   void (* bdiv_rows)(lp q, lp t, sz qn, clp d, sz dn, limb dm);
+  void (* redc)(lp r, lp t, clp m, sz n, limb minv);
+  void (* redcl)(lp r, lp t, clp m, sz n, limb minv);
   /*  r = u11 a - u01 b, b = u00 b - u10 a.  r may be a.  */
   void (* mat22)(lp r, clp a, lp b, sz n, const limb * u);
   /*  r = u11 a + u01 b, b = u10 a + u00 b, n + 1 limbs each.  r may be a.  */
@@ -231,6 +233,13 @@ static INLINE void an_sqr(lp r, clp a, sz n) {
 void an_mul_n(lp r, clp a, clp b, sz n);
 /*  The low n limbs of a b.  r may be a or b.  */
 void an_mullo(lp r, clp a, clp b, sz n);
+/*  r = t / B^n mod m, m odd, minv = -1 / m mod B, t < m B^n of 2n limbs.
+    Destroys t.  r apart from t.  */
+#define an_redc(r, t, m, n, minv) an_k.redc((r), (t), (m), (n), (minv))
+void an_redc_c(lp r, lp t, clp m, sz n, limb minv);
+/*  The same with t < B^2n and r < B^n.  */
+#define an_redcl(r, t, m, n, minv) an_k.redcl((r), (t), (m), (n), (minv))
+void an_redcl_c(lp r, lp t, clp m, sz n, limb minv);
 void an_mul_wrap_c(lp r, sz m, clp a, sz an, clp b, sz bn);
 sz an_wrap_size_c(sz m);
 #define an_mul_wrap(r, m, a, an, b, bn) \
