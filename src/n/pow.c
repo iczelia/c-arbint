@@ -34,6 +34,28 @@ void an_redcl_c(lp r, lp t, clp m, sz n, limb minv) {
   if (an_add_n(r, t + n, t, n)) an_sub_n(r, r, m, n);
 }
 
+void an_binv(lp inv, clp a, sz n) {
+  lp t, u;
+  sz k = 1;
+  TMP_DECL;
+  TMP_MARK;
+  t = TMP_LIMBS(2 * n);  u = TMP_LIMBS(2 * n);
+  an_zero(inv, n);
+  inv[0] = arb_binv(a[0]);
+  while (k < n) {
+    sz k2 = MIN(2 * k, n), i;
+    an_zero(u, k2);
+    an_copy(u, a, MIN(k2, n));
+    an_mullo(t, u, inv, k2);
+    Fi(k2, t[i] = ~t[i]);
+    an_add_1(t, t, k2, 3);
+    an_mullo(u, inv, t, k2);
+    an_copy(inv, u, k2);
+    k = k2;
+  }
+  TMP_FREE;
+}
+
 void an_powm_odd_c(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
   limb minv = -arb_binv(m[0]);
   u64 ebits = (u64) en * LB - (u64) arb_clz(e[en - 1]);
@@ -151,6 +173,94 @@ limb an_powm_1(limb b, clp e, sz en, limb m) {
   }
   REDC0(x, 0, x);
   return x;
+}
+
+static void powm_any(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
+  if (mn == 1)
+    r[0] = an_powm_1(bn == 1 ? b[0] : an_mod_1(b, bn, m[0]), e, en, m[0]);
+  else an_k.powm_odd(r, b, bn, e, en, m, mn);
+}
+
+static void powm_2exp(lp r, clp b, sz bn, clp e, sz en, u64 k) {
+  sz rn = (sz) ((k + LB - 1) / LB);
+  u64 ebits = (u64) en * LB - (u64) arb_clz(e[en - 1]), pos;
+  lp x, t, bb;
+  TMP_DECL;
+  if (rn == 1) {
+    limb y = b[0], z = y;
+    for (pos = ebits - 1; pos-- > 0 && z;) {
+      z *= z;  if (an_ebits(e, en, pos, 1)) z *= y;
+    }
+    if (k % LB) z &= ((limb) 1 << (k % LB)) - 1;
+    r[0] = z;
+    return;
+  }
+  TMP_MARK;
+  x = TMP_LIMBS(rn);  t = TMP_LIMBS(2 * rn);  bb = TMP_LIMBS(rn);
+  an_zero(bb, rn);
+  an_copy(bb, b, MIN(bn, rn));
+  an_copy(x, bb, rn);
+  for (pos = ebits - 1; pos-- > 0;) {
+    an_sqr(t, x, rn);
+    an_copy(x, t, rn);
+    if (an_ebits(e, en, pos, 1)) { an_mul_n(t, x, bb, rn);  an_copy(x, t, rn); }
+  }
+  if (k % LB) x[rn - 1] &= ((limb) 1 << (k % LB)) - 1;
+  an_copy(r, x, rn);
+  TMP_FREE;
+}
+
+void an_powm(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
+  u64 tz = 0;
+  sz zl, on, kn;
+  lp mo, r1, r2, mi, t, u;
+  TMP_DECL;
+  en = an_norm(e, en);
+  bn = an_norm(b, bn);
+  if (mn == 1 && m[0] == 1) { r[0] = 0;  return; }
+  if (!en) { an_zero(r, mn);  r[0] = 1;  return; }
+  if (!bn) { an_zero(r, mn);  return; }
+  if (m[0] & 1) { powm_any(r, b, bn, e, en, m, mn);  return; }
+  zl = 0;
+  while (!m[zl]) zl++;
+  tz = (u64) zl * LB + (u64) arb_ctz(m[zl]);
+  TMP_MARK;
+  mo = TMP_LIMBS(mn);
+  if (tz % LB) an_rshift(mo, m + zl, mn - zl, (unsigned) (tz % LB));
+  else an_copy(mo, m + zl, mn - zl);
+  on = an_norm(mo, mn - zl);
+  kn = (sz) ((tz + LB - 1) / LB);
+  r2 = TMP_LIMBS(kn);
+  powm_2exp(r2, b, bn, e, en, tz);
+  if (on == 1 && mo[0] == 1) {
+    an_zero(r, mn);
+    an_copy(r, r2, kn);
+    TMP_FREE;
+    return;
+  }
+  r1 = TMP_LIMBS(on);
+  powm_any(r1, b, bn, e, en, mo, on);
+  mi = TMP_LIMBS(kn);
+  t = TMP_LIMBS(kn + on + 1);
+  u = TMP_LIMBS(2 * kn);
+  { lp mk = TMP_LIMBS(kn), dk = TMP_LIMBS(kn);
+    an_zero(mk, kn);  an_copy(mk, mo, MIN(on, kn));
+    an_binv(mi, mk, kn);
+    an_zero(dk, kn);  an_copy(dk, r1, MIN(on, kn));
+    an_sub_n(dk, r2, dk, kn);
+    an_mullo(u, dk, mi, kn);
+    if (tz % LB) u[kn - 1] &= ((limb) 1 << (tz % LB)) - 1;
+    { sz un = an_norm(u, kn);
+      an_zero(r, mn);
+      if (un) {
+        if (on >= un) an_mul(t, mo, on, u, un);
+        else an_mul(t, u, un, mo, on);
+        an_copy(r, t, MIN(mn, on + un));
+      }
+      an_add(r, r, mn, r1, on);
+    }
+  }
+  TMP_FREE;
 }
 
 #if LB == 64

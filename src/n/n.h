@@ -242,6 +242,8 @@ void an_redc_c(lp r, lp t, clp m, sz n, limb minv);
 /*  The same with t < B^2n and r < B^n.  */
 #define an_redcl(r, t, m, n, minv) an_k.redcl((r), (t), (m), (n), (minv))
 void an_redcl_c(lp r, lp t, clp m, sz n, limb minv);
+/*  inv = 1 / a mod B^n, a odd.  inv apart from a.  */
+void an_binv(lp inv, clp a, sz n);
 void an_mul_wrap_c(lp r, sz m, clp a, sz an, clp b, sz bn);
 sz an_wrap_size_c(sz m);
 #define an_mul_wrap(r, m, a, an, b, bn) \
@@ -339,6 +341,8 @@ sz an_set_str(lp r, const u8 * s, sz len, int base);
 sz an_set_str_text(lp r, const char * s, sz len, int base);
 sz an_sizeinbase(clp a, sz n, int base);
 
+/*  b < m.  */
+void an_powm(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn);
 void an_powm_odd_c(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn);
 static INLINE int an_win_bits(u64 ebits) {
   static const u64 lim[] = { 7, 25, 81, 241, 673, 1793, 4609 };
