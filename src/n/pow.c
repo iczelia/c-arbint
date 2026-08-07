@@ -90,6 +90,69 @@ void an_powm_odd_c(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
   TMP_FREE;
 }
 
+static INLINE limb mulb_mod(limb b, limb m) {
+#if ARB_X64
+  limb q, r;
+  __asm__("divq %4" : "=a" (q), "=d" (r) : "a" ((limb) 0), "d" (b), "rm" (m)
+          : "cc");
+  (void) q;
+  return r;
+#else
+  limb t[2];
+  t[0] = 0;  t[1] = b;
+  return an_mod_1(t, 2, m);
+#endif
+}
+
+#define REDC0(r, u1, u0) do { limb q0_ = (u0) * mi, p1_, p0_, u1_ = (u1); \
+  UMUL(p1_, p0_, q0_, m);  (void) p0_; \
+  (r) = u1_ - p1_ + (u1_ < p1_ ? m : 0); } while (0)
+
+limb an_powm_1(limb b, clp e, sz en, limb m) {
+  limb mi = arb_binv(m), x, tab[32], h, l;
+  u64 ebits = (u64) en * LB - (u64) arb_clz(e[en - 1]), pos = ebits;
+  int w = MIN(an_win_bits(ebits), 6), first = 1;
+  sz tsz = (sz) 1 << (w - 1), i;
+  if (m == 1) return 0;
+  if (b >= m) b %= m;
+  if (!b) return 0;
+  x = tab[0] = mulb_mod(b, m);
+  if (b == 2) {
+    for (pos = ebits - 1; pos-- > 0;) {
+      UMUL(h, l, x, x);  REDC0(x, h, l);
+      if (an_ebits(e, en, pos, 1)) x = x >= m - x ? x - (m - x) : x + x;
+    }
+    REDC0(x, 0, x);
+    return x;
+  }
+  if (tsz > 1) {
+    limb b2;
+    UMUL(h, l, x, x);  REDC0(b2, h, l);
+    for (i = 1; i < tsz; i++) {
+      UMUL(h, l, tab[i - 1], b2);  REDC0(tab[i], h, l);
+    }
+  }
+  while (pos > 0) {
+    int k, z;
+    limb v;
+    if (!an_ebits(e, en, pos - 1, 1)) {
+      UMUL(h, l, x, x);  REDC0(x, h, l);  pos--;  continue;
+    }
+    k = (int) MIN((u64) w, pos);
+    v = an_ebits(e, en, pos - (u64) k, k);
+    z = arb_ctz(v);
+    v >>= z;  k -= z;
+    pos -= (u64) k;
+    if (first) { x = tab[v >> 1];  first = 0; }
+    else {
+      while (k-- > 0) { UMUL(h, l, x, x);  REDC0(x, h, l); }
+      UMUL(h, l, x, tab[v >> 1]);  REDC0(x, h, l);
+    }
+  }
+  REDC0(x, 0, x);
+  return x;
+}
+
 #if LB == 64
 #define POPC_BYTES(x) do { \
   x -= (x >> 1) & UINT64_C(0x5555555555555555); \

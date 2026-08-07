@@ -355,4 +355,6 @@ static INLINE limb an_ebits(clp e, sz en, u64 lo, int k) {
   return v & (((limb) 1 << k) - 1);
 }
 
+limb an_powm_1(limb b, clp e, sz en, limb m);
+
 #endif
