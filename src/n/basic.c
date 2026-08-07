@@ -215,6 +215,10 @@ static void st_redcl(lp r, lp t, clp m, sz n, limb minv) {
   an_init();  an_k.redcl(r, t, m, n, minv);
 }
 
+static void st_powm_odd(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
+  an_init();  an_k.powm_odd(r, b, bn, e, en, m, mn);
+}
+
 static void st_mat22(lp r, clp a, lp b, sz n, const limb * u) {
   an_init();  an_k.mat22(r, a, b, n, u);
 }
@@ -249,9 +253,9 @@ an_kern an_k = {
   st_add_n, st_sub_n, st_mul_1, st_addmul_1, st_submul_1, st_lshift,
   st_rshift, st_mul_bc, st_sqr_bc, st_divrem_1, st_mod_1, st_mul_big,
   st_sqr_big, st_mul_wrap, st_wrap_size, st_bdiv_rows, st_redc, st_redcl,
-  st_mat22, st_mat22a, st_popcount, st_hamdist, st_logic, st_copy, st_cmp,
-  st_sumdiff_n, 24, 80, 200, 1800, 32, 100, 300, 1400, 14, 3000, 6000, 50,
-  150, 100, 90, 200, 5, 8, 3, 32, 120, 4,
+  st_powm_odd, st_mat22, st_mat22a, st_popcount, st_hamdist, st_logic,
+  st_copy, st_cmp, st_sumdiff_n, 24, 80, 200, 1800, 32, 100, 300, 1400, 14,
+  3000, 6000, 50, 150, 100, 90, 200, 5, 8, 3, 32, 120, 4,
   -1,
   { ST4(ST4(st_mul_tab)), st_mul_tab },
   { ST4(ST4(st_sqr_tab)), ST4(st_sqr_tab), ST4(st_sqr_tab), ST4(st_sqr_tab),
@@ -270,6 +274,7 @@ void an_kern_generic(an_kern * k) {
   k->mul_big = an_mul_ssa;  k->sqr_big = an_sqr_ssa;
   k->mul_wrap = an_mul_wrap_ssa;  k->wrap_size = an_wrap_size_ssa;
   k->bdiv_rows = an_bdiv_rows_c;  k->redc = an_redc_c;  k->redcl = an_redcl_c;
+  k->powm_odd = an_powm_odd_c;
   k->mat22 = an_mat22_c;  k->mat22a = an_mat22a_c;
   k->popcount = an_popcount_c;  k->hamdist = an_hamdist_c;
   k->logic = an_logic_c;

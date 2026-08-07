@@ -34,6 +34,62 @@ void an_redcl_c(lp r, lp t, clp m, sz n, limb minv) {
   if (an_add_n(r, t + n, t, n)) an_sub_n(r, r, m, n);
 }
 
+void an_powm_odd_c(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
+  limb minv = -arb_binv(m[0]);
+  u64 ebits = (u64) en * LB - (u64) arb_clz(e[en - 1]);
+  int w = an_win_bits(ebits), i;
+  sz tsz = (sz) 1 << (w - 1);
+  lp tab, t, x, q, num;
+  TMP_DECL;
+  TMP_MARK;
+#define REDC(r, t) an_redcl(r, t, m, mn, minv)
+  tab = TMP_LIMBS(tsz * mn);
+  t = TMP_LIMBS(2 * mn);
+  x = TMP_LIMBS(mn);
+  num = TMP_LIMBS(bn + mn);
+  q = TMP_LIMBS(bn + 1);
+  an_zero(num, mn);
+  an_copy(num + mn, b, bn);
+  an_tdiv_qr(q, tab, num, bn + mn, m, mn);
+  if (tsz > 1) {
+    an_sqr(t, tab, mn);
+    REDC(x, t);
+    for (i = 1; i < (int) tsz; i++) {
+      an_mul_n(t, tab + (i - 1) * mn, x, mn);
+      REDC(tab + i * mn, t);
+    }
+  }
+  { u64 pos = ebits;
+    int first = 1;
+    while (pos > 0) {
+      limb bit = an_ebits(e, en, pos - 1, 1);
+      if (!bit) {
+        an_sqr(t, x, mn);
+        REDC(x, t);
+        pos--;
+        continue;
+      }
+      { int k = (int) MIN((u64) w, pos), z;
+        limb v = an_ebits(e, en, pos - (u64) k, k);
+        z = arb_ctz(v);
+        v >>= z;  k -= z;
+        if (first) { an_copy(x, tab + (v >> 1) * mn, mn);  first = 0; }
+        else {
+          Fi(k, an_sqr(t, x, mn);  REDC(x, t));
+          an_mul_n(t, x, tab + (v >> 1) * mn, mn);
+          REDC(x, t);
+        }
+        pos -= (u64) k;
+      }
+    }
+  }
+  an_copy(t, x, mn);
+  an_zero(t + mn, mn);
+  an_redc(r, t, m, mn, minv);
+#undef REDC
+  TMP_FREE;
+}
+
 #if LB == 64
 #define POPC_BYTES(x) do { \
   x -= (x >> 1) & UINT64_C(0x5555555555555555); \

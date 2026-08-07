@@ -50,6 +50,8 @@ typedef struct {
   void (* bdiv_rows)(lp q, lp t, sz qn, clp d, sz dn, limb dm);
   void (* redc)(lp r, lp t, clp m, sz n, limb minv);
   void (* redcl)(lp r, lp t, clp m, sz n, limb minv);
+  /*  m odd, mn >= 3, r apart from all.  */
+  void (* powm_odd)(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn);
   /*  r = u11 a - u01 b, b = u00 b - u10 a.  r may be a.  */
   void (* mat22)(lp r, clp a, lp b, sz n, const limb * u);
   /*  r = u11 a + u01 b, b = u10 a + u00 b, n + 1 limbs each.  r may be a.  */
@@ -336,5 +338,21 @@ sz an_set_str(lp r, const u8 * s, sz len, int base);
 /*  base <= 10.  */
 sz an_set_str_text(lp r, const char * s, sz len, int base);
 sz an_sizeinbase(clp a, sz n, int base);
+
+void an_powm_odd_c(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn);
+static INLINE int an_win_bits(u64 ebits) {
+  static const u64 lim[] = { 7, 25, 81, 241, 673, 1793, 4609 };
+  int w = 1;
+  while (w <= 7 && ebits > lim[w - 1]) w++;
+  return w;
+}
+
+static INLINE limb an_ebits(clp e, sz en, u64 lo, int k) {
+  sz w = (sz) (lo / LB);
+  unsigned o = (unsigned) (lo % LB);
+  limb v = e[w] >> o;
+  if (o + (unsigned) k > LB && w + 1 < en) v |= e[w + 1] << (LB - o);
+  return v & (((limb) 1 << k) - 1);
+}
 
 #endif
