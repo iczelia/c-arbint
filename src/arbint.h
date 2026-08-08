@@ -172,6 +172,9 @@ AZ_API int az_congruent_p(az_srcptr a, az_srcptr b, az_srcptr m);
 
 AZ_API void az_pow_u64(az_ptr r, az_srcptr b, uint64_t e);
 AZ_API void az_u64_pow_u64(az_ptr r, uint64_t b, uint64_t e);
+/*  m is not 0.  If e is negative, b must be invertible.  0 <= r < |m|.  */
+AZ_API void az_powm(az_ptr r, az_srcptr b, az_srcptr e, az_srcptr m);
+AZ_API void az_powm_u64(az_ptr r, az_srcptr b, uint64_t e, az_srcptr m);
 AZ_API void az_sqrt(az_ptr r, az_srcptr a);
 AZ_API void az_sqrtrem(az_ptr r, az_ptr rem, az_srcptr a);
 /*  k >= 1.  a must not be negative if k is even.  Returns 1 if exact.  */

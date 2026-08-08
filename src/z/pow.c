@@ -136,6 +136,47 @@ void az_u64_pow_u64(az_ptr r, u64 b, u64 e) {
 #endif
 }
 
+void az_powm(az_ptr r, az_srcptr b, az_srcptr e, az_srcptr m) {
+  sz mn = ZN(m), bn = ZN(b), en = ZN(e);
+  lp rp;
+  clp bp = b->d;
+  az_t bb;
+  az_struct am;
+  TMP_DECL;
+  if (!mn) ARB_DIV0();
+  if (mn == 1 && (m->d[0] & 1) && e->n > 0) {
+    limb mv = m->d[0],
+     bv = bn == 1 ? b->d[0] % mv : bn ? an_mod_1(b->d, bn, mv) : 0;
+    if (b->n < 0 && bv) bv = mv - bv;
+    az_set_u64(r, an_powm_1(bv, e->d, en, mv));
+    return;
+  }
+  am = *m;
+  if (am.n < 0) am.n = -am.n;
+  az_init(bb);
+  if (e->n < 0) {
+    if (!az_invert(bb, b, &am)) arb_fatal("az_powm: base not invertible");
+    bp = bb->d;  bn = ZN(bb);
+  } else if (b->n < 0 || an_cmp2(b->d, bn, m->d, mn) >= 0) {
+    az_mod(bb, b, &am);
+    bp = bb->d;  bn = ZN(bb);
+  }
+  TMP_MARK;
+  rp = TMP_LIMBS(mn);
+  if (!bn) {
+    if (!en) { an_zero(rp, mn);  rp[0] = mn > 1 || m->d[0] != 1; }
+    else an_zero(rp, mn);
+  } else an_powm(rp, bp, bn, e->d, en, m->d, mn);
+  z_setmag(r, rp, mn, 0);
+  TMP_FREE;
+  az_clear(bb);
+}
+
+void az_powm_u64(az_ptr r, az_srcptr b, u64 e, az_srcptr m) {
+  Z_U64(t, e);
+  az_powm(r, b, t, m);
+}
+
 static NOINLINE void sqrtrem_any(az_ptr r, az_ptr rem, az_srcptr a) {
   sz n = ZN(a), sn = (n + 1) / 2, rn;
   lp s, t;

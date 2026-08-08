@@ -195,12 +195,57 @@ int main(void) {
       if (i1 && i2) SAME(x, X, "invert");
     }
     CHECK(az_kronecker(a, b) == mpz_kronecker(A, B));
+    if (an <= 30 && bn <= 30 && az_sgn(b)) {
+      az_abs(y, b);  az_add_u64(y, y, 1);  mpz_abs(Y, B);  mpz_add_ui(Y, Y, 1);
+      az_abs(d, c);  to_mpz(D, d);
+      az_powm(x, a, d, y);  mpz_powm(X, A, D, Y);  SAME(x, X, "powm %zu %zu", an, bn);
+      az_powm_u64(x, a, u, y);  mpz_powm(X, A, U, Y);  SAME(x, X, "powm_u64");
+    }
+    { az_set_u64(y, u | 1 | (u2 & 1 ? 1ull << 63 : 0));
+      if (u2 & 2) { az_mul_2exp(y, y, 64);  az_add_u64(y, y, az_rand_u64(&g) | 1); }
+      to_mpz(Y, y);
+      az_abs(d, c);  to_mpz(D, d);
+      az_powm(x, a, d, y);  mpz_powm(X, A, D, Y);  SAME(x, X, "powm small");
+      az_mod(q, a, y);  to_mpz(Q, q);
+      az_powm(x, q, d, y);  mpz_powm(X, Q, D, Y);  SAME(x, X, "powm small reduced");
+      az_powm_u64(x, q, u2, y);  set_u64(T, u2);  mpz_powm(X, Q, T, Y);  SAME(x, X, "powm_u64 small");
+      az_set_u64(q, 2);  mpz_set_ui(Q, 2);
+      az_powm(x, q, d, y);  mpz_powm(X, Q, D, Y);  SAME(x, X, "powm small base 2");
+      if (az_sgn(b) && bn <= 30) { az_powm(x, q, d, b);  mpz_powm(X, Q, D, B);  SAME(x, X, "powm base 2"); }
+    }
     if (it % 64 == 0) {
       size_t mn = 30 + (size_t) (az_rand_u64(&g) % 500);
       az_urandomb(y, &g, mn * AZ_LIMB_BITS);  az_setbit(y, mn * AZ_LIMB_BITS - 1);  az_setbit(y, 0);
       if (u2 & 1) az_clrbit(y, 0);
       to_mpz(Y, y);
+      az_powm_u64(x, a, u, y);  mpz_powm(X, A, U, Y);  SAME(x, X, "powm_u64 %zu", mn);
       az_abs(d, c);  az_mul_2exp(d, d, 3);  az_add_u64(d, d, 5);  to_mpz(D, d);
+      if (mn < 200) { az_powm(x, a, d, y);  mpz_powm(X, A, D, Y);  SAME(x, X, "powm %zu", mn); }
+      az_set(x, y);  az_powm_u64(x, x, u, x);  mpz_powm(X, Y, U, Y);  SAME(x, X, "powm_u64 of m");
+    }
+    if (it % 4 == 0) {
+      size_t mn = 3 + (size_t) (az_rand_u64(&g) % (it % 64 ? 40 : 300));
+      unsigned long cc = u2 % 3 ? 1 + (unsigned long) (u2 >> 33) : 1;
+      uint64_t kb = mn * AZ_LIMB_BITS - (u2 & 4 ? 0 : 1 + (u2 >> 3) % (AZ_LIMB_BITS - 1));
+      if (u2 & 8) cc |= 1;
+      az_set_u64(y, 0);  az_setbit(y, kb);  az_sub_u64(y, y, cc);  to_mpz(Y, y);
+      az_urandomb(q, &g, (az_rand_u64(&g) % (2 * kb)) + 1);
+      if (u & 1) az_neg(q, q);
+      to_mpz(Q, q);
+      az_mod(x, q, y);  mpz_mod(X, Q, Y);  SAME(x, X, "mod 2^%llu - %lu", (unsigned long long) kb, cc);
+      az_tdiv_r(x, q, y);  mpz_tdiv_r(X, Q, Y);  SAME(x, X, "tdiv_r 2^k - c");
+      az_neg(r, y);  az_fdiv_r(x, q, r);  mpz_neg(R, Y);  mpz_fdiv_r(X, Q, R);  SAME(x, X, "fdiv_r -(2^k - c)");
+      az_set(x, q);  az_cdiv_r(x, x, y);  mpz_cdiv_r(X, Q, Y);  SAME(x, X, "cdiv_r 2^k - c aliased");
+      az_set(x, y);  az_mod(x, q, x);  mpz_mod(X, Q, Y);  SAME(x, X, "mod 2^k - c, r = d");
+      az_powm_u64(x, a, u, y);  mpz_powm(X, A, U, Y);  SAME(x, X, "powm_u64 2^%llu - %lu", (unsigned long long) kb, cc);
+      if (mn < 60) {
+        az_abs(d, c);  az_add_u64(d, d, 1);  to_mpz(D, d);
+        az_powm(x, q, d, y);  mpz_powm(X, Q, D, Y);  SAME(x, X, "powm 2^%llu - %lu", (unsigned long long) kb, cc);
+      }
+      if (mn < 20) {
+        az_sub_u64(d, y, 1);  to_mpz(D, d);
+        az_set_u64(x, 3);  az_powm(x, x, d, y);  mpz_set_ui(X, 3);  mpz_powm(X, X, D, Y);  SAME(x, X, "powm 3^(m - 1)");
+      }
     }
 
     az_and(x, a, b);  mpz_and(X, A, B);  SAME(x, X, "and");

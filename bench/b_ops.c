@@ -127,6 +127,7 @@ int main(int argc, char ** argv) {
     if (n <= 10000) OP("gcdext", az_gcdext(r, q, s, RA_, RB_), mpz_gcdext(R, Q, S, GA_, GB_));
     if (n <= 10000) OP("kronecker", sink += (uint64_t) az_kronecker(RA_, RB_), sink += (uint64_t) mpz_kronecker(GA_, GB_));
     if (n <= 1000) OP("invert", az_invert(r, RA_, RB_), mpz_invert(R, GA_, GB_));
+    if (n <= 64) OP("powm", az_powm(r, RA_, RA_, RB_), mpz_powm(R, GA_, GA_, GB_));
     { az_t w1, w2, h, nb, na;
       mpz_t W1, W2, H, NB, NA;
       az_inits(w1, w2, h, nb, na, NULL);  mpz_inits(W1, W2, H, NB, NA, NULL);
@@ -194,6 +195,7 @@ int main(int argc, char ** argv) {
       OP("perfsq_y", sink += (uint64_t) az_perfect_square_p(s), sink += (uint64_t) mpz_perfect_square_p(S));
       if (n <= 1000) OP("perfpow", sink += (uint64_t) az_perfect_power_p(a), sink += (uint64_t) mpz_perfect_power_p(A));
       if (n <= 3000) OP("pow_u64", az_pow_u64(r, a, 7), mpz_pow_ui(R, A, 7));
+      if (n <= 1000) OP("powm_u64", az_powm_u64(r, RA_, 65537, RB_), mpz_powm_ui(R, GA_, 65537, GB_));
       if (n <= 10000) OP("lcm", az_lcm(r, RA_, RB_), mpz_lcm(R, GA_, GB_));
       az_clears(w1, w2, h, nb, na, NULL);  mpz_clears(W1, W2, H, NB, NA, NULL);
     }
