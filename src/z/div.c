@@ -17,6 +17,87 @@
 
 enum { RT = 0, RF = 1, RC = 2, RM = 3 };
 
+#define DIV_PM_MIN 4
+
+static INLINE limb div21q(limb h, limb l, limb d) {
+#if ARB_X64
+  limb q, r;
+  __asm__("divq %4" : "=a" (q), "=d" (r) : "0" (l), "1" (h), "r" (d));
+  (void) r;
+  return q;
+#else
+  limb q, r, di;
+  unsigned s = arb_clz(d);
+  if (s) { h = h << s | l >> (LB - s);  l <<= s;  d <<= s; }
+  di = arb_inv(d);
+  DIV21(q, r, h, l, d, di);
+  (void) r;
+  return q;
+#endif
+}
+
+static NOINLINE void div22(az_ptr q, az_ptr r, az_srcptr n, az_srcptr d,
+                           int mode, int nneg, int qneg) {
+  limb n1 = n->d[1], n0 = n->d[0], d1 = d->d[1], d0 = d->d[0], qh;
+  limb ph, pl, mh, ml, r0, r1, neg, c, qc = 0;
+  unsigned s = arb_clz(d1);
+  int adj;
+  if (!s) qh = n1 > d1 || (n1 == d1 && n0 >= d0);
+  else qh = div21q(n1 >> (LB - s), n1 << s | n0 >> (LB - s),
+                   d1 << s | d0 >> (LB - s));
+  UMUL(ph, pl, qh, d0);
+  UMUL(mh, ml, qh, d1);
+  ml += ph;  mh += ml < ph;
+  r0 = n0 - pl;  c = n0 < pl;
+  r1 = n1 - ml;  neg = mh + (n1 < ml) + (r1 < c);  r1 -= c;
+  while (neg) {
+    r0 += d0;  c = r0 < d0;
+    r1 += c;  neg -= r1 < c;
+    r1 += d1;  neg -= r1 < d1;
+    qh--;
+  }
+  adj = ((mode == RF && qneg) || (mode == RC && !qneg)) && (r0 | r1);
+  if (adj) {
+    qc = !++qh;
+    c = d0 < r0;  r0 = d0 - r0;  r1 = d1 - r1 - c;
+  }
+  if (q) {
+    lp qp = z_room(q, 2);
+    ptrdiff_t m = qc ? 2 : qh ? 1 : 0;
+    qp[0] = qh;  qp[1] = qc;
+    q->n = qneg ? -m : m;
+  }
+  if (r) {
+    lp rp = z_room(r, 2);
+    ptrdiff_t m = r1 ? 2 : r0 ? 1 : 0;
+    rp[0] = r0;  rp[1] = r1;
+    r->n = nneg ^ adj ? -m : m;
+  }
+}
+
+static NOINLINE void div1(az_ptr q, az_ptr r, az_srcptr n, limb d, int mode,
+                          int nneg, int qneg) {
+  sz nn = ZN(n), qn;
+  limb rem;
+  int adj;
+  if (q) {
+    lp qp = z_need(q, nn + 1);
+    rem = an_divrem_1(qp, n->d, nn, d);
+    qn = nn - (qp[nn - 1] == 0);
+    adj = rem && ((mode == RF && qneg) || (mode == RC && !qneg));
+    if (adj) { qp[qn] = an_add_1(qp, qp, qn, 1);  qn += qp[qn] != 0; }
+    q->n = qneg ? -(ptrdiff_t) qn : (ptrdiff_t) qn;
+  } else {
+    rem = nn == 1 ? n->d[0] % d : an_mod_1(n->d, nn, d);
+    adj = rem && ((mode == RF && qneg) || (mode == RC && !qneg));
+  }
+  if (r) {
+    if (adj) rem = d - rem;
+    z_need(r, 1)[0] = rem;
+    r->n = !rem ? 0 : nneg ^ adj ? -1 : 1;
+  }
+}
+
 static NOINLINE void divqr_any(az_ptr q, az_ptr r, az_srcptr n, az_srcptr d,
                                int mode) {
   sz nn = ZN(n), dn = ZN(d), qn;
@@ -25,12 +106,14 @@ static NOINLINE void divqr_any(az_ptr q, az_ptr r, az_srcptr n, az_srcptr d,
   TMP_DECL;
   if (mode == RM) mode = RF;
   if (!dn) ARB_DIV0();
+  if (nn == 2 && dn == 2) { div22(q, r, n, d, mode, nneg, qneg);  return; }
   adj = nn && ((mode == RF && qneg) || (mode == RC && !qneg));
   if (nn < dn && !adj) {
     if (r) az_set(r, n);
     if (q) q->n = 0;
     return;
   }
+  if (dn == 1) { div1(q, r, n, d->d[0], mode, nneg, qneg);  return; }
   TMP_MARK;
   if (nn < dn) {
     rp = TMP_LIMBS(dn);
@@ -50,6 +133,17 @@ static NOINLINE void divqr_any(az_ptr q, az_ptr r, az_srcptr n, az_srcptr d,
     else z_setmag(q, qp, qn, qneg);
     TMP_FREE;
     return;
+  }
+  if (!q && dn >= DIV_PM_MIN && nn <= 2 * dn) {
+    rp = r != d ? (r == n ? r->d : z_room(r, dn)) : TMP_LIMBS(dn);
+    if (an_mod_pm(rp, n->d, nn, d->d, dn)) {
+      adj = mode != RT && (mode == RF) == qneg && !an_zero_p(rp, dn);
+      if (adj) an_sub_n(rp, d->d, rp, dn);
+      if (rp == r->d) z_fix(r, dn, nneg ^ adj);
+      else z_setmag(r, rp, dn, nneg ^ adj);
+      TMP_FREE;
+      return;
+    }
   }
   qp = q && q != n && q != d && q != r ? z_room(q, qn + 1) : TMP_LIMBS(qn + 1);
   rp = r && r != d ? (r == n ? r->d : z_room(r, dn)) : TMP_LIMBS(dn);

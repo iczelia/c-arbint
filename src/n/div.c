@@ -580,6 +580,65 @@ static int mul_exact(clp t, sz tn, clp d, sz dn) {
   return z;
 }
 
+limb an_pm_c(clp d, sz dn) {
+  limb dt = d[dn - 1], c = -d[0];
+  sz i;
+  for (i = 1; i < dn - 1; i++) if (d[i] != LMAX) return 0;
+  return (dt & (dt + 1)) || c >> 31 >> 1 ? 0 : c;
+}
+
+void an_pm_fold(lp r, lp w, sz wn, lp h, clp d, sz dn, limb c) {
+  limb dt = d[dn - 1], cy;
+  unsigned j = (unsigned) (LB - arb_clz(dt)), s = LB - j;
+  sz hn;
+  wn = an_norm(w, wn);
+  if (!s || !(c >> (LB - s))) {
+    limb cs = c << s;
+    while (wn > dn) {
+      hn = wn - dn;
+      cy = an_addmul_1(w, w + dn, hn, cs);
+      w[dn] = an_add_1(w + hn, w + hn, dn - hn, cy);
+      wn = an_norm(w, dn + 1);
+    }
+    if (wn < dn) an_zero(w + wn, dn - wn);
+    while (w[dn - 1] > dt) {
+      limb t = w[dn - 1] >> j;
+      w[dn - 1] &= dt;
+      an_add_1(w, w, dn, t * c);
+    }
+    if (an_cmp(w, d, dn) >= 0) an_sub_n(w, w, d, dn);
+    an_copy(r, w, dn);
+    return;
+  }
+  while (wn > dn || (wn == dn && w[dn - 1] > dt)) {
+    if (j == LB) { hn = wn - dn;  an_copy(h, w + dn, hn); }
+    else { hn = wn - dn + 1;  an_rshift(h, w + dn - 1, hn, j); }
+    hn = an_norm(h, hn);
+    w[dn - 1] &= dt;
+    h[hn] = an_mul_1(h, h, hn, c);
+    hn++;
+    if (hn <= dn) { cy = an_add(w, w, dn, h, hn);  w[dn] = cy;  wn = dn + 1; }
+    else { cy = an_add(w, h, hn, w, dn);  w[hn] = cy;  wn = hn + 1; }
+    wn = an_norm(w, wn);
+  }
+  if (wn < dn) an_zero(w + wn, dn - wn);
+  if (an_cmp(w, d, dn) >= 0) an_sub_n(w, w, d, dn);
+  an_copy(r, w, dn);
+}
+
+int an_mod_pm(lp r, clp n, sz nn, clp d, sz dn) {
+  limb c = an_pm_c(d, dn);
+  lp w, h;
+  TMP_DECL;
+  if (!c) return 0;
+  TMP_MARK;
+  w = TMP_LIMBS(nn + 2);  h = TMP_LIMBS(nn + 2);
+  an_copy(w, n, nn);
+  an_pm_fold(r, w, nn, h, d, dn, c);
+  TMP_FREE;
+  return 1;
+}
+
 int an_divisible(clp n, sz nn, clp d, sz dn) {
   lp t, u;
   int z;

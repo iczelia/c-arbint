@@ -275,6 +275,12 @@ void an_divexact_1(lp q, clp a, sz n, limb d);
 /*  q = a / d mod B^n, d odd.  q may be a.  */
 void an_bdiv_1(lp q, clp a, sz n, limb d);
 int an_divisible(clp n, sz nn, clp d, sz dn);
+/*  d = 2^k - c, 3 <= dn <= nn <= 2 dn.  r may be n.
+    Returns 0 for any other d.  */
+int an_mod_pm(lp r, clp n, sz nn, clp d, sz dn);
+limb an_pm_c(clp d, sz dn);
+/*  Destroys w of wn + 2 limbs.  h has wn + 2 limbs.  */
+void an_pm_fold(lp r, lp w, sz wn, lp h, clp d, sz dn, limb c);
 limb an_divrem_2(lp q, lp r, clp n, sz nn, clp d);
 /*  inv is about B^2n / d - B^n, d normalised.  */
 void an_invert(lp inv, clp d, sz n);

@@ -73,6 +73,10 @@ void an_redc_n(lp r, clp t, clp m, sz n, clp mi) {
   TMP_FREE;
 }
 
+#define POWM_PM_MIN 5
+#define POWM_PM_IFMA_LO 16
+#define POWM_PM_IFMA_HI 32
+
 void an_powm_odd_c(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
   limb minv = -arb_binv(m[0]);
   u64 ebits = (u64) en * LB - (u64) arb_clz(e[en - 1]);
@@ -397,10 +401,62 @@ limb an_powm_1(limb b, clp e, sz en, limb m) {
   return x;
 }
 
+static void powm_pm(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn, limb c) {
+  u64 ebits = (u64) en * LB - (u64) arb_clz(e[en - 1]), pos = ebits;
+  int w = an_win_bits(ebits), i, first = 1;
+  sz tsz = (sz) 1 << (w - 1);
+  lp tab, t, h, x;
+  TMP_DECL;
+  TMP_MARK;
+#define PMRED(r) an_pm_fold(r, t, 2 * mn, h, m, mn, c)
+  tab = TMP_LIMBS(tsz * mn);
+  t = TMP_LIMBS(MAX(2 * mn, bn) + 2);
+  h = TMP_LIMBS(2 * mn + 2);
+  x = TMP_LIMBS(mn);
+  if (bn <= 2 * mn) { an_copy(t, b, bn);  an_pm_fold(tab, t, bn, h, m, mn, c); }
+  else { lp q = TMP_LIMBS(bn - mn + 1);  an_tdiv_qr(q, tab, b, bn, m, mn); }
+  if (tsz > 1) {
+    an_sqr(t, tab, mn);
+    PMRED(x);
+    for (i = 1; i < (int) tsz; i++) {
+      an_mul_n(t, tab + (i - 1) * mn, x, mn);
+      PMRED(tab + i * mn);
+    }
+  }
+  while (pos > 0) {
+    if (!an_ebits(e, en, pos - 1, 1)) {
+      an_sqr(t, x, mn);
+      PMRED(x);
+      pos--;
+      continue;
+    }
+    { int k = (int) MIN((u64) w, pos), z;
+      limb v = an_ebits(e, en, pos - (u64) k, k);
+      z = arb_ctz(v);
+      v >>= z;  k -= z;
+      if (first) { an_copy(x, tab + (v >> 1) * mn, mn);  first = 0; }
+      else {
+        Fi(k, an_sqr(t, x, mn);  PMRED(x));
+        an_mul_n(t, x, tab + (v >> 1) * mn, mn);
+        PMRED(x);
+      }
+      pos -= (u64) k;
+    }
+  }
+#undef PMRED
+  an_copy(r, x, mn);
+  TMP_FREE;
+}
+
 static void powm_any(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
+  limb c;
   if (mn == 1)
     r[0] = an_powm_1(bn == 1 ? b[0] : an_mod_1(b, bn, m[0]), e, en, m[0]);
   else if (mn == 2) powm_2(r, b, bn, e, en, m);
+  else if (mn >= POWM_PM_MIN &&
+           !(an_k.tier >= CPU_AVX512 && mn >= POWM_PM_IFMA_LO &&
+             mn <= POWM_PM_IFMA_HI)
+           && (c = an_pm_c(m, mn))) powm_pm(r, b, bn, e, en, m, mn, c);
   else an_k.powm_odd(r, b, bn, e, en, m, mn);
 }
 
