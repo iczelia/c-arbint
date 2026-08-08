@@ -70,6 +70,7 @@ typedef struct {
   sz sqr2, sqr3, sqr4, sqrfft;
   sz div_dc, div_mu, div_muh, divq_sb, inv_newton;
   sz gcd_dc, gcdext_dc, sqrt_dc, sqrt_root, sqrt_appr, divq_appr, str_dc;
+  sz redc_n, redc_wrap;
   sz bdiv_dc;
   sz sb_comp;
   int tier;
@@ -244,6 +245,8 @@ void an_redc_c(lp r, lp t, clp m, sz n, limb minv);
 void an_redcl_c(lp r, lp t, clp m, sz n, limb minv);
 /*  inv = 1 / a mod B^n, a odd.  inv apart from a.  */
 void an_binv(lp inv, clp a, sz n);
+/*  As an_redc with mi from an_binv.  Keeps t.  */
+void an_redc_n(lp r, clp t, clp m, sz n, clp mi);
 void an_mul_wrap_c(lp r, sz m, clp a, sz an, clp b, sz bn);
 sz an_wrap_size_c(sz m);
 #define an_mul_wrap(r, m, a, an, b, bn) \

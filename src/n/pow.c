@@ -56,15 +56,35 @@ void an_binv(lp inv, clp a, sz n) {
   TMP_FREE;
 }
 
+void an_redc_n(lp r, clp t, clp m, sz n, clp mi) {
+  sz rn = n >= an_k.redc_wrap ? an_wrap_size(n) : 0;
+  lp q, p;
+  TMP_DECL;
+  TMP_MARK;
+  q = TMP_LIMBS(n);
+  p = TMP_LIMBS(2 * n);
+  an_mullo(q, t, mi, n);
+  if (rn && rn < 2 * n) {
+    an_mul_wrap(p, rn, q, n, m, n);
+    an_sub_1(p + 2 * n - rn, p + 2 * n - rn, rn,
+             an_sub_n(p + rn, p, t, 2 * n - rn));
+  } else an_mul_n(p, q, m, n);
+  if (an_sub_n(r, t + n, p + n, n)) an_add_n(r, r, m, n);
+  TMP_FREE;
+}
+
 void an_powm_odd_c(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
   limb minv = -arb_binv(m[0]);
   u64 ebits = (u64) en * LB - (u64) arb_clz(e[en - 1]);
   int w = an_win_bits(ebits), i;
   sz tsz = (sz) 1 << (w - 1);
-  lp tab, t, x, q, num;
+  lp tab, t, x, q, num, mi = NULL;
   TMP_DECL;
   TMP_MARK;
-#define REDC(r, t) an_redcl(r, t, m, mn, minv)
+  if (mn >= an_k.redc_n) { mi = TMP_LIMBS(mn);  an_binv(mi, m, mn); }
+#define REDC(r, t) \
+  do { if (mi) an_redc_n(r, t, m, mn, mi); \
+      else an_redcl(r, t, m, mn, minv); } while (0)
   tab = TMP_LIMBS(tsz * mn);
   t = TMP_LIMBS(2 * mn);
   x = TMP_LIMBS(mn);
@@ -107,7 +127,8 @@ void an_powm_odd_c(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
   }
   an_copy(t, x, mn);
   an_zero(t + mn, mn);
-  an_redc(r, t, m, mn, minv);
+  if (mi) an_redc_n(r, t, m, mn, mi);
+  else an_redc(r, t, m, mn, minv);
 #undef REDC
   TMP_FREE;
 }
