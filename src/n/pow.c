@@ -133,6 +133,207 @@ void an_powm_odd_c(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
   TMP_FREE;
 }
 
+#define SN 2
+
+#if !ARB_DLIMB
+static INLINE void mredc_s(lp r, clp a, clp b, clp m, limb minv, sz n) {
+  limb t[2 * SN + 1], c, h, l;
+  sz i, j;
+  Fi(2 * n + 1, t[i] = 0);
+  Fi(n,
+    c = 0;
+    Fj(n,
+      UMUL(h, l, a[j], b[i]);  l += c;  h += l < c;
+      t[i + j] += l;  h += t[i + j] < l;  c = h);
+    t[i + n] = c);
+  Fi(n,
+    limb q = t[i] * minv;
+    c = 0;
+    Fj(n,
+      UMUL(h, l, q, m[j]);  l += c;  h += l < c;
+      t[i + j] += l;  h += t[i + j] < l;  c = h);
+    for (j = i + n; c; j++) { t[j] += c;  c = t[j] < c; });
+  if (!t[2 * n]) {
+    for (i = n; i-- > 0;) if (t[n + i] != m[i]) break;
+    if (i != (sz) -1 && t[n + i] < m[i]) { Fi(n, r[i] = t[n + i]);  return; }
+  }
+  c = 0;
+  Fi(n,
+    l = t[n + i] - m[i];  h = l > t[n + i];  r[i] = l - c;  c = h | (r[i] > l));
+}
+#endif
+
+#if ARB_DLIMB
+static INLINE void man_redc(lp r, clp a, clp b, clp m, limb minv) {
+  dlimb p = (dlimb) a[0] * b[0], s;
+  limb q = (limb) p * minv;
+  s = (dlimb) (limb) (p >> LB) + (limb) (((dlimb) q * m[0]) >> LB) +
+      ((limb) p != 0);
+  s -= s >= m[0] ? m[0] : 0;
+  r[0] = (limb) s;
+}
+
+static INLINE void mredc_2(lp r, clp a, clp b, clp m, limb minv) {
+  limb a0 = a[0], a1 = a[1], b0 = b[0], b1 = b[1], m0 = m[0], m1 = m[1];
+  limb t0, t1, t2, t3, q, s0, s1, br, mask;
+  dlimb p;
+  p = (dlimb) a0 * b0;  t0 = (limb) p;
+  p = (dlimb) a1 * b0 + (limb) (p >> LB);  t1 = (limb) p;
+  t2 = (limb) (p >> LB);
+  q = t0 * minv;
+  p = (dlimb) q * m0 + t0;
+  p = (dlimb) q * m1 + t1 + (limb) (p >> LB);  t0 = (limb) p;
+  p = (dlimb) t2 + (limb) (p >> LB);  t1 = (limb) p;  t2 = (limb) (p >> LB);
+  p = (dlimb) a0 * b1 + t0;  t0 = (limb) p;
+  p = (dlimb) a1 * b1 + t1 + (limb) (p >> LB);  t1 = (limb) p;
+  p = (dlimb) t2 + (limb) (p >> LB);  t2 = (limb) p;  t3 = (limb) (p >> LB);
+  q = t0 * minv;
+  p = (dlimb) q * m0 + t0;
+  p = (dlimb) q * m1 + t1 + (limb) (p >> LB);  t0 = (limb) p;
+  p = (dlimb) t2 + (limb) (p >> LB);  t1 = (limb) p;
+  t2 = t3 + (limb) (p >> LB);
+  s0 = t0 - m0;  br = t0 < m0;
+  s1 = t1 - m1 - br;  br = (t1 < m1) | ((t1 == m1) & br);
+  mask = -(limb) (br > t2);
+  r[0] = (s0 & ~mask) | (t0 & mask);
+  r[1] = (s1 & ~mask) | (t1 & mask);
+}
+#define MREDC(r, a, b, m, minv, n) \
+  ((n) == 1 ? man_redc((r), (a), (b), (m), (minv)) : \
+   mredc_2((r), (a), (b), (m), (minv)))
+#else
+#define MREDC mredc_s
+#endif
+
+#if ARB_X64 && LB == 64
+#define MRED2 \
+  "movq %[t0], %%rax\n\t" "mulq %[mi0]\n\t" \
+  "movq %[t0], %[h]\n\t" "imulq %[mi1], %[h]\n\t" \
+  "movq %[t1], %[q1]\n\t" "imulq %[mi0], %[q1]\n\t" \
+  "addq %%rdx, %[q1]\n\t" "addq %[h], %[q1]\n\t" \
+  "movq %%rax, %[h]\n\t" "mulq %[m0]\n\t" \
+  "movq %%rdx, %[u]\n\t" "movq %[h], %%rax\n\t" "mulq %[m1]\n\t" \
+  "negq %[t0]\n\t" "adcq %[u], %[t1]\n\t" "adcq %%rdx, %[t2]\n\t" \
+    "adcq %[z], %[t3]\n\t" \
+  "setc %b[z]\n\t" "addq %%rax, %[t1]\n\t" "adcq $0, %[t2]\n\t" \
+    "adcq $0, %[t3]\n\t" "adcq $0, %[z]\n\t" \
+  "movq %[q1], %%rax\n\t" "mulq %[m0]\n\t" \
+  "addq %%rax, %[t1]\n\t" "adcq %%rdx, %[t2]\n\t" "adcq $0, %[t3]\n\t" \
+    "adcq $0, %[z]\n\t" \
+  "movq %[q1], %%rax\n\t" "mulq %[m1]\n\t" \
+  "addq %%rax, %[t2]\n\t" "adcq %%rdx, %[t3]\n\t" "adcq $0, %[z]\n\t" \
+  "movq %[t2], %[h]\n\t" "movq %[t3], %[u]\n\t" \
+  "subq %[m0], %[h]\n\t" "sbbq %[m1], %[u]\n\t" "sbbq $0, %[z]\n\t" \
+  "cmovncq %[h], %[t2]\n\t" "cmovncq %[u], %[t3]\n\t"
+#define MRED2_OUT \
+  [t0] "=&r" (t0), [t1] "=&r" (t1), [t2] "=&r" (t2), [t3] "=&r" (t3), \
+  [u] "=&r" (u), [q1] "=&r" (q1), [h] "=&r" (h), [z] "=&r" (z)
+#define MRED2_IN \
+  [m0] "rm" (m[0]), [m1] "rm" (m[1]), [mi0] "rm" (mi0), [mi1] "rm" (mi1)
+
+static INLINE void msqr_2(lp x, clp m, limb mi0, limb mi1) {
+  limb t0, t1, t2, t3, u, q1, h, z;
+  __asm__(
+    "movq %[a0], %%rax\n\t" "mulq %%rax\n\t" "movq %%rax, %[t0]\n\t"
+      "movq %%rdx, %[t1]\n\t"
+    "movq %[a1], %%rax\n\t" "mulq %%rax\n\t" "movq %%rax, %[t2]\n\t"
+      "movq %%rdx, %[t3]\n\t"
+    "movq %[a0], %%rax\n\t" "mulq %[a1]\n\t" "xorl %k[z], %k[z]\n\t"
+    "addq %%rax, %%rax\n\t" "adcq %%rdx, %%rdx\n\t" "adcq %[z], %[t3]\n\t"
+    "addq %%rax, %[t1]\n\t" "adcq %%rdx, %[t2]\n\t" "adcq %[z], %[t3]\n\t"
+    MRED2
+    : MRED2_OUT
+    : [a0] "rm" (x[0]), [a1] "rm" (x[1]), MRED2_IN
+    : "rax", "rdx", "cc");
+  x[0] = t2;  x[1] = t3;
+}
+
+static INLINE void mmul_2(lp x, clp y, clp m, limb mi0, limb mi1) {
+  limb t0, t1, t2, t3, u, q1, h, z;
+  __asm__(
+    "movq %[a0], %%rax\n\t" "mulq %[b0]\n\t" "movq %%rax, %[t0]\n\t"
+      "movq %%rdx, %[t1]\n\t"
+    "movq %[a1], %%rax\n\t" "mulq %[b1]\n\t" "movq %%rax, %[t2]\n\t"
+      "movq %%rdx, %[t3]\n\t"
+    "xorl %k[z], %k[z]\n\t"
+    "movq %[a0], %%rax\n\t" "mulq %[b1]\n\t"
+    "addq %%rax, %[t1]\n\t" "adcq %%rdx, %[t2]\n\t" "adcq %[z], %[t3]\n\t"
+    "movq %[a1], %%rax\n\t" "mulq %[b0]\n\t"
+    "addq %%rax, %[t1]\n\t" "adcq %%rdx, %[t2]\n\t" "adcq %[z], %[t3]\n\t"
+    MRED2
+    : MRED2_OUT
+    : [a0] "rm" (x[0]), [a1] "rm" (x[1]), [b0] "rm" (y[0]), [b1] "rm" (y[1]),
+    MRED2_IN
+    : "rax", "rdx", "cc");
+  x[0] = t2;  x[1] = t3;
+}
+#define MSQR2(x) msqr_2((x), m, minv, mi1)
+#define MMUL2(x, y) mmul_2((x), (y), m, minv, mi1)
+#else
+#define MSQR2(x) MREDC((x), (x), (x), m, minv, 2)
+#define MMUL2(x, y) MREDC((x), (x), (y), m, minv, 2)
+#endif
+
+static void powm_2(lp r, clp b, sz bn, clp e, sz en, clp m) {
+  limb x0 = arb_binv(m[0]), minv = -x0, x[2], tab[128 * 2], one[2], mi1, h, l;
+  u64 ebits = (u64) en * LB - (u64) arb_clz(e[en - 1]), pos = ebits;
+  int w = an_win_bits(ebits), first = 1;
+  sz tsz = (sz) 1 << (w - 1), i;
+  UMUL(h, l, m[0], x0);  (void) l;
+  mi1 = x0 * (h + m[1] * x0) - 1;
+  (void) mi1;
+  { lp num, q;
+    TMP_DECL;
+    TMP_MARK;
+    num = TMP_LIMBS(bn + 2);  q = TMP_LIMBS(bn + 1);
+    an_zero(num, 2);  an_copy(num + 2, b, bn);
+    an_tdiv_qr(q, tab, num, bn + 2, m, 2);
+    TMP_FREE;
+  }
+  x[0] = tab[0];  x[1] = tab[1];
+  if (bn == 1 && b[0] == 2) {
+    for (pos = ebits - 1; pos-- > 0;) {
+      MSQR2(x);
+      if (an_ebits(e, en, pos, 1)) {
+        limb c = x[1] >> (LB - 1), y0 = x[0] << 1,
+     y1 = (x[1] << 1) | (x[0] >> (LB - 1));
+        limb s0 = y0 - m[0], br = y0 < m[0], s1 = y1 - m[1] - br, mask;
+        br = (y1 < m[1]) | ((y1 == m[1]) & br);
+        mask = -(limb) (br > c);
+        x[0] = (s0 & ~mask) | (y0 & mask);
+        x[1] = (s1 & ~mask) | (y1 & mask);
+      }
+    }
+  } else {
+    if (tsz > 1) {
+      MSQR2(x);
+      for (i = 1; i < tsz; i++) {
+        tab[2 * i] = tab[2 * i - 2];  tab[2 * i + 1] = tab[2 * i - 1];
+        MMUL2(tab + 2 * i, x);
+      }
+    }
+    while (pos > 0) {
+      int k, z;
+      limb v;
+      if (!an_ebits(e, en, pos - 1, 1)) { MSQR2(x);  pos--;  continue; }
+      k = (int) MIN((u64) w, pos);
+      v = an_ebits(e, en, pos - (u64) k, k);
+      z = arb_ctz(v);
+      v >>= z;  k -= z;
+      pos -= (u64) k;
+      if (first) {
+        x[0] = tab[(v >> 1) * 2];  x[1] = tab[(v >> 1) * 2 + 1];  first = 0;
+      } else {
+        while (k-- > 0) MSQR2(x);
+        MMUL2(x, tab + (v >> 1) * 2);
+      }
+    }
+  }
+  one[0] = 1;  one[1] = 0;
+  MMUL2(x, one);
+  r[0] = x[0];  r[1] = x[1];
+}
+
 static INLINE limb mulb_mod(limb b, limb m) {
 #if ARB_X64
   limb q, r;
@@ -199,6 +400,7 @@ limb an_powm_1(limb b, clp e, sz en, limb m) {
 static void powm_any(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
   if (mn == 1)
     r[0] = an_powm_1(bn == 1 ? b[0] : an_mod_1(b, bn, m[0]), e, en, m[0]);
+  else if (mn == 2) powm_2(r, b, bn, e, en, m);
   else an_k.powm_odd(r, b, bn, e, en, m, mn);
 }
 
