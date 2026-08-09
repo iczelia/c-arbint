@@ -81,6 +81,9 @@ void an_redc_n(lp r, clp t, clp m, sz n, clp mi) {
 #define POWM_PM_MIN 5
 #define POWM_PM_IFMA_LO 16
 #define POWM_PM_IFMA_HI 32
+#define POWM_B2_MIN 5
+#define POWM_B2_IFMA_LO 8
+#define POWM_B2_IFMA_HI 103
 
 void an_powm_odd_c(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
   limb minv = -arb_binv(m[0]);
@@ -453,6 +456,31 @@ static void powm_pm(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn, limb c) {
   TMP_FREE;
 }
 
+static void powm_b2(lp r, clp e, sz en, clp m, sz mn) {
+  limb minv = -arb_binv(m[0]), c;
+  u64 ebits = (u64) en * LB - (u64) arb_clz(e[en - 1]), pos;
+  int k = (int) MIN(ebits, (u64) arb_ilog2(LB));
+  lp x, t, mi = NULL;
+  TMP_DECL;
+  TMP_MARK;
+  if (mn >= an_k.redc_n) { mi = TMP_LIMBS(mn);  an_binv(mi, m, mn); }
+  x = TMP_LIMBS(mn);  t = TMP_LIMBS(2 * mn + 2);
+  pos = ebits - (u64) k;
+  an_zero(t, mn);  t[mn] = (limb) 1 << an_ebits(e, en, pos, k);
+  an_tdiv_qr(t + mn + 1, x, t, mn + 1, m, mn);
+  while (pos-- > 0) {
+    if (mi) { an_sqr(t, x, mn);  an_redc_n(x, t, m, mn, mi); }
+    else an_mmul(x, x, x, m, mn, minv, t);
+    if (an_ebits(e, en, pos, 1)) {
+      c = an_add_n(x, x, x, mn);
+      if (c || an_cmp(x, m, mn) >= 0) an_sub_n(x, x, m, mn);
+    }
+  }
+  an_copy(t, x, mn);  an_zero(t + mn, mn);
+  an_redc(r, t, m, mn, minv);
+  TMP_FREE;
+}
+
 static void powm_any(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
   limb c;
   if (mn == 1)
@@ -462,6 +490,10 @@ static void powm_any(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
            !(an_k.tier >= CPU_AVX512 && mn >= POWM_PM_IFMA_LO &&
              mn <= POWM_PM_IFMA_HI)
            && (c = an_pm_c(m, mn))) powm_pm(r, b, bn, e, en, m, mn, c);
+  else if (bn == 1 && b[0] == 2 && mn >= POWM_B2_MIN
+           && !(an_k.tier >= CPU_AVX512 && mn >= POWM_B2_IFMA_LO &&
+                mn <= POWM_B2_IFMA_HI))
+    powm_b2(r, e, en, m, mn);
   else an_k.powm_odd(r, b, bn, e, en, m, mn);
 }
 
