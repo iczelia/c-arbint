@@ -439,3 +439,165 @@ u64 az_remove(az_ptr r, az_srcptr a, az_srcptr f) {
   TMP_FREE;
   return c;
 }
+
+#if !(ARB_DLIMB && LB == 64)
+static u64 mulmod64(u64 a, u64 b, u64 m) {
+#if ARB_DLIMB && LB == 64
+  return (u64) (((dlimb) a * b) % m);
+#else
+  u64 r = 0;
+  a %= m;
+  while (b) {
+    if (b & 1) { r += a;  if (r < a || r >= m) r -= m; }
+    b >>= 1;
+    { u64 t = a + a;  if (t < a || t >= m) t -= m;  a = t; }
+  }
+  return r;
+#endif
+}
+#endif
+
+#if ARB_DLIMB && LB == 64
+typedef struct { u64 n, ni, one, r2; } mont64;
+
+static INLINE u64 mont_mul64(u64 a, u64 b, const mont64 * m) {
+  dlimb t = (dlimb) a * b, p;
+  u64 tl = (u64) t, th = (u64) (t >> 64), q = tl * m->ni, s, o;
+  p = (dlimb) q * m->n;
+  s = th + (u64) (p >> 64);  o = s < th;
+  s += tl != 0;  o |= s < (u64) (tl != 0);
+  if (o || s >= m->n) s -= m->n;
+  return s;
+}
+
+static void mont64_init(mont64 * m, u64 n) {
+  m->n = n;
+  m->ni = -arb_binv(n);
+  m->one = (0 - n) % n;
+  m->r2 = (u64) (((dlimb) m->one * m->one) % n);
+}
+
+static int mr64(const mont64 * m, u64 a) {
+  u64 n = m->n, d = n - 1, x, b, mone = n - m->one;
+  int s = 0, i;
+  a %= n;
+  if (!a) return 1;
+  while (!(d & 1)) { d >>= 1;  s++; }
+  b = mont_mul64(a, m->r2, m);
+  x = b;
+  for (i = 62 - arb_clz(d); i >= 0; i--) {
+    x = mont_mul64(x, x, m);
+    if ((d >> i) & 1) x = mont_mul64(x, b, m);
+  }
+  if (x == m->one || x == mone) return 1;
+  for (i = 1; i < s; i++) {
+    x = mont_mul64(x, x, m);
+    if (x == mone) return 1;
+  }
+  return 0;
+}
+
+static int jacobi64(u64 a, u64 n) {
+  int t = 1;
+  a %= n;
+  while (a) {
+    int z = arb_ctz(a);
+    a >>= z;
+    if ((z & 1) && ((n & 7) == 3 || (n & 7) == 5)) t = -t;
+    if ((a & 3) == 3 && (n & 3) == 3) t = -t;
+    { u64 x = n % a;  n = a;  a = x; }
+  }
+  return n == 1 ? t : 0;
+}
+
+static INLINE u64 msub64(u64 a, u64 b, u64 n) {
+  return a >= b ? a - b : a - b + n;
+}
+
+static int lucas64(const mont64 * m) {
+  u64 n = m->n, d = n + 1, vk, vk1, qk, qm, t;
+  i64 Dv = 5, Q;
+  int s, i;
+  for (;;) {
+    u64 a = Dv > 0 ? (u64) Dv : n - (u64) -Dv % n;
+    int j = jacobi64(a, n);
+    if (j == -1) break;
+    if (j == 0) return 0;
+    Dv = Dv > 0 ? -Dv - 2 : -Dv + 2;
+    if (Dv == -21) {
+      Z_U64(w, n);
+      if (az_perfect_square_p(w)) return 0;
+    }
+  }
+  Q = (1 - Dv) / 4;
+  qm = Q >= 0 ? (u64) Q % n : msub64(0, (u64) -Q % n, n);
+  qm = mont_mul64(qm, m->r2, m);
+  s = arb_ctz(d);
+  d >>= s;
+  vk = m->one;  qk = qm;
+  vk1 = msub64(msub64(vk, qm, n), qm, n);
+  for (i = 62 - arb_clz(d); i >= 0; i--) {
+    t = mont_mul64(vk, vk1, m);
+    if ((d >> i) & 1) {
+      u64 q1 = mont_mul64(qk, qm, m);
+      vk = msub64(t, qk, n);
+      t = mont_mul64(vk1, vk1, m);
+      vk1 = msub64(msub64(t, q1, n), q1, n);
+      qk = mont_mul64(qk, q1, m);
+    } else {
+      vk1 = msub64(t, qk, n);
+      t = mont_mul64(vk, vk, m);
+      vk = msub64(msub64(t, qk, n), qk, n);
+      qk = mont_mul64(qk, qk, m);
+    }
+  }
+  t = vk1 + vk1;
+  if (t < vk1 || t >= n) t -= n;
+  if (t == vk || !vk) return 1;
+  for (i = 1; i < s; i++) {
+    t = mont_mul64(vk, vk, m);
+    vk = msub64(msub64(t, qk, n), qk, n);
+    if (!vk) return 1;
+    qk = mont_mul64(qk, qk, m);
+  }
+  return 0;
+}
+
+static int prime64_odd(u64 n) {
+  mont64 m;
+  mont64_init(&m, n);
+  return mr64(&m, 2) && lucas64(&m);
+}
+#else
+static u64 powmod64(u64 b, u64 e, u64 m) {
+  u64 r = 1 % m;
+  b %= m;
+  while (e) {
+    if (e & 1) r = mulmod64(r, b, m);
+    b = mulmod64(b, b, m);
+    e >>= 1;
+  }
+  return r;
+}
+
+static int mr64(u64 n, u64 a) {
+  u64 d = n - 1, x;
+  int s = 0, i;
+  while (!(d & 1)) { d >>= 1;  s++; }
+  x = powmod64(a, d, n);
+  if (x == 1 || x == n - 1 || a % n == 0) return 1;
+  for (i = 1; i < s; i++) {
+    x = mulmod64(x, x, n);
+    if (x == n - 1) return 1;
+  }
+  return 0;
+}
+
+static int prime64_odd(u64 n) {
+  static const u64 bases[] =
+      { 2, 325, 9375, 28178, 450775, 9780504, 1795265022 };
+  sz i;
+  Fi(ARRAY_LEN(bases), if (!mr64(n, bases[i])) return 0);
+  return 1;
+}
+#endif
