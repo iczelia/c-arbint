@@ -52,6 +52,7 @@ typedef struct {
   void (* redcl)(lp r, lp t, clp m, sz n, limb minv);
   /*  m odd, mn >= 3, r apart from all.  */
   void (* powm_odd)(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn);
+  void (* mmul)(lp r, clp a, clp b, clp m, sz n, limb minv, lp t);
   /*  r = u11 a - u01 b, b = u00 b - u10 a.  r may be a.  */
   void (* mat22)(lp r, clp a, lp b, sz n, const limb * u);
   /*  r = u11 a + u01 b, b = u10 a + u00 b, n + 1 limbs each.  r may be a.  */
@@ -243,6 +244,10 @@ void an_redc_c(lp r, lp t, clp m, sz n, limb minv);
 /*  The same with t < B^2n and r < B^n.  */
 #define an_redcl(r, t, m, n, minv) an_k.redcl((r), (t), (m), (n), (minv))
 void an_redcl_c(lp r, lp t, clp m, sz n, limb minv);
+/*  r = a b / B^n mod m, a, b < m, scratch t of 2n limbs.  r may be a or b.  */
+#define an_mmul(r, a, b, m, n, minv, t) \
+  an_k.mmul((r), (a), (b), (m), (n), (minv), (t))
+void an_mmul_c(lp r, clp a, clp b, clp m, sz n, limb minv, lp t);
 /*  inv = 1 / a mod B^n, a odd.  inv apart from a.  */
 void an_binv(lp inv, clp a, sz n);
 /*  As an_redc with mi from an_binv.  Keeps t.  */

@@ -34,6 +34,11 @@ void an_redcl_c(lp r, lp t, clp m, sz n, limb minv) {
   if (an_add_n(r, t + n, t, n)) an_sub_n(r, r, m, n);
 }
 
+void an_mmul_c(lp r, clp a, clp b, clp m, sz n, limb minv, lp t) {
+  if (a == b) an_sqr(t, a, n);  else an_mul_n(t, a, b, n);
+  an_redc(r, t, m, n, minv);
+}
+
 void an_binv(lp inv, clp a, sz n) {
   lp t, u;
   sz k = 1;

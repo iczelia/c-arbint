@@ -75,6 +75,43 @@ int main(void) {
         CHECK_MSG(c1 == c2 && !memcmp(r1, r2, j * sizeof (limb)), "divrem_1 kept %zu", (size_t) j);
       }
     }
+    if (n >= 2) {
+      sz j;
+      for (j = 1; j <= n / 2 && j <= 40; j++) {
+        lp mm = b, t1 = r1, t2 = r2, t3 = r3;
+        limb mi, cy;
+        mm[0] |= 1;
+        if (!mm[j - 1]) mm[j - 1] = 1;
+        mi = -arb_binv(mm[0]);
+        memcpy(t1, a, 2 * j * sizeof (limb));
+        if (an_cmp(t1 + j, mm, j) >= 0) t1[2 * j - 1] = 0;
+        if (an_cmp(t1 + j, mm, j) >= 0) an_zero(t1 + j, j);
+        memcpy(t2, t1, 2 * j * sizeof (limb));
+        an_redc(t3, t1, mm, j, mi);
+        an_redc_c(t3 + j, t2, mm, j, mi);
+        CHECK_MSG(!memcmp(t3, t3 + j, j * sizeof (limb)) && an_cmp(t3, mm, j) < 0, "redc %zu", (size_t) j);
+        memcpy(t1, a, 2 * j * sizeof (limb));
+        memcpy(t2, a, 2 * j * sizeof (limb));
+        an_redcl(t3, t1, mm, j, mi);
+        an_redc_c(t3 + j, t2, mm, j, mi);
+        cy = 0;
+        if (an_cmp(t3, t3 + j, j)) cy = an_sub_n(t3, t3, mm, j);
+        CHECK_MSG(!cy && !memcmp(t3, t3 + j, j * sizeof (limb)), "redcl %zu", (size_t) j);
+        { lp x = r3 + 2 * n + 2, y = x + j, w = y + j;
+          memcpy(x, a, j * sizeof (limb));  memcpy(y, a + n - j, j * sizeof (limb));
+          if (an_cmp(x, mm, j) >= 0) an_sub_n(x, x, mm, j);
+          if (an_cmp(y, mm, j) >= 0) an_sub_n(y, y, mm, j);
+          an_mul_bc_c(t2, x, j, y, j);  an_redc_c(t3 + j, t2, mm, j, mi);
+          an_mmul(t3, x, y, mm, j, mi, w);
+          CHECK_MSG(!memcmp(t3, t3 + j, j * sizeof (limb)), "mmul %zu", (size_t) j);
+          an_mmul(x, x, y, mm, j, mi, w);
+          CHECK_MSG(!memcmp(x, t3 + j, j * sizeof (limb)), "mmul r = a %zu", (size_t) j);
+          an_mul_bc_c(t2, y, j, y, j);  an_redc_c(t3 + j, t2, mm, j, mi);
+          an_mmul(y, y, y, mm, j, mi, w);
+          CHECK_MSG(!memcmp(y, t3 + j, j * sizeof (limb)), "mmul square %zu", (size_t) j);
+        }
+      }
+    }
     if (n <= 800) {
       an_k.mul_bc(r1, a, n, b, m);
       an_mul_bc_c(r2, a, n, b, m);
