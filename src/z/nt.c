@@ -325,3 +325,117 @@ int az_kronecker(az_srcptr a, az_srcptr b) {
 
 int az_jacobi(az_srcptr a, az_srcptr b) { return az_kronecker(a, b); }
 int az_legendre(az_srcptr a, az_srcptr p) { return az_kronecker(a, p); }
+
+#define BDIV_TRY_DC 40
+
+static sd bdiv_try(lp q, lp t, sz tn, clp d, sz dn, limb di) {
+  sz qn = tn - dn + 1, i;
+  if (dn == 1) {
+    limb c = 0, x, l, h, d0 = d[0];
+    Fi(tn,
+      x = t[i];  l = x - c;  c = x < c;  l *= di;  q[i] = l;
+      UMUL(h, x, l, d0);  (void) x;  c += h);
+    return c ? -1 : (sd) an_norm(q, tn);
+  }
+  if (dn >= BDIV_TRY_DC) {
+    lp r;
+    int z;
+    TMP_DECL;
+    TMP_MARK;
+    r = TMP_LIMBS(dn);
+    an_tdiv_qr(q, r, t, tn, d, dn);
+    z = an_zero_p(r, dn);
+    TMP_FREE;
+    return z ? (sd) an_norm(q, qn) : -1;
+  }
+  for (i = 0; i < qn; i++) {
+    limb l = t[i] * di, b = an_submul_1(t + i, d, dn, l);
+    q[i] = l;
+    if (i + dn < tn) {
+      if (an_sub_1(t + i + dn, t + i + dn, tn - i - dn, b)) return -1;
+    } else if (b) return -1;
+  }
+  return an_zero_p(t + qn, dn - 1) ? (sd) an_norm(q, qn) : -1;
+}
+
+static u64 remove_odd(lp * xp, sz * xnp, clp f, sz fn, u64 cap) {
+  lp pw[64], x = *xp, q, t;
+  sz pn[64], xn = *xnp;
+  sd qn;
+  limb di[64];
+  int k = 0, j;
+  u64 c = 0;
+#define TRY(i) \
+  (pn[i] > 1 ? (an_copy(t, x, xn), bdiv_try(q, t, xn, pw[i], pn[i], di[i])) \
+                          : bdiv_try(q, x, xn, pw[i], 1, di[i]))
+  q = TMP_LIMBS(xn + 1);  t = TMP_LIMBS(xn);
+  pw[0] = (lp) f;  pn[0] = fn;  di[0] = arb_binv(f[0]);
+  for (;;) {
+    if (pn[k] > xn || ((u64) 1 << k) > cap - c) break;
+    qn = TRY(k);
+    if (qn < 0) break;
+    SWAP(lp, x, q);  xn = (sz) qn;
+    c += (u64) 1 << k;
+    if (k == 62 || 2 * pn[k] - 1 > xn) { k++;  break; }
+    pw[k + 1] = TMP_LIMBS(2 * pn[k]);
+    an_sqr(pw[k + 1], pw[k], pn[k]);
+    pn[k + 1] = an_norm(pw[k + 1], 2 * pn[k]);
+    di[k + 1] = arb_binv(pw[k + 1][0]);
+    k++;
+  }
+  for (j = k - 1; j >= 0; j--) {
+    if (pn[j] > xn || ((u64) 1 << j) > cap - c) continue;
+    qn = TRY(j);
+    if (qn < 0) continue;
+    SWAP(lp, x, q);  xn = (sz) qn;
+    c += (u64) 1 << j;
+  }
+#undef TRY
+  *xp = x;  *xnp = xn;
+  return c;
+}
+
+u64 az_remove(az_ptr r, az_srcptr a, az_srcptr f) {
+  sz an = ZN(a), fn = ZN(f), gn = fn, z, xn = an;
+  u64 c, v, s, cap = ~(u64) 0;
+  int neg = a->n < 0;
+  clp fd = f->d;
+  lp x, g;
+  TMP_DECL;
+  if (!fn) ARB_DIV0();
+  if ((fn == 1 && fd[0] == 1) || !an) { az_set(r, a);  return 0; }
+  for (z = 0; !fd[z]; z++) {}
+  s = (u64) z * LB + (u64) arb_ctz(fd[z]);
+  TMP_MARK;
+  x = TMP_LIMBS(an + 1);
+  an_copy(x, a->d, an);
+  if (s) {
+    for (z = 0; !x[z]; z++) {}
+    v = (u64) z * LB + (u64) arb_ctz(x[z]);
+    cap = v / s;
+  }
+  if (fn == (sz) (s / LB) + 1 && fd[fn - 1] == (limb) 1 << (s % LB)) c = cap;
+  else if (!cap) c = 0;
+  else {
+    if (s) {
+      g = TMP_LIMBS(fn);
+      z = (sz) (s / LB);
+      gn = fn - z;
+      if (s % LB) an_rshift(g, fd + z, gn, (unsigned) (s % LB));
+      else an_copy(g, fd + z, gn);
+      gn = an_norm(g, gn);
+      fd = g;
+    }
+    c = remove_odd(&x, &xn, fd, gn, cap);
+  }
+  if (s && c) {
+    u64 b = s * c;
+    z = (sz) (b / LB);
+    xn -= z;
+    if (b % LB) an_rshift(x, x + z, xn, (unsigned) (b % LB));
+    else an_copy(x, x + z, xn);
+  }
+  z_setmag(r, x, xn, neg ^ (f->n < 0 && (c & 1)));
+  TMP_FREE;
+  return c;
+}

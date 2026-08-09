@@ -247,6 +247,12 @@ int main(void) {
         az_set_u64(x, 3);  az_powm(x, x, d, y);  mpz_set_ui(X, 3);  mpz_powm(X, X, D, Y);  SAME(x, X, "powm 3^(m - 1)");
       }
     }
+    if (az_cmpabs_u64(c, 1) > 0 && an < 100) {
+      uint64_t m1, m2;
+      az_pow_u64(y, c, 1 + u % 9);  az_mul(y, y, a);  to_mpz(Y, y);
+      m1 = az_remove(x, y, c);  m2 = mpz_remove(X, Y, C);
+      CHECK(m1 == m2);  SAME(x, X, "remove");
+    }
 
     az_and(x, a, b);  mpz_and(X, A, B);  SAME(x, X, "and");
     az_ior(x, a, b);  mpz_ior(X, A, B);  SAME(x, X, "ior");

@@ -197,6 +197,12 @@ int main(int argc, char ** argv) {
       if (n <= 3000) OP("pow_u64", az_pow_u64(r, a, 7), mpz_pow_ui(R, A, 7));
       if (n <= 1000) OP("powm_u64", az_powm_u64(r, RA_, 65537, RB_), mpz_powm_ui(R, GA_, 65537, GB_));
       if (n <= 10000) OP("lcm", az_lcm(r, RA_, RB_), mpz_lcm(R, GA_, GB_));
+      { az_t t3;  mpz_t T3;
+        az_init(t3);  mpz_init(T3);  az_set_u64(t3, 3);  mpz_set_ui(T3, 3);
+        az_pow_u64(s, t3, 40);  az_mul(s, s, a);  to_mpz(S, s);
+        OP("remove", sink += az_remove(r, s, t3), sink += mpz_remove(R, S, T3));
+        az_clear(t3);  mpz_clear(T3);
+      }
       az_clears(w1, w2, h, nb, na, NULL);  mpz_clears(W1, W2, H, NB, NA, NULL);
     }
     { int j;
