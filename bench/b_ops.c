@@ -128,6 +128,7 @@ int main(int argc, char ** argv) {
     if (n <= 10000) OP("kronecker", sink += (uint64_t) az_kronecker(RA_, RB_), sink += (uint64_t) mpz_kronecker(GA_, GB_));
     if (n <= 1000) OP("invert", az_invert(r, RA_, RB_), mpz_invert(R, GA_, GB_));
     if (n <= 64) OP("powm", az_powm(r, RA_, RA_, RB_), mpz_powm(R, GA_, GA_, GB_));
+    if (n <= 16) OP("nextprime", az_nextprime(r, RA_), mpz_nextprime(R, GA_));
     { az_t w1, w2, h, nb, na;
       mpz_t W1, W2, H, NB, NA;
       az_inits(w1, w2, h, nb, na, NULL);  mpz_inits(W1, W2, H, NB, NA, NULL);

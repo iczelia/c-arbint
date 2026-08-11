@@ -952,6 +952,18 @@ static int lucas(az_srcptr n) {
   return res;
 }
 
+static void residues(u32 * res, clp n, sz nn, const u32 * p, sz k) {
+  sz i = 0;
+  while (i < k) {
+    limb g = p[i], r;
+    sz j = i + 1, t;
+    while (j < k && g <= LMAX / p[j]) g *= p[j++];
+    r = an_mod_1(n, nn, g);
+    for (t = i; t < j; t++) res[t] = (u32) (r % p[t]);
+    i = j;
+  }
+}
+
 static int bpsw(az_srcptr n, int reps) {
   int res = 1;
   { Z_U64(two, 2);
@@ -991,4 +1003,61 @@ int az_probab_prime_p(az_srcptr n0, int reps) {
   }
   if (az_even_p(&n) || small_factor(n.d, ZN(&n))) return 0;
   return bpsw(&n, reps);
+}
+
+static u64 nextprime64(u64 c) {
+  u16 res[24];
+  sz i;
+  Fi(24, res[i] = (u16) (c % small_primes[i]));
+  for (;;) {
+    int ok = 1;
+    Fi(24, if (!res[i] && c != small_primes[i]) { ok = 0;  break; });
+    if (ok && (c < 101 * 101 || prime64_odd(c))) return c;
+    if (c > UINT64_MAX - 2) return 0;
+    c += 2;
+    Fi(24,
+      unsigned t = res[i] + 2u;
+      res[i] = (u16) (t >= small_primes[i] ? t - small_primes[i] : t));
+  }
+}
+
+static void nextprime_big(az_ptr c) {
+  sz np, k, nbits = az_nbits(c), len = MAX(nbits, (sz) 64), j, i;
+  const u32 * p = z_odd_primes(&np);
+  u32 bound = (u32) MIN((sz) 65535, MAX((sz) 1024, nbits * 64)), * res;
+  u8 * comp;
+  TMP_DECL;
+  for (k = 0; k < np && p[k] <= bound; k++) {}
+  TMP_MARK;
+  res = (u32 *) TMP_BYTES(k * sizeof (u32));
+  comp = TMP_BYTES(len);
+  for (;;) {
+    residues(res, c->d, ZN(c), p, k);
+    memset(comp, 0, len);
+    Fi(k,
+      u32 q = p[i], r = res[i];
+      sz o = r ? (sz) ((r & 1) ? (q - r) / 2 : q - r / 2) : 0;
+      for (j = o; j < len; j += q) comp[j] = 1);
+    for (j = 0; j < len; j++) {
+      if (comp[j]) continue;
+      if (j) az_add_u64(c, c, 2 * (u64) j);
+      if (bpsw(c, 25)) { TMP_FREE;  return; }
+      az_sub_u64(c, c, 2 * (u64) j);
+    }
+    az_add_u64(c, c, 2 * (u64) len);
+  }
+}
+
+void az_nextprime(az_ptr r, az_srcptr n) {
+  if (az_cmp_u64(n, 2) < 0) { az_set_u64(r, 2);  return; }
+  az_add_u64(r, n, 1);
+  if (az_cmp_u64(r, 2) == 0) return;
+  if (az_even_p(r)) az_add_u64(r, r, 1);
+  if (ZN(r) * LB <= 64) {
+    u64 v = nextprime64(z_low64(r->d, ZN(r)));
+    if (v) { az_set_u64(r, v);  return; }
+    az_set_u64(r, UINT64_MAX);
+    az_add_u64(r, r, 2);
+  }
+  nextprime_big(r);
 }

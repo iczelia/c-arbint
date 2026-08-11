@@ -195,6 +195,7 @@ AZ_API int az_legendre(az_srcptr a, az_srcptr p);
 AZ_API int az_kronecker(az_srcptr a, az_srcptr b);
 AZ_API uint64_t az_remove(az_ptr r, az_srcptr a, az_srcptr f);
 AZ_API int az_probab_prime_p(az_srcptr n, int reps);
+AZ_API void az_nextprime(az_ptr r, az_srcptr n);
 
 /*  Bit operations use the two's complement value.  */
 AZ_API void az_and(az_ptr r, az_srcptr a, az_srcptr b);

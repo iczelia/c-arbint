@@ -299,6 +299,46 @@ int main(void) {
     az_set_i64(y, -(int64_t) n);  mpz_set_si(Y, -(long) n);
     az_u64_pow_u64(x, n, kk % 300);  mpz_ui_pow_ui(X, n, kk % 300);  SAME(x, X, "ui_pow_ui");
   }
+  { static const char * const pseudo[] = {
+      "2047", "3215031751", "2152302898747", "3474749660383", "341550071728321",
+      "3825123056546413051", "318665857834031151167461", "3317044064679887385961981",
+      "561", "41041", "825265", "321197185", "5394826801", "232250619601",
+      "9746347772161", "1436697831295441", "60977817398996785", "7156857700403137441",
+      "1791562810662585767521", "87674969936234821377601", "6553130926752006031481761",
+      "18446744073709551557", "18446744073709551629", "18446744073709551653",
+      "340282366920938463463374607431768211297", "340282366920938463463374607431768211507"
+    };
+    uint64_t v;
+    size_t i;
+    for (v = 0; v < 30000; v += 1 + (v > 3000) * 6) {
+      az_set_u64(a, v);  mpz_set_ui(A, v);
+      CHECK_MSG(!az_probab_prime_p(a, 25) == !mpz_probab_prime_p(A, 25), "prime %llu", (unsigned long long) v);
+      az_nextprime(x, a);  mpz_nextprime(X, A);  SAME(x, X, "nextprime %llu", (unsigned long long) v);
+    }
+    for (v = 0; v < 400; v++) {
+      az_set_u64(a, UINT64_MAX - v);  to_mpz(A, a);
+      CHECK_MSG(!az_probab_prime_p(a, 25) == !mpz_probab_prime_p(A, 25), "prime B - %llu", (unsigned long long) v);
+      az_nextprime(x, a);  mpz_nextprime(X, A);  SAME(x, X, "nextprime B - %llu", (unsigned long long) v);
+      az_add_u64(a, a, 2 * v + 1);  to_mpz(A, a);
+      CHECK_MSG(!az_probab_prime_p(a, 25) == !mpz_probab_prime_p(A, 25), "prime B + %llu", (unsigned long long) v);
+    }
+    for (i = 0; i < sizeof pseudo / sizeof *pseudo; i++) {
+      az_set_str(a, pseudo[i], 10);  mpz_set_str(A, pseudo[i], 10);
+      CHECK_MSG(!az_probab_prime_p(a, 25) == !mpz_probab_prime_p(A, 25), "prime %s", pseudo[i]);
+      az_nextprime(x, a);  mpz_nextprime(X, A);  SAME(x, X, "nextprime %s", pseudo[i]);
+    }
+    for (it = 0; it < iters / 10 + 20; it++) {
+      size_t n1 = 1 + (size_t) (az_rand_u64(&g) % 16), n2 = 1 + (size_t) (az_rand_u64(&g) % 8);
+      t_rand(a, &g, n1, 0);  to_mpz(A, a);  mpz_nextprime(A, A);
+      t_rand(b, &g, n2, 0);  to_mpz(B, b);  mpz_nextprime(B, B);
+      mpz_mul(C, A, B);
+      from_mpz(c, C);
+      CHECK_MSG(!az_probab_prime_p(c, 25), "semiprime %zu %zu", n1, n2);
+      from_mpz(a, A);
+      CHECK_MSG(az_probab_prime_p(a, 25), "prime of %zu limbs", n1);
+      az_nextprime(x, c);  mpz_nextprime(X, C);  SAME(x, X, "nextprime of semiprime");
+    }
+  }
   { static const size_t far[] = { 200, 257, 400, 701, 1200, 2500 };
     size_t n, nb = sizeof far / sizeof far[0], j;
     for (n = 1; n < 130 + nb; n++) {
