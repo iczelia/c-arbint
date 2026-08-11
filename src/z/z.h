@@ -155,4 +155,6 @@ static INLINE void z_view(az_struct * v, clp p, sz n, int neg) {
 
 void z_addmag(az_ptr r, clp b, sz bn, int neg);
 
+const u32 * z_odd_primes(sz * n);
+
 #endif
