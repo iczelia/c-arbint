@@ -440,6 +440,20 @@ u64 az_remove(az_ptr r, az_srcptr a, az_srcptr f) {
   return c;
 }
 
+static const u16 small_primes[] = {
+  3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73,
+  79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157,
+  163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239,
+  241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307, 311, 313, 317, 331,
+  337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421,
+  431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509,
+  521, 523, 541, 547, 557, 563, 569, 571, 577, 587, 593, 599, 601, 607, 613,
+  617, 619, 631, 641, 643, 647, 653, 659, 661, 673, 677, 683, 691, 701, 709,
+  719, 727, 733, 739, 743, 751, 757, 761, 769, 773, 787, 797, 809, 811, 821,
+  823, 827, 829, 839, 853, 857, 859, 863, 877, 881, 883, 887, 907, 911, 919,
+  929, 937, 941, 947, 953, 967, 971, 977, 983, 991, 997
+};
+
 #if LB == 64
 static const u8 SP_END[24] = {
   15, 25, 34, 42, 50, 57, 64, 71, 78, 85, 92, 99, 105, 111, 117, 123, 129, 135,
@@ -822,3 +836,159 @@ static int prime64_odd(u64 n) {
   return 1;
 }
 #endif
+
+static int mr(az_srcptr n, az_srcptr a) {
+  az_t d, x, nm1;
+  u64 s, i;
+  int res = 0;
+  az_inits(d, x, nm1, NULL);
+  az_sub_u64(nm1, n, 1);
+  s = az_scan1(nm1, 0);
+  az_tdiv_q_2exp(d, nm1, s);
+  az_powm(x, a, d, n);
+  if (az_cmp_u64(x, 1) == 0 || az_cmp(x, nm1) == 0) res = 1;
+  for (i = 1; i < s && !res; i++) {
+    az_sqr(x, x);
+    az_mod(x, x, n);
+    if (az_cmp(x, nm1) == 0) res = 1;
+    else if (az_cmp_u64(x, 1) == 0) break;
+  }
+  az_clears(d, x, nm1, NULL);
+  return res;
+}
+
+typedef struct { clp n;  sz mn;  limb minv;  lp t, mi; } mctx;
+
+static void mmul(const mctx * c, lp r, clp a, clp b) {
+  if (!c->mi) { an_mmul(r, a, b, c->n, c->mn, c->minv, c->t);  return; }
+  if (a == b) an_sqr(c->t, a, c->mn);
+  else an_mul_n(c->t, a, b, c->mn);
+  an_redc_n(r, c->t, c->n, c->mn, c->mi);
+}
+
+static void madd(const mctx * c, lp r, clp a, clp b) {
+  limb cy = an_add_n(r, a, b, c->mn);
+  if (cy || an_cmp(r, c->n, c->mn) >= 0) an_sub_n(r, r, c->n, c->mn);
+}
+
+static void msub(const mctx * c, lp r, clp a, clp b) {
+  if (an_sub_n(r, a, b, c->mn)) an_add_n(r, r, c->n, c->mn);
+}
+
+static void mmul_small(const mctx * c, lp r, clp a, i64 k) {
+  sz mn = c->mn;
+  lp t = c->t;
+  t[mn] = an_mul_1(t, a, mn, (limb) (k < 0 ? -k : k));
+  while (t[mn] || an_cmp(t, c->n, mn) >= 0) t[mn] -= an_sub_n(t, t, c->n, mn);
+  if (k < 0 && !an_zero_p(t, mn)) an_sub_n(r, c->n, t, mn);
+  else an_copy(r, t, mn);
+}
+
+static int lucas(az_srcptr n) {
+  az_t D, d;
+  i64 Dv = 5, Q;
+  u64 s, i;
+  int res = 0;
+  size_t bits;
+  sz mn = ZN(n);
+  mctx c;
+  lp r2, vk, vk1, qk, t1, t2, w;
+  TMP_DECL;
+  az_inits(D, d, NULL);
+  for (;;) {
+    az_set_i64(D, Dv);
+    { int j = az_jacobi(D, n);
+      if (j == -1) break;
+      if (j == 0 && az_cmpabs_u64(n, (u64) (Dv < 0 ? -Dv : Dv)) != 0) {
+        az_clears(D, d, NULL);  return 0;
+      }
+    }
+    Dv = Dv > 0 ? -Dv - 2 : -Dv + 2;
+    if ((Dv == 21 || Dv == -21) && az_perfect_square_p(n)) {
+      az_clears(D, d, NULL);  return 0;
+    }
+  }
+  Q = (1 - Dv) / 4;
+  az_add_u64(d, n, 1);
+  s = az_scan1(d, 0);
+  az_tdiv_q_2exp(d, d, s);
+  bits = az_nbits(d);
+  TMP_MARK;
+  c.n = n->d;  c.mn = mn;  c.minv = -arb_binv(n->d[0]);
+  c.t = TMP_LIMBS(2 * mn + 1);
+  c.mi = NULL;
+  if (mn >= an_k.redc_n) { c.mi = TMP_LIMBS(mn);  an_binv(c.mi, n->d, mn); }
+  r2 = TMP_LIMBS(mn);  vk = TMP_LIMBS(mn);  vk1 = TMP_LIMBS(mn);
+  qk = TMP_LIMBS(mn);
+  t1 = TMP_LIMBS(mn);  t2 = TMP_LIMBS(mn);
+  w = TMP_LIMBS(2 * mn + 1);
+  an_zero(w, 2 * mn);  w[2 * mn] = 1;
+  an_tdiv_qr(TMP_LIMBS(mn + 2), r2, w, 2 * mn + 1, n->d, mn);
+  an_zero(t1, mn);  t1[0] = 1;
+  mmul(&c, vk, t1, r2);
+  mmul_small(&c, qk, vk, Q);
+  mmul_small(&c, vk1, vk, 1 - 2 * Q);
+  for (i = bits - 1; i-- > 0;) {
+    if (az_tstbit(d, i)) {
+      mmul(&c, t1, vk, vk1);  msub(&c, vk, t1, qk);
+      mmul_small(&c, t2, qk, Q);
+      mmul(&c, t1, vk1, vk1);  msub(&c, t1, t1, t2);  msub(&c, vk1, t1, t2);
+      mmul(&c, qk, qk, t2);
+    } else {
+      mmul(&c, t1, vk, vk1);  msub(&c, vk1, t1, qk);
+      mmul(&c, t1, vk, vk);  msub(&c, t1, t1, qk);  msub(&c, vk, t1, qk);
+      mmul(&c, qk, qk, qk);
+    }
+  }
+  madd(&c, t1, vk1, vk1);
+  if (!an_cmp(t1, vk, mn) || an_zero_p(vk, mn)) res = 1;
+  for (i = 1; i < s && !res; i++) {
+    mmul(&c, t1, vk, vk);  msub(&c, t1, t1, qk);  msub(&c, vk, t1, qk);
+    if (an_zero_p(vk, mn)) res = 1;
+    else if (i + 1 < s) mmul(&c, qk, qk, qk);
+  }
+  TMP_FREE;
+  az_clears(D, d, NULL);
+  return res;
+}
+
+static int bpsw(az_srcptr n, int reps) {
+  int res = 1;
+  { Z_U64(two, 2);
+    if (!mr(n, two)) return 0;
+  }
+  if (!lucas(n)) return 0;
+  if (reps > 24) {
+    az_rand_t g;
+    az_t a, nm3;
+    int k;
+    az_inits(a, nm3, NULL);
+    az_rand_init(&g, az_hash(n));
+    az_sub_u64(nm3, n, 3);
+    for (k = 0; k < reps - 24 && res; k++) {
+      az_urandomm(a, &g, nm3);
+      az_add_u64(a, a, 2);
+      if (!mr(n, a)) res = 0;
+    }
+    az_clears(a, nm3, NULL);
+  }
+  return res;
+}
+
+int az_probab_prime_p(az_srcptr n0, int reps) {
+  az_struct n = *n0;
+  sz i;
+  if (n.n < 0) n.n = -n.n;
+  if (az_cmp_u64(&n, 2) < 0) return 0;
+  if (ZN(&n) * LB <= 64) {
+    u64 v = z_low64(n.d, ZN(&n));
+    if (v < 4) return 2;
+    if (!(v & 1)) return 0;
+    Fi(24, if (v == small_primes[i]) return 2;
+           if (sp_div(v, i)) return 0);
+    if (v < 101 * 101) return 2;
+    return prime64_odd(v) ? 2 : 0;
+  }
+  if (az_even_p(&n) || small_factor(n.d, ZN(&n))) return 0;
+  return bpsw(&n, reps);
+}

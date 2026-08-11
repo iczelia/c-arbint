@@ -194,6 +194,7 @@ AZ_API int az_jacobi(az_srcptr a, az_srcptr b);
 AZ_API int az_legendre(az_srcptr a, az_srcptr p);
 AZ_API int az_kronecker(az_srcptr a, az_srcptr b);
 AZ_API uint64_t az_remove(az_ptr r, az_srcptr a, az_srcptr f);
+AZ_API int az_probab_prime_p(az_srcptr n, int reps);
 
 /*  Bit operations use the two's complement value.  */
 AZ_API void az_and(az_ptr r, az_srcptr a, az_srcptr b);
@@ -230,7 +231,26 @@ static inline int az_fits_u64_i(az_srcptr a) {
   return a->n >= 0 && a->n <= 64 / AZ_LIMB_BITS;
 }
 
+static inline int az_cmp_u64_i(az_srcptr a, uint64_t b) {
+#if AZ_LIMB_BITS == 64
+  ptrdiff_t n = a->n;
+  if (n != 1) return n > 1 ? 1 : n < 0 ? -1 : b ? -1 : 0;
+  return a->d[0] > b ? 1 : a->d[0] < b ? -1 : 0;
+#else
+  return (az_cmp_u64)(a, b);
+#endif
+}
+
+static inline int az_tstbit_i(az_srcptr a, size_t bit) {
+  size_t w = bit / AZ_LIMB_BITS;
+  if (a->n >= 0) return w < (size_t) a->n ? (int)
+    (a->d[w] >> (bit % AZ_LIMB_BITS) & 1) : 0;
+  return (az_tstbit)(a, bit);
+}
+
 #define az_fits_u64(a) az_fits_u64_i(a)
+#define az_cmp_u64(a, b) az_cmp_u64_i(a, b)
+#define az_tstbit(a, bit) az_tstbit_i(a, bit)
 
 #ifdef __cplusplus
 }

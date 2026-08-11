@@ -158,6 +158,7 @@ int main(int argc, char ** argv) {
       OP("com", az_com(r, a), mpz_com(R, A));
       OP("add_u64", az_add_u64(r, a, u), mpz_add_ui(R, A, u));
       OP("sub_u64", az_sub_u64(r, a, u), mpz_sub_ui(R, A, u));
+      OP("cmp_u64", sink += (uint64_t) az_cmp_u64(w1, u), sink += (uint64_t) mpz_cmp_ui(W1, u));
       OP("cmpabs", sink += (uint64_t) az_cmpabs(a, nb), sink += (uint64_t) mpz_cmpabs(A, NB));
       az_set(r, a);  mpz_set(R, A);
       OP("submul_z1", az_submul(r, a, w1), mpz_submul(R, A, W1));
@@ -196,6 +197,7 @@ int main(int argc, char ** argv) {
       if (n <= 1000) OP("perfpow", sink += (uint64_t) az_perfect_power_p(a), sink += (uint64_t) mpz_perfect_power_p(A));
       if (n <= 3000) OP("pow_u64", az_pow_u64(r, a, 7), mpz_pow_ui(R, A, 7));
       if (n <= 1000) OP("powm_u64", az_powm_u64(r, RA_, 65537, RB_), mpz_powm_ui(R, GA_, 65537, GB_));
+      if (n <= 64) OP("prime_p", sink += (uint64_t) az_probab_prime_p(RA_, 25), sink += (uint64_t) mpz_probab_prime_p(GA_, 25));
       if (n <= 10000) OP("lcm", az_lcm(r, RA_, RB_), mpz_lcm(R, GA_, GB_));
       { az_t t3;  mpz_t T3;
         az_init(t3);  mpz_init(T3);  az_set_u64(t3, 3);  mpz_set_ui(T3, 3);

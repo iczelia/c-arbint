@@ -101,6 +101,7 @@ int main(void) {
     az_neg(x, a);  mpz_neg(X, A);  SAME(x, X, "neg");
     CHECK(az_cmp(a, b) == (mpz_cmp(A, B) > 0) - (mpz_cmp(A, B) < 0));
     CHECK(az_cmpabs(a, b) == (mpz_cmpabs(A, B) > 0) - (mpz_cmpabs(A, B) < 0));
+    CHECK(az_cmp_u64(a, u) == (mpz_cmp(A, U) > 0) - (mpz_cmp(A, U) < 0));
     { double v = mpz_get_d(A), w[5];
       int j;
       w[0] = v;  w[1] = nextafter(v, HUGE_VAL);  w[2] = nextafter(v, -HUGE_VAL);  w[3] = v + 0.5;
@@ -262,6 +263,7 @@ int main(void) {
     CHECK((az_sgn(a) < 0) != (az_sgn(b) < 0) || az_hamdist(a, b) == mpz_hamdist(A, B));
     CHECK(az_scan0(a, k) == (mpz_scan0(A, k) == ~0ul ? SIZE_MAX : mpz_scan0(A, k)));
     CHECK(az_scan1(a, k) == (mpz_scan1(A, k) == ~0ul ? SIZE_MAX : mpz_scan1(A, k)));
+    CHECK(az_tstbit(a, k) == mpz_tstbit(A, k));
     az_set(x, a);  az_setbit(x, k);  mpz_set(X, A);  mpz_setbit(X, k);  SAME(x, X, "setbit");
     az_set(x, a);  az_clrbit(x, k);  mpz_set(X, A);  mpz_clrbit(X, k);  SAME(x, X, "clrbit");
     az_set(x, a);  az_combit(x, k);  mpz_set(X, A);  mpz_combit(X, k);  SAME(x, X, "combit");

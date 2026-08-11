@@ -38,6 +38,7 @@ int main(void) {
   az_sub_u64(c, c, 1);  az_set_u64(b, 3);
   CHECK(az_tdiv_u64(c, 3) == 0);
   az_set_str(a, "170141183460469231731687303715884105727", 10);
+  CHECK(az_probab_prime_p(a, 25) == 1);
   az_sqrt(c, a);
   CHECK(is(c, "13043817825332782212"));
   az_clears(a, b, c, NULL);
