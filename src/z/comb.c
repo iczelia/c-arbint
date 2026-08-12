@@ -15,6 +15,69 @@
 
 #include "z/z.h"
 
+typedef struct { lp v;  sz n;  limb acc; } pack;
+
+static INLINE void pack_add(pack * k, limb f) {
+  limb h, l;
+  UMUL(h, l, k->acc, f);
+  if (h) { k->v[k->n++] = k->acc;  k->acc = f; }
+  else k->acc = l;
+}
+
+static INLINE sz pack_end(pack * k) {
+  if (k->acc != 1 || !k->n) k->v[k->n++] = k->acc;
+  k->acc = 1;
+  return k->n;
+}
+
+static INLINE sz mul_1_to(lp p, sz pn, limb v) {
+  limb c;
+  if (pn <= 4) {
+    limb h, l;
+    sz i;
+    c = 0;
+    Fi(pn, UMUL(h, l, p[i], v);  l += c;  h += l < c;  p[i] = l;  c = h);
+  } else c = an_mul_1(p, p, pn, v);
+  if (c) p[pn++] = c;
+  return pn;
+}
+
+#define PROD_BC 24
+
+static sz prod_limbs(lp r, clp v, sz n) {
+  sz rn, h, an, bn;
+  lp a, b;
+  TMP_DECL;
+  if (n <= PROD_BC) {
+    sz i;
+    r[0] = v[0];  rn = 1;
+    for (i = 1; i < n; i++) {
+      limb c = an_mul_1(r, r, rn, v[i]);
+      if (c) r[rn++] = c;
+    }
+    return rn;
+  }
+  TMP_MARK;
+  h = n / 2;
+  a = TMP_LIMBS(h);  b = TMP_LIMBS(n - h);
+  an = prod_limbs(a, v, h);
+  bn = prod_limbs(b, v + h, n - h);
+  if (an >= bn) an_mul(r, a, an, b, bn);
+  else an_mul(r, b, bn, a, an);
+  rn = an_norm(r, an + bn);
+  TMP_FREE;
+  return rn;
+}
+
+static void z_prod(az_ptr r, pack * k) {
+  sz n = pack_end(k), rn;
+  lp p;
+  if (n == 1) { az_set_u64(r, k->v[0]);  return; }
+  p = z_room(r, n);
+  rn = prod_limbs(p, k->v, n);
+  r->n = (ptrdiff_t) rn;
+}
+
 typedef struct { u32 * p;  sz n, cap; } primes;
 
 #define SMALL_PRIMES_MAX 65536
