@@ -1061,3 +1061,59 @@ void az_nextprime(az_ptr r, az_srcptr n) {
   }
   nextprime_big(r);
 }
+
+static u64 prevprime64(u64 c) {
+  u16 res[24];
+  sz i;
+  Fi(24, res[i] = (u16) (c % small_primes[i]));
+  for (;;) {
+    int ok = 1;
+    Fi(24, if (!res[i] && c != small_primes[i]) { ok = 0;  break; });
+    if (ok && (c < 101 * 101 || prime64_odd(c))) return c;
+    c -= 2;
+    Fi(24,
+      unsigned t = res[i] + small_primes[i] - 2u;
+      res[i] = (u16) (t >= small_primes[i] ? t - small_primes[i] : t));
+  }
+}
+
+static int prevprime_big(az_ptr c) {
+  sz np, k, nbits = az_nbits(c), len = MAX(nbits, (sz) 64), j, i;
+  const u32 * p = z_odd_primes(&np);
+  u32 bound = (u32) MIN((sz) 65535, MAX((sz) 1024, nbits * 64)), * res;
+  u8 * comp;
+  TMP_DECL;
+  for (k = 0; k < np && p[k] <= bound; k++) {}
+  TMP_MARK;
+  res = (u32 *) TMP_BYTES(k * sizeof (u32));
+  comp = TMP_BYTES(len);
+  for (;;) {
+    residues(res, c->d, ZN(c), p, k);
+    memset(comp, 0, len);
+    Fi(k,
+      u32 q = p[i], r = res[i];
+      for (j = (sz) ((r & 1) ? (r + q) / 2 : r / 2); j < len; j += q)
+        comp[j] = 1);
+    for (j = 0; j < len; j++) {
+      if (comp[j]) continue;
+      if (j) az_sub_u64(c, c, 2 * (u64) j);
+      if (ZN(c) * LB <= 64) {
+        az_set_u64(c, prevprime64(z_low64(c->d, ZN(c))));  TMP_FREE;  return 2;
+      }
+      if (bpsw(c, 25)) { TMP_FREE;  return 1; }
+      az_add_u64(c, c, 2 * (u64) j);
+    }
+    az_sub_u64(c, c, 2 * (u64) len);
+  }
+}
+
+int az_prevprime(az_ptr r, az_srcptr n) {
+  if (az_cmp_u64(n, 2) <= 0) return 0;
+  if (az_cmp_u64(n, 3) == 0) { az_set_u64(r, 2);  return 2; }
+  az_sub_u64(r, n, 1);
+  if (az_even_p(r)) az_sub_u64(r, r, 1);
+  if (ZN(r) * LB <= 64) {
+    az_set_u64(r, prevprime64(z_low64(r->d, ZN(r))));  return 2;
+  }
+  return prevprime_big(r);
+}

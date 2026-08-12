@@ -214,6 +214,16 @@ int main(void) {
       az_powm(x, q, d, y);  mpz_powm(X, Q, D, Y);  SAME(x, X, "powm small base 2");
       if (az_sgn(b) && bn <= 30) { az_powm(x, q, d, b);  mpz_powm(X, Q, D, B);  SAME(x, X, "powm base 2"); }
     }
+    if (an <= 8) {
+      CHECK_MSG(!az_probab_prime_p(a, 25) == !mpz_probab_prime_p(A, 25), "prime");
+      if (an <= 4) {
+        int p1, p2;
+        az_nextprime(x, a);  mpz_nextprime(X, A);  SAME(x, X, "nextprime");
+        p1 = az_prevprime(x, a);  p2 = mpz_prevprime(X, A);
+        CHECK(!p1 == !p2);
+        if (p1 && p2) SAME(x, X, "prevprime %zu", an);
+      }
+    }
     if (it % 64 == 0) {
       size_t mn = 30 + (size_t) (az_rand_u64(&g) % 500);
       az_urandomb(y, &g, mn * AZ_LIMB_BITS);  az_setbit(y, mn * AZ_LIMB_BITS - 1);  az_setbit(y, 0);
