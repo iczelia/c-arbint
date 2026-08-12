@@ -964,6 +964,21 @@ static void residues(u32 * res, clp n, sz nn, const u32 * p, sz k) {
   }
 }
 
+static int more_factor(clp n, sz nn) {
+  sz np, i, j, k;
+  const u32 * p = z_odd_primes(&np);
+  u64 bound = MIN((u64) 65535, (u64) nn * LB * 8);
+  for (i = 0; i < np && p[i] < 1000; i++) {}
+  while (i < np && p[i] <= bound) {
+    limb g = p[i], r;
+    for (j = i + 1; j < np && p[j] <= bound && g <= LMAX / p[j]; j++) g *= p[j];
+    r = an_mod_1(n, nn, g);
+    for (k = i; k < j; k++) if (r % p[k] == 0) return 1;
+    i = j;
+  }
+  return 0;
+}
+
 static int bpsw(az_srcptr n, int reps) {
   int res = 1;
   { Z_U64(two, 2);
@@ -1001,7 +1016,9 @@ int az_probab_prime_p(az_srcptr n0, int reps) {
     if (v < 101 * 101) return 2;
     return prime64_odd(v) ? 2 : 0;
   }
-  if (az_even_p(&n) || small_factor(n.d, ZN(&n))) return 0;
+  if (az_even_p(&n) || small_factor(n.d, ZN(&n)) ||
+      more_factor(n.d, ZN(&n)))
+    return 0;
   return bpsw(&n, reps);
 }
 
