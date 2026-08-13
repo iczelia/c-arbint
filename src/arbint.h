@@ -197,6 +197,7 @@ AZ_API uint64_t az_remove(az_ptr r, az_srcptr a, az_srcptr f);
 AZ_API int az_probab_prime_p(az_srcptr n, int reps);
 AZ_API void az_nextprime(az_ptr r, az_srcptr n);
 AZ_API int az_prevprime(az_ptr r, az_srcptr n);
+AZ_API void az_fac_u64(az_ptr r, uint64_t n);
 
 /*  Bit operations use the two's complement value.  */
 AZ_API void az_and(az_ptr r, az_srcptr a, az_srcptr b);

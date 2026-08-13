@@ -212,6 +212,8 @@ int main(int argc, char ** argv) {
       Fj(ROT, az_clear(ra[j]);  az_clear(rb[j]);  mpz_clear(RA[j]);  mpz_clear(RB[j]));
     }
     if (n <= 30000) {
+      unsigned long k = (unsigned long) n * 40;
+      OP("fac", az_fac_u64(r, k), mpz_fac_ui(R, k));
     }
     az_clears(a, b, c, d, e, r, q, s, NULL);
     mpz_clears(A, B, C, D, E, R, Q, S, NULL);
