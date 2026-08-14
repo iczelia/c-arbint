@@ -534,3 +534,159 @@ void az_fac_u64(az_ptr r, u64 n) {
   primes_free(&ps);
   az_mul_2exp(r, r, n - (u64) arb_popc64(n));
 }
+
+#define DFAC_DIRECT 1024
+
+#if LB == 64
+static const u64 DFAC4[32][4] = {
+  { UINT64_C(0x3ea750546adb3e3), UINT64_C(0xc), UINT64_C(0x0), UINT64_C(0x0) },
+  { UINT64_C(0x90e2e9c3371affcf), UINT64_C(0x1bc), UINT64_C(0x0),
+    UINT64_C(0x0) },
+  { UINT64_C(0x12919cbd651cf889), UINT64_C(0x43ba), UINT64_C(0x0),
+    UINT64_C(0x0) },
+  { UINT64_C(0xf9521a5531a3cdf1), UINT64_C(0xad8cc), UINT64_C(0x0),
+    UINT64_C(0x0) },
+  { UINT64_C(0xe0ca6c4f5683977b), UINT64_C(0x1d26a6d), UINT64_C(0x0),
+    UINT64_C(0x0) },
+  { UINT64_C(0x839509f23521a09f), UINT64_C(0x51fcb550), UINT64_C(0x0),
+    UINT64_C(0x0) },
+  { UINT64_C(0x285cd377c12c7d31), UINT64_C(0xf0d6549c8), UINT64_C(0x0),
+    UINT64_C(0x0) },
+  { UINT64_C(0xb9c479ebf983f661), UINT64_C(0x2e190631f4f), UINT64_C(0x0),
+    UINT64_C(0x0) },
+  { UINT64_C(0x2244a02b54a1553), UINT64_C(0x92efc3bf3ce2), UINT64_C(0x0),
+    UINT64_C(0x0) },
+  { UINT64_C(0x7183528f88566a2f), UINT64_C(0x1e6ba386979aca), UINT64_C(0x0),
+    UINT64_C(0x0) },
+  { UINT64_C(0x6336bcd64a90d019), UINT64_C(0x6892021ea92417e), UINT64_C(0x0),
+    UINT64_C(0x0) },
+  { UINT64_C(0x17300bb69a3e5591), UINT64_C(0x7488278d3a909524), UINT64_C(0x1),
+    UINT64_C(0x0) },
+  { UINT64_C(0x5812b3158c5db86b), UINT64_C(0xdb611d8c7f525f51), UINT64_C(0x55),
+    UINT64_C(0x0) },
+  { UINT64_C(0xfc74ac227254f17f), UINT64_C(0x46240a7a56a0b661),
+    UINT64_C(0x1475), UINT64_C(0x0) },
+  { UINT64_C(0x20b65c7a22e76e41), UINT64_C(0x42de941b518ce21d),
+    UINT64_C(0x508dc), UINT64_C(0x0) },
+  { UINT64_C(0x4e4d7b02dcc2fe81), UINT64_C(0xfa839aefb4c56965),
+    UINT64_C(0x1473fec), UINT64_C(0x0) },
+  { UINT64_C(0x7e4731bfc7089bc3), UINT64_C(0x90718cbc4faa9583),
+    UINT64_C(0x55a5bb05), UINT64_C(0x0) },
+  { UINT64_C(0x93068b0a551fb8f), UINT64_C(0xee9aeec178fa4c71),
+    UINT64_C(0x1715ab687f), UINT64_C(0x0) },
+  { UINT64_C(0x8c6d08fdd9bcc4a9), UINT64_C(0x2cf837a88d6b3359),
+    UINT64_C(0x6670289fb7b), UINT64_C(0x0) },
+  { UINT64_C(0xb17906316d41431), UINT64_C(0xd2c7df105391a489),
+    UINT64_C(0x1d35fb958b61f), UINT64_C(0x0) },
+  { UINT64_C(0x3fe74d07b021ea5b), UINT64_C(0xc08e59c87bab3426),
+    UINT64_C(0x88ed0b4cfd5b52), UINT64_C(0x0) },
+  { UINT64_C(0x38922b4ffa337d5f), UINT64_C(0xead1014d327eaf81),
+    UINT64_C(0x292f4c66283477e3), UINT64_C(0x0) },
+  { UINT64_C(0x751b5dae35e3b051), UINT64_C(0x767f66d2951828e0),
+    UINT64_C(0xb59893866830ff55), UINT64_C(0xc) },
+  { UINT64_C(0xda8a41f0d0ac9a1), UINT64_C(0x7e4f88a12ca4ef05),
+    UINT64_C(0x7546ad86f780ca0a), UINT64_C(0x405) },
+  { UINT64_C(0x6dad36113a7f5f33), UINT64_C(0xf3c94c4179797ea3),
+    UINT64_C(0x5ea42c23ec18166), UINT64_C(0x14dc5) },
+  { UINT64_C(0x6a82f3b86c4a9bef), UINT64_C(0xf1d651bd55570c43),
+    UINT64_C(0xf6c82a7ed63ff72e), UINT64_C(0x6ed26a) },
+  { UINT64_C(0x3280d3accd5afe39), UINT64_C(0x2fd5c75800952ae9),
+    UINT64_C(0xde06711acfbd00f4), UINT64_C(0x25a98259) },
+  { UINT64_C(0x8ec9971364a261d1), UINT64_C(0xa1524d9833dbeb12),
+    UINT64_C(0x303d525238b554e4), UINT64_C(0xd17ee513e) },
+  { UINT64_C(0xc1a8b3e4c5b8c54b), UINT64_C(0x5841951a6f2c8f98),
+    UINT64_C(0x25cc433a28752d45), UINT64_C(0x4a781b6e11b) },
+  { UINT64_C(0x5a495a1bd41fac3f), UINT64_C(0xfd32a9a63302a7e),
+    UINT64_C(0xbb346c20b2917231), UINT64_C(0x1b0da1f6fc6dc) },
+  { UINT64_C(0x81387053b7c0eb61), UINT64_C(0xdf5ccf4acedfc4e3),
+    UINT64_C(0x7874202243f96034), UINT64_C(0xa0a0f1aa7acbe9) },
+  { UINT64_C(0xf6628fb8a0192fc1), UINT64_C(0xa22a8b5862c99a33),
+    UINT64_C(0xa4002cfbc17d7408), UINT64_C(0x3cdcfb9198874376) }
+};
+#endif
+
+static void dfac_direct(az_ptr r, u64 n) {
+  lp v, p;
+  sz vn;
+  TMP_DECL;
+#if LB == 64
+  if (n <= 97) {
+    p = z_room(r, 4);
+    an_copy(p, DFAC4[(n - 35) / 2], 4);
+    r->n = 4 - !p[3] - (!p[3] && !p[2]);
+    return;
+  }
+#endif
+  TMP_MARK;
+  v = TMP_LIMBS(n / 2 + 2);
+#if LB == 64
+  v[0] = DFAC[33];
+  vn = odd_runs(v, 1, 35, n);
+#else
+  vn = odd_runs(v, 0, 3, n);
+#endif
+  p = z_room(r, vn);
+  r->n = (ptrdiff_t) prod_limbs(p, v, vn);
+  TMP_FREE;
+}
+
+static NOINLINE void dfac_big(az_ptr r, u64 n) {
+  primes ps;
+  az_t s;
+  pack k;
+  TMP_DECL;
+  if (!(n & 1)) {
+    u64 h = n / 2;
+    if (h > 20 && h <= FAC_DIRECT)
+      oddfac_direct(r, h, 2 * h - (u64) arb_popc64(h));
+    else { az_fac_u64(r, h);  az_mul_2exp(r, r, h); }
+    return;
+  }
+  if (n <= DFAC_DIRECT) { dfac_direct(r, n);  return; }
+  sieve(&ps, n);
+  oddfac(r, n / 2, &ps);
+  TMP_MARK;
+  k.v = TMP_LIMBS(ps.n + 2);  k.n = 0;  k.acc = 1;
+  swing_pack(&k, &ps, n);
+  az_init(s);
+  z_prod(s, &k);
+  az_mul(r, r, s);
+  az_clear(s);
+  TMP_FREE;
+  primes_free(&ps);
+}
+
+void az_2fac_u64(az_ptr r, u64 n) {
+  if (n <= 33) {
+#if LB == 64
+    z_need(r, 1)[0] = DFAC[n];  r->n = 1;
+#else
+    az_set_u64(r, DFAC[n]);
+#endif
+    return;
+  }
+#if LB == 64
+  if (!(n & 1) && n <= 136) {
+    u64 h = n / 2;
+    unsigned s = (unsigned) (n - (u64) arb_popc64(h)), sb = s % LB;
+    sz sl = (sz) (s / LB), rn = sl + 5;
+    limb a0, a1, a2, a3;
+    lp p = z_room(r, 7);
+    if (h <= 25) { a0 = ODDFAC[h];  a1 = a2 = a3 = 0; }
+    else {
+      const u64 * t = ODDFAC4[h - 26];  a0 = t[0];  a1 = t[1];  a2 = t[2];
+      a3 = t[3];
+    }
+    p[0] = p[1] = 0;
+    p[sl] = a0 << sb;
+    p[sl + 1] = a1 << sb | a0 >> 1 >> (LB - 1 - sb);
+    p[sl + 2] = a2 << sb | a1 >> 1 >> (LB - 1 - sb);
+    p[sl + 3] = a3 << sb | a2 >> 1 >> (LB - 1 - sb);
+    p[sl + 4] = a3 >> 1 >> (LB - 1 - sb);
+    while (!p[rn - 1]) rn--;
+    r->n = (ptrdiff_t) rn;
+    return;
+  }
+#endif
+  dfac_big(r, n);
+}

@@ -214,6 +214,7 @@ int main(int argc, char ** argv) {
     if (n <= 30000) {
       unsigned long k = (unsigned long) n * 40;
       OP("fac", az_fac_u64(r, k), mpz_fac_ui(R, k));
+      OP("2fac", az_2fac_u64(r, k), mpz_2fac_ui(R, k));
     }
     az_clears(a, b, c, d, e, r, q, s, NULL);
     mpz_clears(A, B, C, D, E, R, Q, S, NULL);
