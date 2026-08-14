@@ -215,6 +215,8 @@ int main(int argc, char ** argv) {
       unsigned long k = (unsigned long) n * 40;
       OP("fac", az_fac_u64(r, k), mpz_fac_ui(R, k));
       OP("2fac", az_2fac_u64(r, k), mpz_2fac_ui(R, k));
+      OP("mfac5", az_mfac_u64(r, k, 5), mpz_mfac_uiui(R, k, 5));
+      OP("mfac5_c", az_mfac_u64(r, k + 1, 5), mpz_mfac_uiui(R, k + 1, 5));
     }
     az_clears(a, b, c, d, e, r, q, s, NULL);
     mpz_clears(A, B, C, D, E, R, Q, S, NULL);

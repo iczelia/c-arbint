@@ -690,3 +690,69 @@ void az_2fac_u64(az_ptr r, u64 n) {
 #endif
   dfac_big(r, n);
 }
+
+static u64 gcd64(u64 a, u64 b) {
+  unsigned s = 0;
+  while (!((a | b) & 1)) { a >>= 1;  b >>= 1;  s++; }
+  while (!(a & 1)) a >>= 1;
+  while (!(b & 1)) b >>= 1;
+#if LB == 64
+  return (u64) an_gcd_11(a, b) << s;
+#else
+  while (a != b) {
+    if (a < b) { u64 t = a;  a = b;  b = t; }
+    a -= b;
+    while (!(a & 1)) a >>= 1;
+  }
+  return a << s;
+#endif
+}
+
+void az_mfac_u64(az_ptr r, u64 n, u64 m) {
+  pack k;
+  u64 x, cnt;
+  sz cap;
+  TMP_DECL;
+  if (!n) { az_set_u64(r, 1);  return; }
+  if (!m) { az_set_u64(r, n);  return; }
+  if (m == 1) { az_fac_u64(r, n);  return; }
+  if (m == 2) { az_2fac_u64(r, n);  return; }
+  if (n <= m) { az_set_u64(r, n);  return; }
+#if LB == 64
+  { limb a = n, h, l;
+    for (x = n - m; ; x -= m) {
+      UMUL(h, l, a, x);
+      if (h) break;
+      a = l;
+      if (x <= m) {
+        z_need(r, 1)[0] = a;  r->n = 1;
+        return;
+      }
+    }
+  }
+#endif
+  cnt = (n - 1) / m + 1;
+  { u64 g = gcd64(n, m);
+    if (g > 1) {
+      az_t t;
+      az_init(t);
+      az_u64_pow_u64(t, g, cnt);
+      az_mfac_u64(r, n / g, m / g);
+      az_mul(r, r, t);
+      az_clear(t);
+      return;
+    }
+  }
+  cap = (sz) cnt + 1;
+  TMP_MARK;
+  k.v = TMP_LIMBS(cap);  k.n = 0;  k.acc = 1;
+  for (x = n; ; x -= m) {
+    if (LB == 64 || x <= LMAX) pack_add(&k, (limb) x);
+    if (x <= m) break;
+  }
+  z_prod(r, &k);
+  TMP_FREE;
+  for (x = n; LB < 64 && x > LMAX; x -= m) {
+    az_mul_u64(r, r, x);  if (x <= m) break;
+  }
+}

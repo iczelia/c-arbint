@@ -199,6 +199,7 @@ AZ_API void az_nextprime(az_ptr r, az_srcptr n);
 AZ_API int az_prevprime(az_ptr r, az_srcptr n);
 AZ_API void az_fac_u64(az_ptr r, uint64_t n);
 AZ_API void az_2fac_u64(az_ptr r, uint64_t n);
+AZ_API void az_mfac_u64(az_ptr r, uint64_t n, uint64_t m);
 
 /*  Bit operations use the two's complement value.  */
 AZ_API void az_and(az_ptr r, az_srcptr a, az_srcptr b);
