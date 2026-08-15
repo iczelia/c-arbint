@@ -65,6 +65,42 @@ static const u64 ODDFAC[68] = {
   UINT64_C(0x5bacad2cd8d5dc2b), UINT64_C(0xfe3152bcbff89f41)
 };
 
+static const u64 ODDFAC_INV[68] = {
+  UINT64_C(0x1), UINT64_C(0x1), UINT64_C(0x1), UINT64_C(0xaaaaaaaaaaaaaaab),
+  UINT64_C(0xaaaaaaaaaaaaaaab), UINT64_C(0xeeeeeeeeeeeeeeef),
+  UINT64_C(0x4fa4fa4fa4fa4fa5), UINT64_C(0x2ff2ff2ff2ff2ff3),
+  UINT64_C(0x2ff2ff2ff2ff2ff3), UINT64_C(0x938cc70553e3771b),
+  UINT64_C(0xb71c27cddd93e49f), UINT64_C(0xb38e3229fcdee63d),
+  UINT64_C(0xe684bb63544a4cbf), UINT64_C(0xc2f684917ca340fb),
+  UINT64_C(0xf747c9cba417526d), UINT64_C(0xbb26eb51d7bd49c3),
+  UINT64_C(0xbb26eb51d7bd49c3), UINT64_C(0xb0a7efb985294093),
+  UINT64_C(0xbe4b8c69f259eabb), UINT64_C(0x6854d17ed6dc4fb9),
+  UINT64_C(0xe1aa904c915f4325), UINT64_C(0x3b8206df131cead1),
+  UINT64_C(0x79c6009fea76fe13), UINT64_C(0xd8c5d381633cd365),
+  UINT64_C(0x4841f12b21144677), UINT64_C(0x4a91ff68200b0d0f),
+  UINT64_C(0x8f9513a58c4f9e8b), UINT64_C(0x2b3e690621a42251),
+  UINT64_C(0x4f520f00e03c04e7), UINT64_C(0x2edf84ee600211d3),
+  UINT64_C(0xadcaa2764aaacdfd), UINT64_C(0x161f4f9033f4fe63),
+  UINT64_C(0x161f4f9033f4fe63), UINT64_C(0xbada2932ea4d3e03),
+  UINT64_C(0xcec189f3efaa30d3), UINT64_C(0xf7475bb68330bf91),
+  UINT64_C(0x37eb7bf7d5b01549), UINT64_C(0x46b35660a4e91555),
+  UINT64_C(0xa567c12d81f151f7), UINT64_C(0x4c724007bb2071b1),
+  UINT64_C(0xf4a0cce58a016bd), UINT64_C(0xfa21068e66106475),
+  UINT64_C(0x244ab72b5a318ae1), UINT64_C(0x366ce67e080d0f23),
+  UINT64_C(0xd666fdae5dd2a449), UINT64_C(0xd740ddd0acc06a0d),
+  UINT64_C(0xb050bbbb28e6f97b), UINT64_C(0x70b003fe890a5c75),
+  UINT64_C(0xd03aabff83037427), UINT64_C(0x13ec4ca72c783bd7),
+  UINT64_C(0x90282c06afdbd96f), UINT64_C(0x4414ddb9db4a95d5),
+  UINT64_C(0xa2c68735ae6832e9), UINT64_C(0xbf72d71455676665),
+  UINT64_C(0xa8469fab6b759b7f), UINT64_C(0xc1e55b56e606caf9),
+  UINT64_C(0x40455630fc4a1cff), UINT64_C(0x120a7b0046d16f7),
+  UINT64_C(0xa7c3553b08faef23), UINT64_C(0x9f0bfd1b08d48639),
+  UINT64_C(0xa433ffce9a304d37), UINT64_C(0xa22ad1d53915c683),
+  UINT64_C(0xcb6cbc723ba5dd1d), UINT64_C(0x547fb1b8ab9d0ba3),
+  UINT64_C(0x547fb1b8ab9d0ba3), UINT64_C(0x8f15a826498852e3),
+  UINT64_C(0x32e1a03f38880283), UINT64_C(0x3de4cce63283f0c1)
+};
+
 #if LB == 64
 
 static const u64 ODDFAC4[43][4] = {
@@ -180,6 +216,17 @@ static const u8 per_bits[65] = {
   1, 1, 1, 1, 1, 1, 1, 1
 #endif
 };
+
+static const u8 POPC7[132] = {
+  0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4, 1, 2, 2, 3, 2, 3, 3, 4, 2, 3,
+  3, 4, 3, 4, 4, 5, 1, 2, 2, 3, 2, 3, 3, 4, 2, 3, 3, 4, 3, 4, 4, 5, 2, 3, 3, 4,
+  3, 4, 4, 5, 3, 4, 4, 5, 4, 5, 5, 6, 1, 2, 2, 3, 2, 3, 3, 4, 2, 3, 3, 4, 3, 4,
+  4, 5, 2, 3, 3, 4, 3, 4, 4, 5, 3, 4, 4, 5, 4, 5, 5, 6, 2, 3, 3, 4, 3, 4, 4, 5,
+  3, 4, 4, 5, 4, 5, 5, 6, 3, 4, 4, 5, 4, 5, 5, 6, 4, 5, 5, 6, 5, 6, 6, 7, 1, 2,
+  2, 3
+};
+
+#define BIN2(n, k) (POPC7[k] + POPC7[(n) - (k)] - POPC7[n])
 
 typedef struct { lp v;  sz n;  limb acc; } pack;
 
@@ -790,4 +837,160 @@ void az_primorial_u64(az_ptr r, u64 n) {
   z_prod(r, &k);
   TMP_FREE;
   primes_free(&ps);
+}
+
+static INLINE limb P3f(limb x) { limb y = x + 1;  return y * (y * y - 1); }
+static INLINE limb P4f(limb x) { limb a = x * (x + 3);  return a * (a + 2); }
+static INLINE limb P6f(limb x) {
+  limb a = x * (x + 5);  return a * (a + 4) * (a + 6);
+}
+
+static INLINE limb P8f(limb x) {
+  limb a = x * (x + 7), b = a * (a + 12);  return b * (b + 4 * a + 60);
+}
+#define P2(x) ((x) * ((x) + 1))
+#define P3(x) P3f(x)
+#define P4(x) P4f(x)
+#define P5(x) (P4f(x) * ((x) + 4))
+#define P6(x) P6f(x)
+#define P7(x) (P6f(x) * ((x) + 6))
+#define P8(x) P8f(x)
+
+static INLINE limb prod_run(limb x, int c) {
+  switch (c) {
+  case 1: return x;
+  case 2: return P2(x);
+  case 3: return P3(x);
+  case 4: return P4(x);
+  case 5: return P5(x);
+  case 6: return P6(x);
+  case 7: return P7(x);
+  case 8: return P8(x);
+  case 9: return P4(x) * P5(x + 4);
+  case 10: return P5(x) * P5(x + 5);
+  case 11: return P5(x) * P6(x + 5);
+  case 12: return P6(x) * P6(x + 6);
+  case 13: return P6(x) * P7(x + 6);
+  case 14: return P7(x) * P7(x + 7);
+  case 15: return P7(x) * P8(x + 7);
+  default: return P8(x) * P8(x + 8);
+  }
+}
+
+static void bin_bdiv(az_ptr r, u64 n, u64 k) {
+  u64 x = n - k + 1, left = k, e2, bits = 0;
+  int per = MIN(per_bits[arb_ilog2(n) + 1], 16);
+  sz vn = 0, nn, rn, sl, dn, qn, i;
+  lp v, num, q;
+  az_t d;
+  TMP_DECL;
+  TMP_MARK;
+  v = TMP_LIMBS(k / (u64) per + 2);
+  while (left) {
+    int c = (int) MIN((u64) per, left);
+    limb f = prod_run(x, c);
+    f >>= arb_ctz(f);
+    v[vn++] = f;  bits += (u64) (LB - arb_clz(f));
+    x += (u64) c;  left -= (u64) c;
+  }
+  az_init(d);
+  if (k <= FAC_DIRECT) {
+    d->cap = FAC_DIRECT / 2 + 35;
+    d->d = TMP_LIMBS(d->cap);
+    oddfac_direct(d, k, 0);
+  } else {
+    primes ps;
+    sieve(&ps, k);
+    oddfac(d, k, &ps);
+    primes_free(&ps);
+  }
+  dn = ZN(d);
+  e2 = (u64) arb_popc64(k) + (u64) arb_popc64(n - k) - (u64) arb_popc64(n);
+  sl = (sz) (e2 / LB);
+  qn = (sz) ((bits - ((u64) dn * LB - (u64) arb_clz(d->d[dn - 1])) + LB) / LB);
+  if (qn < 120 && vn <= PROD_BC) {
+    num = TMP_LIMBS(qn);
+    num[0] = v[0];  nn = 1;
+    for (i = 1; i < vn; i++) {
+      sz w = MIN(nn, qn);
+      limb c = an_mul_1(num, num, w, v[i]);
+      if (nn < qn && c) num[nn++] = c;
+    }
+    an_zero(num + nn, qn - nn);
+    q = z_room(r, qn + sl + 1);
+    an_k.bdiv_rows(q + sl, num, qn, d->d, MIN(dn, qn), -arb_binv(d->d[0]));
+    rn = an_norm(q + sl, qn);
+  } else {
+    num = TMP_LIMBS(vn + 1);
+    nn = prod_limbs(num, v, vn);
+    rn = nn - dn + 1;
+    q = z_room(r, rn + sl + 1);
+    an_divexact(q + sl, num, nn, d->d, dn);
+    rn = an_norm(q + sl, rn);
+  }
+  if (e2 % LB) {
+    limb c = an_lshift(q + sl, q + sl, rn, (unsigned) (e2 % LB));
+    if (c) q[sl + rn++] = c;
+  }
+  an_zero(q, sl);
+  r->n = (ptrdiff_t) (rn + sl);
+  if (k > FAC_DIRECT) az_clear(d);
+  TMP_FREE;
+}
+
+static void bin_tree(az_ptr r, az_srcptr x, u64 k) {
+  az_t t, f;
+  u64 i, w;
+  az_inits(t, f, NULL);
+  if (!k) az_set_u64(t, 1);
+  else {
+    az_t * v = (az_t *) arb_alloc((sz) k * sizeof (az_t));
+    for (i = 0; i < k; i++) { az_init(v[i]);  az_sub_u64(v[i], x, i); }
+    for (w = 1; w < k; w *= 2)
+      for (i = 0; i + w < k; i += 2 * w) az_mul(v[i], v[i], v[i + w]);
+    az_swap(t, v[0]);
+    for (i = 0; i < k; i++) az_clear(v[i]);
+    arb_free(v, (sz) k * sizeof (az_t));
+  }
+  az_fac_u64(f, k);
+  az_divexact(r, t, f);
+  az_clears(t, f, NULL);
+}
+
+static NOINLINE void bin_big(az_ptr r, u64 n, u64 k) {
+#if LB != 64
+  if (n > LMAX) {
+    Z_U64(x, n);
+    bin_tree(r, x, k);
+    return;
+  }
+#endif
+  bin_bdiv(r, n, k);
+}
+
+void az_bin_uu(az_ptr r, u64 n, u64 k) {
+  lp p;
+  if (k > n) { r->n = 0;  return; }
+  if (k > n - k) k = n - k;
+  if (k <= 1) {
+#if LB == 64
+    z_need(r, 1)[0] = k ? n : 1;  r->n = 1;
+#else
+    az_set_u64(r, k ? n : 1);
+#endif
+    return;
+  }
+  if (n <= 67) {
+#if LB == 64
+    p = z_room(r, 1);
+    p[0] = (ODDFAC[n] * ODDFAC_INV[k] * ODDFAC_INV[n - k]) << BIN2(n, k);
+    r->n = 1;
+#else
+    (void) p;
+    az_set_u64(r, (ODDFAC[n] * ODDFAC_INV[k] * ODDFAC_INV[n - k]) <<
+               BIN2(n, k));
+#endif
+    return;
+  }
+  bin_big(r, n, k);
 }

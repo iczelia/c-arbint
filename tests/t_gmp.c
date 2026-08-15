@@ -310,6 +310,7 @@ int main(void) {
     az_2fac_u64(x, n);  mpz_2fac_ui(X, n);  SAME(x, X, "2fac %lu", n);
     az_mfac_u64(x, n, m);  mpz_mfac_uiui(X, n, m);  SAME(x, X, "mfac %lu %lu", n, m);
     az_primorial_u64(x, n);  mpz_primorial_ui(X, n);  SAME(x, X, "primorial %lu", n);
+    az_bin_uu(x, n, kk);  mpz_bin_uiui(X, n, kk);  SAME(x, X, "bin %lu %lu", n, kk);
     az_set_i64(y, -(int64_t) n);  mpz_set_si(Y, -(long) n);
     az_u64_pow_u64(x, n, kk % 300);  mpz_ui_pow_ui(X, n, kk % 300);  SAME(x, X, "ui_pow_ui");
   }
