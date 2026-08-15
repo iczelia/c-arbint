@@ -938,6 +938,47 @@ static void bin_bdiv(az_ptr r, u64 n, u64 k) {
   TMP_FREE;
 }
 
+static void bin_primes(az_ptr r, u64 n, u64 k) {
+  primes ps;
+  pack t;
+  sz i;
+  u64 m = n - k, e2 = 0, q;
+  sieve(&ps, n);
+  t.v = arb_alloc_limbs(ps.n + 2);  t.n = 0;  t.acc = 1;
+  e2 = (u64) arb_popc64(k) + (u64) arb_popc64(m) - (u64) arb_popc64(n);
+  { sz lo = 0, hi = primes_upto(&ps, m), top = ps.n;
+    u64 qn = 0, qk = 0;
+    for (i = 0; i < ps.n; i++) if ((u64) ps.p[i] * ps.p[i] > n) break;
+    lo = i;
+    if (lo < hi) { qn = n / ps.p[lo];  qk = k / ps.p[lo]; }
+    for (i = lo; i < hi; i++) {
+      u64 p = ps.p[i];
+      if (qn * p > n) { qn = n / p;  qk = k / p; }
+      else if (qk * p > k) qk = k / p;
+      if (n - qn * p < k - qk * p) pack_add(&t, (limb) p);
+    }
+    for (i = hi; i < top; i++) pack_add(&t, ps.p[i]);
+    top = lo;
+    ps.n = top;
+  }
+  for (i = 0; i < ps.n; i++) {
+    u64 p = ps.p[i], pe = 1, a, b, br;
+    a = n;  b = k;  br = 0;
+    while (a) {
+      u64 d = b % p + br;
+      br = a % p < d;
+      if (br) pe *= p;
+      a /= p;  b /= p;
+    }
+    if (pe > 1) pack_add(&t, (limb) pe);
+  }
+  z_prod(r, &t);
+  arb_free(t.v, (ps.n + 2) * sizeof (limb));
+  primes_free(&ps);
+  (void) q;
+  if (e2) az_mul_2exp(r, r, e2);
+}
+
 static void bin_tree(az_ptr r, az_srcptr x, u64 k) {
   az_t t, f;
   u64 i, w;
@@ -965,7 +1006,8 @@ static NOINLINE void bin_big(az_ptr r, u64 n, u64 k) {
     return;
   }
 #endif
-  bin_bdiv(r, n, k);
+  if (5 * k >= n && k > 100 + n / 16) bin_primes(r, n, k);
+  else bin_bdiv(r, n, k);
 }
 
 void az_bin_uu(az_ptr r, u64 n, u64 k) {
