@@ -314,6 +314,8 @@ int main(void) {
     az_bin_uu(x, n, kk);  mpz_bin_uiui(X, n, kk);  SAME(x, X, "bin %lu %lu", n, kk);
     az_set_i64(y, -(int64_t) n);  mpz_set_si(Y, -(long) n);
     az_bin_u64(x, y, kk % 30);  mpz_bin_ui(X, Y, kk % 30);  SAME(x, X, "bin neg");
+    az_fib_u64(x, n * 7);  mpz_fib_ui(X, n * 7);  SAME(x, X, "fib %lu", n * 7);
+    az_fib2_u64(x, y, n);  mpz_fib2_ui(X, Y, n);  SAME(x, X, "fib2");  SAME(y, Y, "fib2 1");
     az_u64_pow_u64(x, n, kk % 300);  mpz_ui_pow_ui(X, n, kk % 300);  SAME(x, X, "ui_pow_ui");
   }
   { static const char * const pseudo[] = {
@@ -355,6 +357,16 @@ int main(void) {
       CHECK_MSG(az_probab_prime_p(a, 25), "prime of %zu limbs", n1);
       az_nextprime(x, c);  mpz_nextprime(X, C);  SAME(x, X, "nextprime of semiprime");
     }
+  }
+  { unsigned long n, kk;
+    for (n = 0; n < 400; n++) {
+      az_fac_u64(x, n);  mpz_fac_ui(X, n);  SAME(x, X, "fac %lu", n);
+      az_fib_u64(x, n);  mpz_fib_ui(X, n);  SAME(x, X, "fib %lu", n);
+    }
+    for (n = 0; n < 80; n++)
+      for (kk = 0; kk <= n + 1; kk++) { az_bin_uu(x, n, kk);  mpz_bin_uiui(X, n, kk);  SAME(x, X, "bin %lu %lu", n, kk); }
+    for (n = 80; n < 4000; n += 37)
+      for (kk = 0; kk <= n; kk += 1 + kk / 3) { az_bin_uu(x, n, kk);  mpz_bin_uiui(X, n, kk);  SAME(x, X, "bin %lu %lu", n, kk); }
   }
   { static const size_t far[] = { 200, 257, 400, 701, 1200, 2500 };
     size_t n, nb = sizeof far / sizeof far[0], j;

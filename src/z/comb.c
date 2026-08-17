@@ -23,6 +23,160 @@ static INLINE int arb_popc64(u64 x) {
 #endif
 }
 
+static const u64 FIB[94] = {
+  UINT64_C(0), UINT64_C(1), UINT64_C(1), UINT64_C(2), UINT64_C(3), UINT64_C(5),
+  UINT64_C(8), UINT64_C(13), UINT64_C(21), UINT64_C(34), UINT64_C(55),
+  UINT64_C(89), UINT64_C(144), UINT64_C(233), UINT64_C(377), UINT64_C(610),
+  UINT64_C(987), UINT64_C(1597), UINT64_C(2584), UINT64_C(4181), UINT64_C(6765),
+  UINT64_C(10946), UINT64_C(17711), UINT64_C(28657), UINT64_C(46368),
+  UINT64_C(75025), UINT64_C(121393), UINT64_C(196418), UINT64_C(317811),
+  UINT64_C(514229), UINT64_C(832040), UINT64_C(1346269), UINT64_C(2178309),
+  UINT64_C(3524578), UINT64_C(5702887), UINT64_C(9227465), UINT64_C(14930352),
+  UINT64_C(24157817), UINT64_C(39088169), UINT64_C(63245986),
+  UINT64_C(102334155), UINT64_C(165580141), UINT64_C(267914296),
+  UINT64_C(433494437), UINT64_C(701408733), UINT64_C(1134903170),
+  UINT64_C(1836311903), UINT64_C(2971215073), UINT64_C(4807526976),
+  UINT64_C(7778742049), UINT64_C(12586269025), UINT64_C(20365011074),
+  UINT64_C(32951280099), UINT64_C(53316291173), UINT64_C(86267571272),
+  UINT64_C(139583862445), UINT64_C(225851433717), UINT64_C(365435296162),
+  UINT64_C(591286729879), UINT64_C(956722026041), UINT64_C(1548008755920),
+  UINT64_C(2504730781961), UINT64_C(4052739537881), UINT64_C(6557470319842),
+  UINT64_C(10610209857723), UINT64_C(17167680177565), UINT64_C(27777890035288),
+  UINT64_C(44945570212853), UINT64_C(72723460248141), UINT64_C(117669030460994),
+  UINT64_C(190392490709135), UINT64_C(308061521170129),
+  UINT64_C(498454011879264), UINT64_C(806515533049393),
+  UINT64_C(1304969544928657), UINT64_C(2111485077978050),
+  UINT64_C(3416454622906707), UINT64_C(5527939700884757),
+  UINT64_C(8944394323791464), UINT64_C(14472334024676221),
+  UINT64_C(23416728348467685), UINT64_C(37889062373143906),
+  UINT64_C(61305790721611591), UINT64_C(99194853094755497),
+  UINT64_C(160500643816367088), UINT64_C(259695496911122585),
+  UINT64_C(420196140727489673), UINT64_C(679891637638612258),
+  UINT64_C(1100087778366101931), UINT64_C(1779979416004714189),
+  UINT64_C(2880067194370816120), UINT64_C(4660046610375530309),
+  UINT64_C(7540113804746346429),
+  UINT64_C(12200160415121876738)
+};
+
+#if LB == 64
+static const u64 FIB2[93][2] = {
+  { UINT64_C(0x11F38AD0840BF6BF), UINT64_C(0x0000000000000001) },
+  { UINT64_C(0xBB433812A62B1DC1), UINT64_C(0x0000000000000001) },
+  { UINT64_C(0xCD36C2E32A371480), UINT64_C(0x0000000000000002) },
+  { UINT64_C(0x8879FAF5D0623241), UINT64_C(0x0000000000000004) },
+  { UINT64_C(0x55B0BDD8FA9946C1), UINT64_C(0x0000000000000007) },
+  { UINT64_C(0xDE2AB8CECAFB7902), UINT64_C(0x000000000000000B) },
+  { UINT64_C(0x33DB76A7C594BFC3), UINT64_C(0x0000000000000013) },
+  { UINT64_C(0x12062F76909038C5), UINT64_C(0x000000000000001F) },
+  { UINT64_C(0x45E1A61E5624F888), UINT64_C(0x0000000000000032) },
+  { UINT64_C(0x57E7D594E6B5314D), UINT64_C(0x0000000000000051) },
+  { UINT64_C(0x9DC97BB33CDA29D5), UINT64_C(0x0000000000000083) },
+  { UINT64_C(0xF5B15148238F5B22), UINT64_C(0x00000000000000D4) },
+  { UINT64_C(0x937ACCFB606984F7), UINT64_C(0x0000000000000158) },
+  { UINT64_C(0x892C1E4383F8E019), UINT64_C(0x000000000000022D) },
+  { UINT64_C(0x1CA6EB3EE4626510), UINT64_C(0x0000000000000386) },
+  { UINT64_C(0xA5D30982685B4529), UINT64_C(0x00000000000005B3) },
+  { UINT64_C(0xC279F4C14CBDAA39), UINT64_C(0x0000000000000939) },
+  { UINT64_C(0x684CFE43B518EF62), UINT64_C(0x0000000000000EED) },
+  { UINT64_C(0x2AC6F30501D6999B), UINT64_C(0x0000000000001827) },
+  { UINT64_C(0x9313F148B6EF88FD), UINT64_C(0x0000000000002714) },
+  { UINT64_C(0xBDDAE44DB8C62298), UINT64_C(0x0000000000003F3B) },
+  { UINT64_C(0x50EED5966FB5AB95), UINT64_C(0x0000000000006650) },
+  { UINT64_C(0x0EC9B9E4287BCE2D), UINT64_C(0x000000000000A58C) },
+  { UINT64_C(0x5FB88F7A983179C2), UINT64_C(0x0000000000010BDC) },
+  { UINT64_C(0x6E82495EC0AD47EF), UINT64_C(0x000000000001B168) },
+  { UINT64_C(0xCE3AD8D958DEC1B1), UINT64_C(0x000000000002BD44) },
+  { UINT64_C(0x3CBD2238198C09A0), UINT64_C(0x0000000000046EAD) },
+  { UINT64_C(0x0AF7FB11726ACB51), UINT64_C(0x0000000000072BF2) },
+  { UINT64_C(0x47B51D498BF6D4F1), UINT64_C(0x00000000000B9A9F) },
+  { UINT64_C(0x52AD185AFE61A042), UINT64_C(0x000000000012C691) },
+  { UINT64_C(0x9A6235A48A587533), UINT64_C(0x00000000001E6130) },
+  { UINT64_C(0xED0F4DFF88BA1575), UINT64_C(0x00000000003127C1) },
+  { UINT64_C(0x877183A413128AA8), UINT64_C(0x00000000004F88F2) },
+  { UINT64_C(0x7480D1A39BCCA01D), UINT64_C(0x000000000080B0B4) },
+  { UINT64_C(0xFBF25547AEDF2AC5), UINT64_C(0x0000000000D039A6) },
+  { UINT64_C(0x707326EB4AABCAE2), UINT64_C(0x000000000150EA5B) },
+  { UINT64_C(0x6C657C32F98AF5A7), UINT64_C(0x0000000002212402) },
+  { UINT64_C(0xDCD8A31E4436C089), UINT64_C(0x0000000003720E5D) },
+  { UINT64_C(0x493E1F513DC1B630), UINT64_C(0x0000000005933260) },
+  { UINT64_C(0x2616C26F81F876B9), UINT64_C(0x00000000090540BE) },
+  { UINT64_C(0x6F54E1C0BFBA2CE9), UINT64_C(0x000000000E98731E) },
+  { UINT64_C(0x956BA43041B2A3A2), UINT64_C(0x00000000179DB3DC) },
+  { UINT64_C(0x04C085F1016CD08B), UINT64_C(0x00000000263626FB) },
+  { UINT64_C(0x9A2C2A21431F742D), UINT64_C(0x000000003DD3DAD7) },
+  { UINT64_C(0x9EECB012448C44B8), UINT64_C(0x00000000640A01D2) },
+  { UINT64_C(0x3918DA3387ABB8E5), UINT64_C(0x00000000A1DDDCAA) },
+  { UINT64_C(0xD8058A45CC37FD9D), UINT64_C(0x0000000105E7DE7C) },
+  { UINT64_C(0x111E647953E3B682), UINT64_C(0x00000001A7C5BB27) },
+  { UINT64_C(0xE923EEBF201BB41F), UINT64_C(0x00000002ADAD99A3) },
+  { UINT64_C(0xFA42533873FF6AA1), UINT64_C(0x00000004557354CA) },
+  { UINT64_C(0xE36641F7941B1EC0), UINT64_C(0x000000070320EE6E) },
+  { UINT64_C(0xDDA89530081A8961), UINT64_C(0x0000000B58944339) },
+  { UINT64_C(0xC10ED7279C35A821), UINT64_C(0x000000125BB531A8) },
+  { UINT64_C(0x9EB76C57A4503182), UINT64_C(0x0000001DB44974E2) },
+  { UINT64_C(0x5FC6437F4085D9A3), UINT64_C(0x000000300FFEA68B) },
+  { UINT64_C(0xFE7DAFD6E4D60B25), UINT64_C(0x0000004DC4481B6D) },
+  { UINT64_C(0x5E43F356255BE4C8), UINT64_C(0x0000007DD446C1F9) },
+  { UINT64_C(0x5CC1A32D0A31EFED), UINT64_C(0x000000CB988EDD67) },
+  { UINT64_C(0xBB0596832F8DD4B5), UINT64_C(0x000001496CD59F60) },
+  { UINT64_C(0x17C739B039BFC4A2), UINT64_C(0x0000021505647CC8) },
+  { UINT64_C(0xD2CCD033694D9957), UINT64_C(0x0000035E723A1C28) },
+  { UINT64_C(0xEA9409E3A30D5DF9), UINT64_C(0x00000573779E98F0) },
+  { UINT64_C(0xBD60DA170C5AF750), UINT64_C(0x000008D1E9D8B519) },
+  { UINT64_C(0xA7F4E3FAAF685549), UINT64_C(0x00000E4561774E0A) },
+  { UINT64_C(0x6555BE11BBC34C99), UINT64_C(0x000017174B500324) },
+  { UINT64_C(0x0D4AA20C6B2BA1E2), UINT64_C(0x0000255CACC7512F) },
+  { UINT64_C(0x72A0601E26EEEE7B), UINT64_C(0x00003C73F8175453) },
+  { UINT64_C(0x7FEB022A921A905D), UINT64_C(0x000061D0A4DEA582) },
+  { UINT64_C(0xF28B6248B9097ED8), UINT64_C(0x00009E449CF5F9D5) },
+  { UINT64_C(0x727664734B240F35), UINT64_C(0x0001001541D49F58) },
+  { UINT64_C(0x6501C6BC042D8E0D), UINT64_C(0x00019E59DECA992E) },
+  { UINT64_C(0xD7782B2F4F519D42), UINT64_C(0x00029E6F209F3886) },
+  { UINT64_C(0x3C79F1EB537F2B4F), UINT64_C(0x00043CC8FF69D1B5) },
+  { UINT64_C(0x13F21D1AA2D0C891), UINT64_C(0x0006DB3820090A3C) },
+  { UINT64_C(0x506C0F05F64FF3E0), UINT64_C(0x000B18011F72DBF1) },
+  { UINT64_C(0x645E2C209920BC71), UINT64_C(0x0011F3393F7BE62D) },
+  { UINT64_C(0xB4CA3B268F70B051), UINT64_C(0x001D0B3A5EEEC21E) },
+  { UINT64_C(0x1928674728916CC2), UINT64_C(0x002EFE739E6AA84C) },
+  { UINT64_C(0xCDF2A26DB8021D13), UINT64_C(0x004C09ADFD596A6A) },
+  { UINT64_C(0xE71B09B4E09389D5), UINT64_C(0x007B08219BC412B6) },
+  { UINT64_C(0xB50DAC229895A6E8), UINT64_C(0x00C711CF991D7D21) },
+  { UINT64_C(0x9C28B5D7792930BD), UINT64_C(0x014219F134E18FD8) },
+  { UINT64_C(0x513661FA11BED7A5), UINT64_C(0x02092BC0CDFF0CFA) },
+  { UINT64_C(0xED5F17D18AE80862), UINT64_C(0x034B45B202E09CD2) },
+  { UINT64_C(0x3E9579CB9CA6E007), UINT64_C(0x05547172D0DFA9CD) },
+  { UINT64_C(0x2BF4919D278EE869), UINT64_C(0x089FB724D3C046A0) },
+  { UINT64_C(0x6A8A0B68C435C870), UINT64_C(0x0DF42897A49FF06D) },
+  { UINT64_C(0x967E9D05EBC4B0D9), UINT64_C(0x1693DFBC7860370D) },
+  { UINT64_C(0x0108A86EAFFA7949), UINT64_C(0x248808541D00277B) },
+  { UINT64_C(0x978745749BBF2A22), UINT64_C(0x3B1BE81095605E88) },
+  { UINT64_C(0x988FEDE34BB9A36B), UINT64_C(0x5FA3F064B2608603) },
+  { UINT64_C(0x30173357E778CD8D), UINT64_C(0x9ABFD87547C0E48C) },
+  { UINT64_C(0xC8A7213B333270F8), UINT64_C(0xFA63C8D9FA216A8F) }
+};
+#endif
+
+#if LB == 64
+#define FIB_BASE 186
+#else
+#define FIB_BASE 93
+#endif
+
+static INLINE sz fib_base(lp f, lp g, u64 k) {
+#if LB == 64
+  if (k <= 93) { f[0] = FIB[k];  g[0] = k ? FIB[k - 1] : 1;  return 1; }
+  f[0] = FIB2[k - 94][0];  f[1] = FIB2[k - 94][1];
+  if (k == 94) { g[0] = FIB[93];  g[1] = 0; }
+  else { g[0] = FIB2[k - 95][0];  g[1] = FIB2[k - 95][1]; }
+  return 2;
+#else
+  u64 x = FIB[k], y = k ? FIB[k - 1] : 1;
+  f[0] = (limb) x;  f[1] = (limb) (x >> 32);
+  g[0] = (limb) y;  g[1] = (limb) (y >> 32);
+  return x >> 32 ? 2 : 1;
+#endif
+}
+
 static const u64 FAC[21] = {
   UINT64_C(1), UINT64_C(1), UINT64_C(2), UINT64_C(6), UINT64_C(24),
   UINT64_C(120), UINT64_C(720), UINT64_C(5040), UINT64_C(40320),
@@ -1775,4 +1929,158 @@ void az_bin_u64(az_ptr r, az_srcptr n, u64 k) {
   else bin_tree(r, x, k);
   if (neg) r->n = -r->n;
   az_clear(x);
+}
+
+static sz fib_room(u64 n) {
+  return (sz) (n / 2048 * 1423 / LB + (n % 2048) * 1423 / 2048 / LB + 5);
+}
+
+#if ARB_DLIMB
+#if LB == 64
+typedef __int128 sdlimb;
+#else
+typedef int64_t sdlimb;
+#endif
+
+static void fib_double(lp so, lp s3, clp X, clp Y, sz xn, int odd, int up) {
+  sdlimb c3 = odd ? -2 : 2, co = up ? c3 : 0, v;
+  limb x, y;
+  sz i;
+  if (up)
+    for (i = 0; i < xn; i++) {
+      x = X[i];  y = Y[i];
+      v = (sdlimb) x * 3 - (sdlimb) y * 2 + c3;  s3[i] = (limb) v;
+      c3 = v >> LB;
+      v = (sdlimb) x * 4 - (sdlimb) y + co;  so[i] = (limb) v;  co = v >> LB;
+    }
+  else
+    for (i = 0; i < xn; i++) {
+      x = X[i];  y = Y[i];
+      v = (sdlimb) x * 3 - (sdlimb) y * 2 + c3;  s3[i] = (limb) v;
+      c3 = v >> LB;
+      v = (sdlimb) x + y + co;  so[i] = (limb) v;  co = v >> LB;
+    }
+  s3[xn] = (limb) c3;  so[xn] = (limb) co;
+}
+#else
+#define FIB_DOUBLE_STEP(x, y) do { limb t, u, v, w, z; \
+    t = x + y;  v = t < x;  t += c1;  c1 = v | (t < c1); \
+    u = (x << 2) | (xp >> (LB - 2));  xp = x; \
+    u += ca;  ca = u < ca; \
+    y += cb;  cb = y < cb; \
+    w = u - y;  v = u < y;  z = w - b2;  b2 = v | (w < b2); \
+    so[i] = up ? z : t; \
+    w = z - t;  v = z < t;  z = w - b3;  b3 = v | (w < b3); \
+    s3[i] = z; } while (0)
+
+static void fib_double(lp so, lp s3, clp X, clp Y, sz xn, int odd, int up) {
+  limb c1 = 0, ca = odd ? 0 : 2, cb = odd ? 2 : 0, b2 = 0, b3 = 0, xp = 0, x, y;
+  sz i;
+  for (i = 0; i < xn; i++) { x = X[i];  y = Y[i];  FIB_DOUBLE_STEP(x, y); }
+  x = 0;  y = 0;
+  FIB_DOUBLE_STEP(x, y);
+}
+#endif
+
+static sz fib2(lp f, lp g, u64 n) {
+  u64 k = n;
+  int sh = 0, up;
+  sz fn, xn;
+  lp X, Y;
+  TMP_DECL;
+  while (k > FIB_BASE) { k >>= 1;  sh++; }
+  fn = fib_base(f, g, k);
+  if (!sh) return fn;
+  TMP_MARK;
+  X = TMP_LIMBS(fib_room(n));  Y = TMP_LIMBS(fib_room(n));
+  while (sh--) {
+    an_sqr(X, f, fn);
+    an_sqr(Y, g, fn);
+    xn = 2 * fn;
+    up = (int) ((n >> sh) & 1);
+    if (up) fib_double(f, g, X, Y, xn, (int) (k & 1), 1);
+    else fib_double(g, f, X, Y, xn, (int) (k & 1), 0);
+    k = 2 * k + (u64) up;
+    fn = an_norm(f, xn + 1);
+  }
+  TMP_FREE;
+  return fn;
+}
+
+void az_fib_u64(az_ptr r, u64 n) {
+  u64 k = n / 2;
+  sz room, fn, an, bn, i;
+  limb sf[2], sg[2], sa[3], sb[3], c, d, e, x, y, t, u;
+  lp f, g, a, b, p;
+  TMP_DECL;
+  if (n <= 93) { az_set_u64(r, FIB[n]);  return; }
+  if (n <= FIB_BASE) {
+    fn = fib_base(sf, sg, n);
+    p = z_room(r, 2);
+    p[0] = sf[0];
+    if (fn > 1) p[1] = sf[1];
+    z_fix(r, fn, 0);
+    return;
+  }
+  TMP_MARK;
+  if (k <= FIB_BASE) {
+    f = sf;  g = sg;  a = sa;  b = sb;
+    fn = fib_base(f, g, k);
+  } else {
+    room = fib_room(k);
+    f = TMP_LIMBS(room);  g = TMP_LIMBS(room);
+    a = TMP_LIMBS(room + 1);  b = TMP_LIMBS(room + 1);
+    fn = fib2(f, g, k);
+  }
+  p = z_room(r, 2 * fn + 2);
+  if (n & 1) {
+    c = d = e = 0;
+    for (i = 0; i < fn; i++) {
+      x = f[i];  y = g[i];
+      t = (x << 1) | e;  e = x >> (LB - 1);
+      u = t + y;  a[i] = u + c;  c = (u < t) | (a[i] < u);
+      u = t - y;  b[i] = u - d;  d = (t < y) | (u < d);
+    }
+    a[fn] = e + c;  b[fn] = e - d;
+    an = an_norm(a, fn + 1);  bn = an_norm(b, fn + 1);
+    an_mul(p, a, an, b, bn);
+    an = an_norm(p, an + bn);
+    if (k & 1) an_sub_1(p, p, an, 2);
+    else an_add_1(p, p, an, 2);
+  } else {
+    c = e = 0;
+    for (i = 0; i < fn; i++) {
+      x = f[i];  y = g[i];
+      t = (y << 1) | e;  e = y >> (LB - 1);
+      u = t + x;  a[i] = u + c;  c = (u < t) | (a[i] < u);
+    }
+    a[fn] = e + c;
+    an = an_norm(a, fn + 1);
+    an_mul(p, a, an, f, fn);
+    an = an + fn;
+  }
+  z_fix(r, an, 0);
+  TMP_FREE;
+}
+
+static NOINLINE void fib2_big(az_ptr r, az_ptr r1, u64 n) {
+  sz room = fib_room(n), fn;
+  lp f, g;
+  TMP_DECL;
+  TMP_MARK;
+  f = TMP_LIMBS(room);  g = TMP_LIMBS(room);
+  fn = fib2(f, g, n);
+  z_setmag(r, f, an_norm(f, fn), 0);
+  z_setmag(r1, g, an_norm(g, fn), 0);
+  TMP_FREE;
+}
+
+void az_fib2_u64(az_ptr r, az_ptr r1, u64 n) {
+  lp f, g;
+  sz fn;
+  if (n > FIB_BASE) { fib2_big(r, r1, n);  return; }
+  f = z_room(r, 2);  g = z_room(r1, 2);
+  fn = fib_base(f, g, n);
+  r->n = (ptrdiff_t) (fn == 1 ? f[0] != 0 : 2 - !f[1]);
+  r1->n = (ptrdiff_t) (fn == 1 ? g[0] != 0 : 2 - !g[1]);
 }
