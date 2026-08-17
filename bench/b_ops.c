@@ -218,7 +218,15 @@ int main(int argc, char ** argv) {
       OP("2fac", az_2fac_u64(r, k), mpz_2fac_ui(R, k));
       OP("mfac5", az_mfac_u64(r, k, 5), mpz_mfac_uiui(R, k, 5));
       OP("primorial", az_primorial_u64(r, k), mpz_primorial_ui(R, k));
+      OP("bin_big", az_bin_u64(r, a, 20), mpz_bin_ui(R, A, 20));
       OP("mfac5_c", az_mfac_u64(r, k + 1, 5), mpz_mfac_uiui(R, k + 1, 5));
+      if (n <= 1000) {
+        az_t x2;  mpz_t X2;
+        az_init(x2);  mpz_init(X2);
+        az_urandomb(x2, &g, 128);  az_setbit(x2, 127);  to_mpz(X2, x2);
+        OP("bin_k", az_bin_u64(r, x2, 4 * (uint64_t) n), mpz_bin_ui(R, X2, 4 * (unsigned long) n));
+        az_clear(x2);  mpz_clear(X2);
+      }
     }
     az_clears(a, b, c, d, e, r, q, s, NULL);
     mpz_clears(A, B, C, D, E, R, Q, S, NULL);

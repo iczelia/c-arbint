@@ -114,6 +114,7 @@ int main(void) {
     }
     az_mul_i64(x, a, (int64_t) u);  set_i64(X, (int64_t) u);  mpz_mul(X, A, X);  SAME(x, X, "mul_i64");
     if (u) { az_lcm_u64(x, a, u);  mpz_lcm(X, A, U);  SAME(x, X, "lcm_u64"); }
+    CHECK(az_get_u64(a) == low64(A) * (mpz_sgn(A) < 0 ? -1ull : 1ull) || az_size(a) == 0);
     CHECK_MSG(az_get_d(a) == mpz_get_d(A), "get_d %zu", an);
 
     if (az_sgn(b)) {
@@ -312,6 +313,7 @@ int main(void) {
     az_primorial_u64(x, n);  mpz_primorial_ui(X, n);  SAME(x, X, "primorial %lu", n);
     az_bin_uu(x, n, kk);  mpz_bin_uiui(X, n, kk);  SAME(x, X, "bin %lu %lu", n, kk);
     az_set_i64(y, -(int64_t) n);  mpz_set_si(Y, -(long) n);
+    az_bin_u64(x, y, kk % 30);  mpz_bin_ui(X, Y, kk % 30);  SAME(x, X, "bin neg");
     az_u64_pow_u64(x, n, kk % 300);  mpz_ui_pow_ui(X, n, kk % 300);  SAME(x, X, "ui_pow_ui");
   }
   { static const char * const pseudo[] = {

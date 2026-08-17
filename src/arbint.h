@@ -201,6 +201,7 @@ AZ_API void az_fac_u64(az_ptr r, uint64_t n);
 AZ_API void az_2fac_u64(az_ptr r, uint64_t n);
 AZ_API void az_mfac_u64(az_ptr r, uint64_t n, uint64_t m);
 AZ_API void az_primorial_u64(az_ptr r, uint64_t n);
+AZ_API void az_bin_u64(az_ptr r, az_srcptr n, uint64_t k);
 AZ_API void az_bin_uu(az_ptr r, uint64_t n, uint64_t k);
 
 /*  Bit operations use the two's complement value.  */
@@ -234,6 +235,22 @@ AZ_API void az_urandomb(az_ptr r, az_rand_t * g, size_t bits);
 AZ_API void az_urandomm(az_ptr r, az_rand_t * g, az_srcptr n);
 AZ_API void az_rrandomb(az_ptr r, az_rand_t * g, size_t bits);
 
+static inline uint64_t az_low64_i(az_srcptr a) {
+  ptrdiff_t n = a->n;
+  uint64_t v;
+  if (!n) return 0;
+  v = a->d[0];
+#if AZ_LIMB_BITS == 32
+  if (n > 1 || n < -1) v |= (uint64_t) a->d[1] << 32;
+#endif
+  return v;
+}
+
+static inline uint64_t az_get_u64_i(az_srcptr a) {
+  uint64_t v = az_low64_i(a);
+  return a->n < 0 ? -v : v;
+}
+
 static inline int az_fits_u64_i(az_srcptr a) {
   return a->n >= 0 && a->n <= 64 / AZ_LIMB_BITS;
 }
@@ -255,6 +272,7 @@ static inline int az_tstbit_i(az_srcptr a, size_t bit) {
   return (az_tstbit)(a, bit);
 }
 
+#define az_get_u64(a) az_get_u64_i(a)
 #define az_fits_u64(a) az_fits_u64_i(a)
 #define az_cmp_u64(a, b) az_cmp_u64_i(a, b)
 #define az_tstbit(a, bit) az_tstbit_i(a, bit)

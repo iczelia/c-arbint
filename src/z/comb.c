@@ -1578,6 +1578,98 @@ static void bin_primes(az_ptr r, u64 n, u64 k) {
   if (e2) az_mul_2exp(r, r, e2);
 }
 
+#define BIN_QUAD_MAX (LB == 64 ? 65536 : 512)
+
+static void bin_quad(az_ptr r, az_srcptr x, u64 k) {
+  sz xn = ZN(x), pn, qn, L, nv, tn, j, e, o;
+  u64 i, m = k / 2, w;
+  limb a, b;
+  clp xd = x->d;
+  lp p, q, va, vb, t, * vp, * wp;
+  sz * vs, * ws;
+  TMP_DECL;
+  TMP_MARK;
+  p = TMP_LIMBS(2 * xn);
+  an_sqr(p, xd, xn);
+  a = an_submul_1(p, xd, xn, (limb) (k - 1));
+  an_sub_1(p + xn, p + xn, xn, a);
+  pn = an_norm(p, 2 * xn);
+  q = TMP_LIMBS(2 * pn);
+  an_sqr(q, p, pn);
+  qn = an_norm(q, 2 * pn);
+  L = qn + 2;
+  nv = (sz) ((m + 1) / 2 + (k & 1));
+  va = TMP_LIMBS(nv * L);  vb = TMP_LIMBS(nv * L);
+  vp = (lp *) TMP_BYTES(2 * nv * (sz) sizeof (lp));  wp = vp + nv;
+  vs = (sz *) TMP_BYTES(2 * nv * (sz) sizeof (sz));  ws = vs + nv;
+  for (i = 0, j = 0; i < m; i += 2, j++) {
+    lp g = va + j * L;
+    a = (limb) (i * (k - 1 - i));
+    if (i + 1 < m) {
+      b = (limb) ((i + 1) * (k - 2 - i));
+      an_copy(g, q, qn);  g[qn] = 0;
+      an_add_1(g + pn, g + pn, qn + 1 - pn, an_addmul_1(g, p, pn, a + b));
+      an_add_1(g, g, qn + 1, a * b);
+      vs[j] = an_norm(g, qn + 1);
+    } else {
+      an_copy(g, p, pn);  g[pn] = 0;
+      an_add_1(g, g, pn + 1, a);
+      vs[j] = an_norm(g, pn + 1);
+    }
+    vp[j] = g;
+  }
+  if (k & 1) {
+    lp g = va + j * L;
+    an_sub_1(g, xd, xn, (limb) (k / 2));
+    vs[j] = an_norm(g, xn);  vp[j] = g;  j++;
+  }
+  while (nv > 1) {
+    for (j = 0, e = 0, o = 0; j < nv; j += 2, e++) {
+      lp d = vb + o;
+      if (j + 1 == nv) { an_copy(d, vp[j], vs[j]);  ws[e] = vs[j]; }
+      else {
+        if (vs[j] >= vs[j + 1]) an_mul(d, vp[j], vs[j], vp[j + 1], vs[j + 1]);
+        else an_mul(d, vp[j + 1], vs[j + 1], vp[j], vs[j]);
+        ws[e] = an_norm(d, vs[j] + vs[j + 1]);
+      }
+      wp[e] = d;  o += ws[e];
+    }
+    { lp * u = vp;  vp = wp;  wp = u; }
+    { sz * u = vs;  vs = ws;  ws = u; }
+    { lp u = va;  va = vb;  vb = u; }
+    nv = e;
+  }
+  t = vp[0];  tn = vs[0];
+  w = k - (u64) arb_popc((limb) k);
+  if (w / LB) { t += w / LB;  tn -= (sz) (w / LB); }
+  if (w % LB) an_rshift(t, t, tn, (unsigned) (w % LB));
+  tn = an_norm(t, tn);
+#if LB == 64
+  if (k <= 20) {
+    limb f = 1;
+    lp rp = z_room(r, tn);
+    for (i = 2; i <= k; i++) f *= (limb) i;
+    an_divexact_1(rp, t, tn, f >> w);
+    r->n = (ptrdiff_t) an_norm(rp, tn);
+    TMP_FREE;
+    return;
+  }
+#endif
+  { az_t f;
+    sz fn;
+    lp rp;
+    az_init(f);
+    az_fac_u64(f, k);
+    az_tdiv_q_2exp(f, f, w);
+    fn = ZN(f);
+    rp = z_room(r, tn - fn + 1);
+    an_divexact(rp, t, tn, f->d, fn);
+    r->n = (ptrdiff_t) an_norm(rp, tn - fn + 1);
+    az_clear(f);
+  }
+  TMP_FREE;
+}
+
 static void bin_tree(az_ptr r, az_srcptr x, u64 k) {
   az_t t, f;
   u64 i, w;
@@ -1659,4 +1751,28 @@ void az_bin_uu(az_ptr r, u64 n, u64 k) {
   }
 #endif
   bin_big(r, n, k);
+}
+
+void az_bin_u64(az_ptr r, az_srcptr n, u64 k) {
+  az_t x;
+  int neg = 0;
+  if (n->n >= 0 && az_fits_u64(n)) { az_bin_uu(r, az_get_u64(n), k);  return; }
+  az_init(x);
+  az_set(x, n);
+  if (n->n < 0) {
+    az_neg(x, x);
+    az_add_u64(x, x, k);
+    az_sub_u64(x, x, 1);
+    neg = k & 1;
+    if (az_fits_u64(x)) {
+      az_bin_uu(r, az_get_u64(x), k);
+      if (neg) r->n = -r->n;
+      az_clear(x);
+      return;
+    }
+  }
+  if (k >= 4 && k < BIN_QUAD_MAX) bin_quad(r, x, k);
+  else bin_tree(r, x, k);
+  if (neg) r->n = -r->n;
+  az_clear(x);
 }
