@@ -82,6 +82,7 @@ typedef struct {
 extern an_kern an_k;
 void an_init(void);
 void an_kern_generic(an_kern * k);
+void an_kern_x64(an_kern * k);
 const char * an_kern_name(void);
 
 #define an_add_n(r, a, b, n) an_k.add_n((r), (a), (b), (n))
@@ -119,6 +120,93 @@ void an_logic_c(lp r, clp a, clp b, sz n, int op);
 void an_copy_c(lp r, clp a, sz n);
 int an_cmp_c(clp a, clp b, sz n);
 limb an_sumdiff_n_c(lp s, lp d, clp a, clp b, sz n);
+
+#if ARB_X64
+#define AORS_N_X64_BODY(op) \
+  limb t1, t2, t3 = n >> 3; \
+  sz k = n & 3, q = n & 4; \
+  __asm__ volatile( \
+    "bt $0, %[t0]\n\t" \
+    "jrcxz 2f\n\t" \
+    "mov (%[a]), %[t0]\n\t" \
+    "mov 8(%[a]), %[t1]\n\t" \
+    op " (%[b]), %[t0]\n\t" \
+    op " 8(%[b]), %[t1]\n\t" \
+    "mov %[t0], (%[r])\n\t" \
+    "mov 16(%[a]), %[t0]\n\t" \
+    "mov %[t1], 8(%[r])\n\t" \
+    "mov 24(%[a]), %[t1]\n\t" \
+    op " 16(%[b]), %[t0]\n\t" \
+    op " 24(%[b]), %[t1]\n\t" \
+    "mov %[t0], 16(%[r])\n\t" \
+    "mov %[t1], 24(%[r])\n\t" \
+    "lea 32(%[a]), %[a]\n\t" \
+    "lea 32(%[b]), %[b]\n\t" \
+    "lea 32(%[r]), %[r]\n" \
+    "2:\n\t" \
+    "mov %[t3], %[q]\n\t" \
+    "jrcxz 4f\n" \
+    "1:\n\t" \
+    "mov (%[a]), %[t0]\n\t" \
+    "mov 8(%[a]), %[t1]\n\t" \
+    "mov 16(%[a]), %[t2]\n\t" \
+    "mov 24(%[a]), %[t3]\n\t" \
+    op " (%[b]), %[t0]\n\t" \
+    op " 8(%[b]), %[t1]\n\t" \
+    op " 16(%[b]), %[t2]\n\t" \
+    op " 24(%[b]), %[t3]\n\t" \
+    "mov %[t0], (%[r])\n\t" \
+    "mov %[t1], 8(%[r])\n\t" \
+    "mov %[t2], 16(%[r])\n\t" \
+    "mov %[t3], 24(%[r])\n\t" \
+    "mov 32(%[a]), %[t0]\n\t" \
+    "mov 40(%[a]), %[t1]\n\t" \
+    "mov 48(%[a]), %[t2]\n\t" \
+    "mov 56(%[a]), %[t3]\n\t" \
+    op " 32(%[b]), %[t0]\n\t" \
+    op " 40(%[b]), %[t1]\n\t" \
+    op " 48(%[b]), %[t2]\n\t" \
+    op " 56(%[b]), %[t3]\n\t" \
+    "mov %[t0], 32(%[r])\n\t" \
+    "mov %[t1], 40(%[r])\n\t" \
+    "mov %[t2], 48(%[r])\n\t" \
+    "mov %[t3], 56(%[r])\n\t" \
+    "lea 64(%[a]), %[a]\n\t" \
+    "lea 64(%[b]), %[b]\n\t" \
+    "lea 64(%[r]), %[r]\n\t" \
+    "dec %[q]\n\t" \
+    "jnz 1b\n" \
+    "4:\n\t" \
+    "inc %[k]\n\t" \
+    "dec %[k]\n\t" \
+    "jz 3f\n\t" \
+    "mov (%[a]), %[t0]\n\t" \
+    op " (%[b]), %[t0]\n\t" \
+    "mov %[t0], (%[r])\n\t" \
+    "dec %[k]\n\t" \
+    "jz 3f\n\t" \
+    "mov 8(%[a]), %[t0]\n\t" \
+    op " 8(%[b]), %[t0]\n\t" \
+    "mov %[t0], 8(%[r])\n\t" \
+    "dec %[k]\n\t" \
+    "jz 3f\n\t" \
+    "mov 16(%[a]), %[t0]\n\t" \
+    op " 16(%[b]), %[t0]\n\t" \
+    "mov %[t0], 16(%[r])\n" \
+    "3:\n\t" \
+    "sbb %[k], %[k]\n" \
+    : [r] "+&r" (r), [a] "+&r" (a), [b] "+&r" (b), [k] "+&r" (k), \
+    [q] "+&c" (q), \
+      [t0] "+&r" (t0), [t1] "=&r" (t1), [t2] "=&r" (t2), [t3] "+&r" (t3) \
+    : \
+    : "cc", "memory"); \
+  return k & 1;
+
+#endif
+limb an_add_n_x64(lp r, clp a, clp b, sz n);
+limb an_sub_n_x64(lp r, clp a, clp b, sz n);
+limb an_add_n_x64c(lp r, clp a, clp b, sz n, limb c);
+limb an_sub_n_x64c(lp r, clp a, clp b, sz n, limb c);
 
 static INLINE void an_copy(lp r, clp a, sz n) {
   if (n == 1) r[0] = a[0];
