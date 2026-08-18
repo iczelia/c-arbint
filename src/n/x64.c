@@ -27,8 +27,47 @@ limb name(lp r, clp a, clp b, sz n) { limb t0 = 0;  AORS_N_X64_BODY(op) }
 AORS_N_X64(an_add_n_x64, "adc")
 AORS_N_X64(an_sub_n_x64, "sbb")
 
+#define LD(p) _mm_loadu_si128((const __m128i *) (const void *) (p))
+#define ST(p, x) _mm_storeu_si128((__m128i *) (void *) (p), (x))
+static limb lshift_x64(lp r, clp a, sz n, unsigned s) {
+  __m128i cl = _mm_cvtsi32_si128((int) s),
+        cr = _mm_cvtsi32_si128((int) (LB - s)), x0, x1;
+  limb out = a[n - 1] >> (LB - s);
+  sz i = n - 1;
+  for (; i >= 4; i -= 4) {
+    x0 = _mm_or_si128(_mm_sll_epi64(LD(a + i - 1), cl),
+                      _mm_srl_epi64(LD(a + i - 2), cr));
+    x1 = _mm_or_si128(_mm_sll_epi64(LD(a + i - 3), cl),
+                      _mm_srl_epi64(LD(a + i - 4), cr));
+    ST(r + i - 1, x0);  ST(r + i - 3, x1);
+  }
+  for (; i > 0; i--) r[i] = (a[i] << s) | (a[i - 1] >> (LB - s));
+  r[0] = a[0] << s;
+  return out;
+}
+
+static limb rshift_x64(lp r, clp a, sz n, unsigned s) {
+  __m128i cr = _mm_cvtsi32_si128((int) s),
+        cl = _mm_cvtsi32_si128((int) (LB - s)), x0, x1;
+  limb out = a[0] << (LB - s);
+  sz i = 0;
+  for (; i + 4 < n; i += 4) {
+    x0 = _mm_or_si128(_mm_srl_epi64(LD(a + i), cr),
+                      _mm_sll_epi64(LD(a + i + 1), cl));
+    x1 = _mm_or_si128(_mm_srl_epi64(LD(a + i + 2), cr),
+                      _mm_sll_epi64(LD(a + i + 3), cl));
+    ST(r + i, x0);  ST(r + i + 2, x1);
+  }
+  for (; i + 1 < n; i++) r[i] = (a[i] >> s) | (a[i + 1] << (LB - s));
+  r[n - 1] = a[n - 1] >> s;
+  return out;
+}
+#undef ST
+#undef LD
+
 void an_kern_x64(an_kern * k) {
   k->add_n = an_add_n_x64;  k->sub_n = an_sub_n_x64;
+  k->lshift = lshift_x64;  k->rshift = rshift_x64;
   k->mul2 = 18;  k->sqr2 = 30;  k->mul3 = 110;  k->sqr3 = 130;  k->mul4 = 240;
   k->mulfft = 2700;  k->sqrfft = 2400;
   k->redc_n = 72;  k->div_dc = 24;  k->div_mu = 2000;  k->div_muh = 5000;
