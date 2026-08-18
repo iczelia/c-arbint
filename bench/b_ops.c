@@ -219,6 +219,7 @@ int main(int argc, char ** argv) {
       OP("2fac", az_2fac_u64(r, k), mpz_2fac_ui(R, k));
       OP("mfac5", az_mfac_u64(r, k, 5), mpz_mfac_uiui(R, k, 5));
       OP("primorial", az_primorial_u64(r, k), mpz_primorial_ui(R, k));
+      OP("lucnum", az_lucnum_u64(r, (uint64_t) n * 90), mpz_lucnum_ui(R, (unsigned long) n * 90));
       OP("bin_big", az_bin_u64(r, a, 20), mpz_bin_ui(R, A, 20));
       OP("mfac5_c", az_mfac_u64(r, k + 1, 5), mpz_mfac_uiui(R, k + 1, 5));
       if (n <= 1000) {

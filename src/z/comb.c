@@ -2084,3 +2084,104 @@ void az_fib2_u64(az_ptr r, az_ptr r1, u64 n) {
   r->n = (ptrdiff_t) (fn == 1 ? f[0] != 0 : 2 - !f[1]);
   r1->n = (ptrdiff_t) (fn == 1 ? g[0] != 0 : 2 - !g[1]);
 }
+
+#define LUC_TAB 92
+
+static NOINLINE void luc_big(az_ptr r, u64 n) {
+  int z = 0, big;
+  u64 k;
+  sz room, fn, gn, ln, yn;
+  lp f, g, x, y;
+  limb sf[2], sg[2], sx[16], sy[16], c;
+  TMP_DECL;
+  while (n > LUC_TAB && !(n & 1)) { n >>= 1;  z++; }
+  room = fib_room(n << z) + 2;
+  big = room > 16 || (n > LUC_TAB && n / 2 > FIB_BASE);
+  if (big) TMP_MARK;
+  if (room <= 16) { x = sx;  y = sy; }
+  else { x = TMP_LIMBS(room);  y = TMP_LIMBS(room); }
+  if (n <= LUC_TAB) {
+#if LB == 64
+    limb v = FIB[n] + 2 * FIB[n - 1], h, l;
+    UMUL(h, l, v, v);
+    if (n & 1) { l += 2;  h += l < 2; }
+    else { h -= l < 2;  l -= 2; }
+    x[0] = l;  x[1] = h;
+    ln = 2 - !h;
+    z--;  n *= 2;
+#else
+    ln = z_u64(x, FIB[n] + 2 * FIB[n - 1]);
+#endif
+  } else {
+    k = n / 2;
+    if (k <= FIB_BASE) { f = sf;  g = sg;  fn = fib_base(f, g, k); }
+    else {
+      f = TMP_LIMBS(fib_room(k));  g = TMP_LIMBS(fib_room(k));
+      fn = fib2(f, g, k);
+    }
+    c = an_lshift(y, f, fn, 1);
+    c += an_add_n(y, y, g, fn);
+    y[fn] = c;
+    yn = fn + (c != 0);
+    gn = an_norm(g, fn);
+    an_mul(x, y, yn, g, gn);
+    ln = an_norm(x, yn + gn);
+    c = an_mul_1(x, x, ln, 5);
+    if (c) x[ln++] = c;
+    if (k & 1) { c = an_add_1(x, x, ln, 4);  if (c) x[ln++] = c; }
+    else { an_sub_1(x, x, ln, 4);  ln = an_norm(x, ln); }
+  }
+  for (; z; z--, n *= 2) {
+    if (z == 1) y = z_room(r, 2 * ln + 1);
+    an_sqr(y, x, ln);
+    ln = an_norm(y, 2 * ln);
+    if (n & 1) { c = an_add_1(y, y, ln, 2);  if (c) y[ln++] = c; }
+    else { an_sub_1(y, y, ln, 2);  ln = an_norm(y, ln); }
+    SWAP(lp, x, y);
+  }
+  if (x == r->d) r->n = (ptrdiff_t) ln;
+  else z_setmag(r, x, ln, 0);
+  if (big) TMP_FREE;
+}
+
+void az_lucnum_u64(az_ptr r, u64 n) {
+  if (n <= LUC_TAB) {
+    lp p = z_need(r, 2);
+    r->n = (ptrdiff_t) z_u64(p, n ? FIB[n] + 2 * FIB[n - 1] : 2);
+    return;
+  }
+#if LB == 64
+  if (n <= 2 * LUC_TAB) {
+    u64 m = n / 2;
+    limb a = FIB[m] + 2 * FIB[m - 1], b = n & 1 ? FIB[m + 1] + 2 * FIB[m] : a,
+     c = 2 - (n & 1), h, l;
+    lp p = z_need(r, 2);
+    UMUL(h, l, a, b);
+    if (m & 1) { l += c;  h += l < c; }
+    else { h -= l < c;  l -= c; }
+    p[0] = l;  p[1] = h;
+    r->n = 2;
+    return;
+  }
+#endif
+  luc_big(r, n);
+}
+
+void az_lucnum2_u64(az_ptr r, az_ptr r1, u64 n) {
+  sz room = fib_room(n) + 1, fn;
+  lp f, g, p;
+  TMP_DECL;
+  if (!n) { az_set_u64(r, 2);  az_set_i64(r1, -1);  return; }
+  TMP_MARK;
+  f = TMP_LIMBS(room);  g = TMP_LIMBS(room);
+  fn = fib2(f, g, n);
+  p = z_room(r, fn + 1);
+  p[fn] = an_lshift(p, g, fn, 1);
+  p[fn] += an_add_n(p, p, f, fn);
+  z_fix(r, fn + 1, 0);
+  p = z_room(r1, fn + 1);
+  p[fn] = an_lshift(p, f, fn, 1);
+  p[fn] -= an_sub_n(p, p, g, fn);
+  z_fix(r1, fn + 1, 0);
+  TMP_FREE;
+}

@@ -205,6 +205,8 @@ AZ_API void az_bin_u64(az_ptr r, az_srcptr n, uint64_t k);
 AZ_API void az_bin_uu(az_ptr r, uint64_t n, uint64_t k);
 AZ_API void az_fib_u64(az_ptr r, uint64_t n);
 AZ_API void az_fib2_u64(az_ptr r, az_ptr r1, uint64_t n);
+AZ_API void az_lucnum_u64(az_ptr r, uint64_t n);
+AZ_API void az_lucnum2_u64(az_ptr r, az_ptr r1, uint64_t n);
 
 /*  Bit operations use the two's complement value.  */
 AZ_API void az_and(az_ptr r, az_srcptr a, az_srcptr b);

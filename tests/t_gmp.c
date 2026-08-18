@@ -316,6 +316,8 @@ int main(void) {
     az_bin_u64(x, y, kk % 30);  mpz_bin_ui(X, Y, kk % 30);  SAME(x, X, "bin neg");
     az_fib_u64(x, n * 7);  mpz_fib_ui(X, n * 7);  SAME(x, X, "fib %lu", n * 7);
     az_fib2_u64(x, y, n);  mpz_fib2_ui(X, Y, n);  SAME(x, X, "fib2");  SAME(y, Y, "fib2 1");
+    az_lucnum_u64(x, n);  mpz_lucnum_ui(X, n);  SAME(x, X, "lucnum");
+    az_lucnum2_u64(x, y, n);  mpz_lucnum2_ui(X, Y, n);  SAME(x, X, "lucnum2");  SAME(y, Y, "lucnum2 1");
     az_u64_pow_u64(x, n, kk % 300);  mpz_ui_pow_ui(X, n, kk % 300);  SAME(x, X, "ui_pow_ui");
   }
   { static const char * const pseudo[] = {
