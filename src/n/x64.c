@@ -27,6 +27,159 @@ limb name(lp r, clp a, clp b, sz n) { limb t0 = 0;  AORS_N_X64_BODY(op) }
 AORS_N_X64(an_add_n_x64, "adc")
 AORS_N_X64(an_sub_n_x64, "sbb")
 
+#define ROW4(OP) \
+  "1:\n\t" \
+  "movq (%[a]), %%rax\n\t" "mulq %[b]\n\t" "movq %%rax, %[l0]\n\t" \
+    "movq %%rdx, %[h0]\n\t" \
+  "movq 8(%[a]), %%rax\n\t" "mulq %[b]\n\t" "movq %%rax, %[l1]\n\t" \
+    "movq %%rdx, %[h1]\n\t" \
+  "movq 16(%[a]), %%rax\n\t" "mulq %[b]\n\t" "movq %%rax, %[l2]\n\t" \
+    "movq %%rdx, %[h2]\n\t" \
+  "movq 24(%[a]), %%rax\n\t" "mulq %[b]\n\t" \
+  "addq %[c], %[l0]\n\t" "adcq %[h0], %[l1]\n\t" "adcq %[h1], %[l2]\n\t" \
+    "adcq %[h2], %%rax\n\t" "adcq $0, %%rdx\n\t" \
+  OP \
+  "movq %%rdx, %[c]\n\t" \
+  "leaq 32(%[a]), %[a]\n\t" "leaq 32(%[r]), %[r]\n\t" \
+  "decq %[k]\n\t" "jnz 1b"
+#define ROW4_STORE \
+  "movq %[l0], (%[r])\n\t" "movq %[l1], 8(%[r])\n\t" \
+    "movq %[l2], 16(%[r])\n\t" "movq %%rax, 24(%[r])\n\t"
+#define ROW4_AORS(op1, op) \
+  "addq $-1, %[d]\n\t" \
+  op1 " %[l0], (%[r])\n\t" op " %[l1], 8(%[r])\n\t" op " %[l2], 16(%[r])\n\t" \
+    op " %%rax, 24(%[r])\n\t" \
+  "sbbq %[d], %[d]\n\t"
+#define ROW4_IO \
+  : [c] "+&r" (c), [d] "+&r" (d), [l0] "=&r" (l0), [h0] "=&r" (h0), \
+  [l1] "=&r" (l1), [h1] "=&r" (h1), \
+    [l2] "=&r" (l2), [h2] "=&r" (h2), [a] "+&r" (a), [r] "+&r" (r), \
+    [k] "+&r" (k) \
+  : [b] "r" (b) \
+  : "rax", "rdx", "cc", "memory"
+
+#define TAIL1(OP) \
+  __asm__ volatile( \
+    "1:\n\t" \
+    "movq (%[a]), %%rax\n\t" "mulq %[b]\n\t" "addq %[c], %%rax\n\t" \
+      "adcq $0, %%rdx\n\t" \
+    OP \
+    "movq %%rdx, %[c]\n\t" "leaq 8(%[a]), %[a]\n\t" "leaq 8(%[r]), %[r]\n\t" \
+    "decq %[m]\n\t" "jnz 1b" \
+    : [c] "+&r" (c), [a] "+&r" (a), [r] "+&r" (r), [m] "+&r" (m) \
+    : [b] "r" (b) : "rax", "rdx", "cc", "memory")
+
+#define SR_P1(i) \
+  "movq " i "(%[a]), %%rax\n\t" "mulq %[b]\n\t" "addq %[c], %%rax\n\t" \
+    "adcq $0, %%rdx\n\t"
+#define SR_P2(i, j) \
+  "movq " i "(%[a]), %%rax\n\t" "mulq %[b]\n\t" "movq %%rax, %[l]\n\t" \
+    "movq %%rdx, %[h]\n\t" \
+  "movq " j "(%[a]), %%rax\n\t" "mulq %[b]\n\t" "addq %[c], %[l]\n\t" \
+    "adcq %[h], %%rax\n\t" "adcq $0, %%rdx\n\t"
+#define SR_F1(i) "movq " i "(%[a]), %%rax\n\t" "mulq %[b]\n\t"
+#define SR_F2(i, j) \
+  "movq " i "(%[a]), %%rax\n\t" "mulq %[b]\n\t" "movq %%rax, %[l]\n\t" \
+    "movq %%rdx, %[h]\n\t" \
+  "movq " j "(%[a]), %%rax\n\t" "mulq %[b]\n\t" "addq %[h], %%rax\n\t" \
+    "adcq $0, %%rdx\n\t"
+#define SR_E "movq %%rdx, %[c]\n\t"
+#define SR_MOV1(i) "movq %%rax, " i "(%[r])\n\t"
+#define SR_MOV2(i, j) "movq %[l], " i "(%[r])\n\t" "movq %%rax, " j "(%[r])\n\t"
+#define SR_ADD1(i) "addq %%rax, " i "(%[r])\n\t" "adcq $0, %%rdx\n\t"
+#define SR_ADD2(i, j) \
+  "addq %[l], " i "(%[r])\n\t" "adcq %%rax, " j "(%[r])\n\t" \
+    "adcq $0, %%rdx\n\t"
+#define SR_SUB1(i) "subq %%rax, " i "(%[r])\n\t" "adcq $0, %%rdx\n\t"
+#define SR_SUB2(i, j) \
+  "subq %[l], " i "(%[r])\n\t" "sbbq %%rax, " j "(%[r])\n\t" \
+    "adcq $0, %%rdx\n\t"
+#define SR_1(T, i) SR_P1(i) T##1(i) SR_E
+#define SR_2(T, i, j) SR_P2(i, j) T##2(i, j) SR_E
+#define SR_01(T) SR_F1("0") T##1("0") SR_E
+#define SR_02(T) SR_F2("0", "8") T##2("0", "8") SR_E
+#define SR_IO \
+  : [c] "=&r" (c), [l] "=&r" (l0), [h] "=&r" (h0) \
+  : [a] "r" (a), [r] "r" (r), [b] "r" (b) : "rax", "rdx", "cc", "memory"
+#define SMALL_ROWS(T) \
+  switch (n) { \
+  case 1: __asm__ volatile(SR_01(T) SR_IO);  return c; \
+  case 2: __asm__ volatile(SR_01(T) SR_1(T, "8") SR_IO);  return c; \
+  case 3: \
+    __asm__ volatile(SR_01(T) SR_1(T, "8") SR_1(T, "16") SR_IO); \
+    return c; \
+  case 4: \
+    __asm__ volatile(SR_01(T) SR_1(T, "8") SR_1(T, "16") SR_1(T, "24") \
+                     SR_IO); \
+    return c; \
+  case 5: \
+    __asm__ volatile(SR_01(T) SR_2(T, "8", "16") SR_2(T, "24", "32") \
+                     SR_IO); \
+    return c; \
+  case 6: \
+    __asm__ volatile(SR_02(T) SR_2(T, "16", "24") SR_2(T, "32", "40") \
+                     SR_IO); \
+    return c; \
+  case 7: \
+    __asm__ volatile(SR_01(T) SR_2(T, "8", "16") SR_2(T, "24", "32") \
+                     SR_2(T, "40", "48") SR_IO); \
+    return c; \
+  case 8: \
+    __asm__ volatile(SR_02(T) SR_2(T, "16", "24") SR_2(T, "32", "40") \
+                     SR_2(T, "48", "56") SR_IO); \
+    return c; \
+  }
+
+static limb mul_1_x64(lp r, clp a, sz n, limb b) {
+  limb c = 0, d = 0, l0, h0, l1, h1, l2, h2;
+  sz k = n >> 2, m = n & 3;
+  SMALL_ROWS(SR_MOV)
+  if (k) __asm__ volatile(ROW4(ROW4_STORE) ROW4_IO);
+  if (m) TAIL1("movq %%rax, (%[r])\n\t");
+  return c;
+}
+
+static limb addmul_1_x64(lp r, clp a, sz n, limb b) {
+  limb c = 0, d = 0, l0, h0, l1, h1, l2, h2;
+  sz k = n >> 2, m = n & 3;
+  SMALL_ROWS(SR_ADD)
+  if (k) { __asm__ volatile(ROW4(ROW4_AORS("adcq", "adcq")) ROW4_IO);  c -= d; }
+  if (m) TAIL1("addq %%rax, (%[r])\n\t" "adcq $0, %%rdx\n\t");
+  return c;
+}
+
+static limb submul_1_x64(lp r, clp a, sz n, limb b) {
+  limb c = 0, d = 0, l0, h0, l1, h1, l2, h2;
+  sz k = n >> 2, m = n & 3;
+  SMALL_ROWS(SR_SUB)
+  if (k) { __asm__ volatile(ROW4(ROW4_AORS("sbbq", "sbbq")) ROW4_IO);  c -= d; }
+  if (m) TAIL1("subq %%rax, (%[r])\n\t" "adcq $0, %%rdx\n\t");
+  return c;
+}
+#undef SMALL_ROWS
+#undef SR_IO
+#undef SR_02
+#undef SR_01
+#undef SR_2
+#undef SR_1
+#undef SR_SUB2
+#undef SR_SUB1
+#undef SR_ADD2
+#undef SR_ADD1
+#undef SR_MOV2
+#undef SR_MOV1
+#undef SR_E
+#undef SR_F2
+#undef SR_F1
+#undef SR_P2
+#undef SR_P1
+#undef ROW4_IO
+#undef ROW4_AORS
+#undef ROW4_STORE
+#undef ROW4
+
+#undef TAIL1
+
 #define LD(p) _mm_loadu_si128((const __m128i *) (const void *) (p))
 #define ST(p, x) _mm_storeu_si128((__m128i *) (void *) (p), (x))
 static limb lshift_x64(lp r, clp a, sz n, unsigned s) {
@@ -67,6 +220,8 @@ static limb rshift_x64(lp r, clp a, sz n, unsigned s) {
 
 void an_kern_x64(an_kern * k) {
   k->add_n = an_add_n_x64;  k->sub_n = an_sub_n_x64;
+  k->mul_1 = mul_1_x64;  k->addmul_1 = addmul_1_x64;
+  k->submul_1 = submul_1_x64;
   k->lshift = lshift_x64;  k->rshift = rshift_x64;
   k->mul2 = 18;  k->sqr2 = 30;  k->mul3 = 110;  k->sqr3 = 130;  k->mul4 = 240;
   k->mulfft = 2700;  k->sqrfft = 2400;
