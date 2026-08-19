@@ -144,12 +144,107 @@ static limb divrem_1_chain(lp q, clp a, sz n, limb d) {
   return r >> s;
 }
 
+static INLINE limb mulmod_n(limb x, limb b, limb dn, limb di) {
+  limb h, l, q, r;
+  UMUL(h, l, x, b);
+  DIV21(q, r, h, l, dn, di);
+  (void) q;
+  return r;
+}
+
+void an_mod1_init(an_mod1 * m, limb d, int k) {
+  limb dn, di, x[10];
+  int s = arb_clz(d), i;
+  m->d = d;  m->s = s;  m->k = k;
+  m->dn = dn = d << s;
+  m->di = di = arb_inv(dn);
+  m->b[0] = 1;
+  if (k < 1) return;
+  x[1] = -dn;
+  if (s) x[1] *= (di >> (LB - s)) | ((limb) 1 << s);
+  if (x[1] >= dn) x[1] -= dn;
+  m->b[1] = x[1] >> s;
+  if (k >= 2) { x[2] = mulmod_n(x[1], m->b[1], dn, di);  m->b[2] = x[2] >> s; }
+  if (k >= 3) { x[3] = mulmod_n(x[2], m->b[1], dn, di);  m->b[3] = x[3] >> s; }
+  if (k >= 4) { x[4] = mulmod_n(x[2], m->b[2], dn, di);  m->b[4] = x[4] >> s; }
+  for (i = 5; i <= k && i <= 8; i++) {
+    x[i] = mulmod_n(x[4], m->b[i - 4], dn, di);  m->b[i] = x[i] >> s;
+  }
+  if (k >= 9) m->b[9] = mulmod_n(x[5], m->b[4], dn, di) >> s;
+}
+
+ARB_TLS an_mod1 an_mod1_last;
+
+const an_mod1 * an_mod1_get(limb d, int k) {
+  an_mod1 * m = &an_mod1_last;
+  if (m->d != d || m->k < k) an_mod1_init(m, d, k);
+  return m;
+}
+
+static ARB_TLS limb mod1_seen;
+
+const an_mod1 * an_mod1_seen(limb d) {
+  if (mod1_seen == d) return an_mod1_get(d, 0);
+  mod1_seen = d;
+  return NULL;
+}
+
 limb an_mod_1_c(clp a, sz n, limb d) {
   return divrem_1_chain(NULL, a, n, d);
 }
 
+#define XL(j) (s ? (a[j] << s) | ((j) ? a[(j) - 1] >> (LB - s) : 0) : a[j])
+
+static NOINLINE void carry_into(lp q, sz k) { while (!++q[k]) k++; }
+
+static limb divrem_1n(lp q, clp a, sz n, limb u1, limb d, limb di, int s) {
+  limb b2 = -d * di, u0, u2, q0, q1, q2, qh, p0, p1, t, cy;
+  sz j;
+  if (n == 1) { limb x = XL(0);  DIV21(q[0], u1, u1, x, d, di);  return u1; }
+  UMUL(q1, q0, di, u1);
+  UMUL(p1, p0, b2, u1);
+  qh = q1 + u1;
+  u0 = XL(n - 1);
+  t = XL(n - 2);
+  ADD_MSS(u2, u1, u0, u0, t, p1, p0);
+  for (j = n - 2; j-- > 0;) {
+    limb x = XL(j);
+    UMUL(p1, t, u1, di);
+    u0 += u2 & b2;  cy = u0 < (u2 & b2);
+    u0 -= (-cy) & d;
+    q1 = (u2 & di) + u1;  q2 = -u2 + (q1 < u1);
+    q1 += q0;  q2 += q1 < q0;
+    q0 = t;
+    p1 += cy;  q1 += p1;  q2 += q1 < p1;
+    UMUL(p1, p0, u1, b2);
+    qh += q2;
+    if (UNLIKELY(qh < q2)) carry_into(q, j + 3);
+    q[j + 2] = qh;  qh = q1;
+    ADD_MSS(u2, u1, u0, u0, x, p1, p0);
+  }
+  q1 = u2 != 0;
+  u1 -= (-q1) & d;
+  t = u1 >= d;  q1 += t;  u1 -= (-t) & d;
+  DIV21(t, u0, u1, u0, d, di);
+  q0 += t;  q1 += q0 < t;
+  qh += q1;
+  if (UNLIKELY(qh < q1)) carry_into(q, 2);
+  q[1] = qh;  q[0] = q0;
+  return u0;
+}
+
 limb an_divrem_1_c(lp q, clp a, sz n, limb d) {
-  return divrem_1_chain(q, a, n, d);
+  int s;
+  limb dn, r;
+  if (!q) return an_mod_1_c(a, n, d);
+  if (n < 4) return divrem_1_chain(q, a, n, d);
+  s = arb_clz(d);  dn = d << s;
+  if (!s) {
+    r = a[n - 1];  q[n - 1] = r >= dn;  r -= (-q[n - 1]) & dn;
+    return divrem_1n(q, a, n - 1, r, dn, arb_inv(dn), 0);
+  }
+  r = divrem_1n(q, a, n, a[n - 1] >> (LB - s), dn, arb_inv(dn), s);
+  return r >> s;
 }
 
 static limb st_add_n(lp r, clp a, clp b, sz n) {

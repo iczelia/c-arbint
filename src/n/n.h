@@ -123,6 +123,27 @@ void an_copy_c(lp r, clp a, sz n);
 int an_cmp_c(clp a, clp b, sz n);
 limb an_sumdiff_n_c(lp s, lp d, clp a, clp b, sz n);
 
+typedef struct { limb d, dn, di, b[10];  int s, k; } an_mod1;
+void an_mod1_init(an_mod1 * m, limb d, int k);
+const an_mod1 * an_mod1_get(limb d, int k);
+const an_mod1 * an_mod1_seen(limb d);
+extern ARB_TLS an_mod1 an_mod1_last;
+static INLINE const an_mod1 * an_mod1_peek(limb d) {
+  return LIKELY(an_mod1_last.d == d) ? &an_mod1_last : an_mod1_seen(d);
+}
+
+static INLINE limb an_mod1_reduce(const an_mod1 * m, limb rh, limb rl) {
+  limb h, l, q, r;
+  int s = m->s;
+  UMUL(h, l, rh, m->b[1]);
+  l += rl;  h += l < rl;
+  if (s) { h = (h << s) | (l >> (LB - s));  l <<= s; }
+  if (h >= m->dn) h -= m->dn;
+  DIV21(q, r, h, l, m->dn, m->di);
+  (void) q;
+  return r >> s;
+}
+
 #if ARB_X64
 #define AORS_N_X64_BODY(op) \
   limb t1, t2, t3 = n >> 3; \

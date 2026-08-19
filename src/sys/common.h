@@ -127,6 +127,19 @@ typedef uint64_t dlimb;
   (sh) = (ah) - (bh) - ((al) < (bl));  (sl) = sub2l_; } while (0)
 #endif
 
+#if ARB_X64 && ARB_GNU && LB == 64
+#define ADD_MSS(m, s1, s0, a1, a0, b1, b0) \
+  __asm__("addq %[b0_], %[s0_]\n\tadcq %[b1_], %[s1_]\n\tsbbq %[m_], %[m_]" \
+          : [s1_] "=r" (s1), [s0_] "=&r" (s0), [m_] "=r" (m) \
+          : "0" (a1), "1" (a0), [b1_] "rme" (b1), [b0_] "rme" (b0) : "cc")
+#else
+#define ADD_MSS(m, s1, s0, a1, a0, b1, b0) \
+  do { limb mssl_ = (a0) + (b0), mssa_ = (a1); \
+  limb mssc_ = mssl_ < (a0), mssh_ = mssa_ + (b1); \
+  limb mssc2_ = mssh_ < mssa_;  mssh_ += mssc_;  mssc2_ |= mssh_ < mssc_; \
+  (s0) = mssl_;  (s1) = mssh_;  (m) = -mssc2_; } while (0)
+#endif
+
 static INLINE int arb_clz(limb x) {
 #if ARB_GNU && LB == 64
   return __builtin_clzll(x);
