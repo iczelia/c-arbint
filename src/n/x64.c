@@ -218,8 +218,67 @@ static limb rshift_x64(lp r, clp a, sz n, unsigned s) {
 #undef ST
 #undef LD
 
+#define LOGIC_S(v, s) { \
+    if (((uintptr_t) r & 8) && n >= 4) { r[0] = s(a[0], b[0]);  i = 1; } \
+    for (; i + 4 <= n; i += 4) { \
+      __m128i x0 = _mm_loadu_si128((const __m128i *) (a + i)), \
+        x1 = _mm_loadu_si128((const __m128i *) (a + i + 2)), \
+        y0 = _mm_loadu_si128((const __m128i *) (b + i)), \
+        y1 = _mm_loadu_si128((const __m128i *) (b + i + 2)); \
+      _mm_storeu_si128((__m128i *) (r + i), v(x0, y0)); \
+      _mm_storeu_si128((__m128i *) (r + i + 2), v(x1, y1)); \
+      (void) y0;  (void) y1; \
+    } \
+    if (i + 2 <= n) { \
+      __m128i x0 = _mm_loadu_si128((const __m128i *) (a + i)), \
+        y0 = _mm_loadu_si128((const __m128i *) (b + i)); \
+      _mm_storeu_si128((__m128i *) (r + i), v(x0, y0));  i += 2; \
+      (void) y0; \
+    } \
+    if (i < n) r[i] = s(a[i], b[i]); \
+    break; }
+#define V_AND(x, y) _mm_and_si128(x, y)
+#define V_IOR(x, y) _mm_or_si128(x, y)
+#define V_XOR(x, y) _mm_xor_si128(x, y)
+#define V_ANDN(x, y) _mm_andnot_si128(y, x)
+#define V_IORN(x, y) _mm_or_si128(x, _mm_xor_si128(y, ones))
+#define V_COM(x, y) _mm_xor_si128(x, ones)
+#define S_AND(x, y) ((x) & (y))
+#define S_IOR(x, y) ((x) | (y))
+#define S_XOR(x, y) ((x) ^ (y))
+#define S_ANDN(x, y) ((x) & ~(y))
+#define S_IORN(x, y) ((x) | ~(y))
+#define S_COM(x, y) (~(x))
+static void logic_sse2(lp r, clp a, clp b, sz n, int op) {
+  __m128i ones = _mm_set1_epi64x(-1);
+  sz i = 0;
+  if (op == AN_COM) b = a;
+  switch (op) {
+  case AN_AND: LOGIC_S(V_AND, S_AND)
+  case AN_IOR: LOGIC_S(V_IOR, S_IOR)
+  case AN_XOR: LOGIC_S(V_XOR, S_XOR)
+  case AN_ANDN: LOGIC_S(V_ANDN, S_ANDN)
+  case AN_IORN: LOGIC_S(V_IORN, S_IORN)
+  default: LOGIC_S(V_COM, S_COM)
+  }
+}
+#undef S_COM
+#undef S_IORN
+#undef S_ANDN
+#undef S_XOR
+#undef S_IOR
+#undef S_AND
+#undef V_COM
+#undef V_IORN
+#undef V_ANDN
+#undef V_XOR
+#undef V_IOR
+#undef V_AND
+#undef LOGIC_S
+
 void an_kern_x64(an_kern * k) {
   k->add_n = an_add_n_x64;  k->sub_n = an_sub_n_x64;
+  k->logic = logic_sse2;
   k->mul_1 = mul_1_x64;  k->addmul_1 = addmul_1_x64;
   k->submul_1 = submul_1_x64;
   k->lshift = lshift_x64;  k->rshift = rshift_x64;
