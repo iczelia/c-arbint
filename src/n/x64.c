@@ -27,6 +27,70 @@ limb name(lp r, clp a, clp b, sz n) { limb t0 = 0;  AORS_N_X64_BODY(op) }
 AORS_N_X64(an_add_n_x64, "adc")
 AORS_N_X64(an_sub_n_x64, "sbb")
 
+#define POPCNT(x) __asm__("popcnt %0, %0" : "+r" (x))
+
+#define PCM(o, t) "popcnt " #o "(%[p]), %[" #t "]\n\t"
+#define PCO [c0] "+r" (c0), [c1] "+r" (c1), [t0] "=&r" (t0), \
+  [t1] "=&r" (t1), [t2] "=&r" (t2), [t3] "=&r" (t3)
+sz an_popcount_x64(clp a, sz n) {
+  limb c0 = 0, c1 = 0, t0, t1, t2, t3;
+  clp e;
+  if (n & 1) {
+    __asm__(PCM(0, t0) "add %[t0], %[c0]" : PCO
+            : [p] "r" (a), "m" (*a) : "cc");
+    a++;
+  }
+  if (n & 2) {
+    __asm__(PCM(0, t0) PCM(8, t1) "add %[t0], %[c0]\n\t" "add %[t1], %[c1]"
+            : PCO : [p] "r" (a), "m" (*(const limb (*)[2]) a) : "cc");
+    a += 2;
+  }
+  if (n & 4) {
+    __asm__(PCM(0, t0) PCM(8, t1) PCM(16, t2) PCM(24, t3)
+            "add %[t0], %[c0]\n\t" "add %[t1], %[c1]\n\t"
+            "add %[t2], %[c0]\n\t" "add %[t3], %[c1]"
+            : PCO : [p] "r" (a), "m" (*(const limb (*)[4]) a) : "cc");
+    a += 4;
+  }
+  for (e = a + (n & ~(sz) 7); a != e; a += 8)
+    __asm__(PCM(0, t0) PCM(8, t1) PCM(16, t2) PCM(24, t3)
+            "add %[t1], %[t0]\n\t" "add %[t3], %[t2]\n\t"
+            "add %[t0], %[c0]\n\t" "add %[t2], %[c1]\n\t"
+            PCM(32, t0) PCM(40, t1) PCM(48, t2) PCM(56, t3)
+            "add %[t1], %[t0]\n\t" "add %[t3], %[t2]\n\t"
+            "add %[t0], %[c0]\n\t" "add %[t2], %[c1]"
+            : PCO : [p] "r" (a), "m" (*(const limb (*)[8]) a) : "cc");
+  return (sz) (c0 + c1);
+}
+#undef PCO
+#undef PCM
+
+static sz hamdist_x64(clp a, clp b, sz n) {
+  limb c0 = 0, c1 = 0, t0, t1, t2, t3, x;
+  clp e = a + (n & ~(sz) 3);
+  for (; a != e; a += 4, b += 4)
+    __asm__("mov (%[a]), %[t0]\n\t" "mov 8(%[a]), %[t1]\n\t"
+            "mov 16(%[a]), %[t2]\n\t" "mov 24(%[a]), %[t3]\n\t"
+            "xor (%[b]), %[t0]\n\t" "xor 8(%[b]), %[t1]\n\t"
+            "xor 16(%[b]), %[t2]\n\t" "xor 24(%[b]), %[t3]\n\t"
+            "popcnt %[t0], %[t0]\n\t" "popcnt %[t1], %[t1]\n\t"
+            "popcnt %[t2], %[t2]\n\t" "popcnt %[t3], %[t3]\n\t"
+            "add %[t1], %[t0]\n\t" "add %[t3], %[t2]\n\t"
+            "add %[t0], %[c0]\n\t" "add %[t2], %[c1]"
+            : [c0] "+r" (c0), [c1] "+r" (c1), [t0] "=&r" (t0),
+              [t1] "=&r" (t1), [t2] "=&r" (t2), [t3] "=&r" (t3)
+            : [a] "r" (a), [b] "r" (b), "m" (*(const limb (*)[4]) a),
+              "m" (*(const limb (*)[4]) b)
+            : "cc");
+  if (n & 2) {
+    t0 = a[0] ^ b[0];  t1 = a[1] ^ b[1];  POPCNT(t0);  POPCNT(t1);
+    c0 += t0;  c1 += t1;  a += 2;  b += 2;
+  }
+  if (n & 1) { x = a[0] ^ b[0];  POPCNT(x);  c0 += x; }
+  return (sz) (c0 + c1);
+}
+#undef POPCNT
+
 #define ROW4(OP) \
   "1:\n\t" \
   "movq (%[a]), %%rax\n\t" "mulq %[b]\n\t" "movq %%rax, %[l0]\n\t" \
@@ -279,6 +343,9 @@ static void logic_sse2(lp r, clp a, clp b, sz n, int op) {
 void an_kern_x64(an_kern * k) {
   k->add_n = an_add_n_x64;  k->sub_n = an_sub_n_x64;
   k->logic = logic_sse2;
+  if (arb_cpu_flags() & CPU_POPCNT) {
+    k->popcount = an_popcount_x64;  k->hamdist = hamdist_x64;
+  }
   k->mul_1 = mul_1_x64;  k->addmul_1 = addmul_1_x64;
   k->submul_1 = submul_1_x64;
   k->lshift = lshift_x64;  k->rshift = rshift_x64;

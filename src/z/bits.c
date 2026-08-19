@@ -318,6 +318,10 @@ size_t az_popcount(az_srcptr a) {
 #undef X
     return (size_t) c;
   }
+#if ARB_X64 && LB == 64
+  if (UNLIKELY(an_k.tier == CPU_AVX2) && (size_t) n < AN_POPC_VMIN)
+    return (size_t) an_popcount_x64(a->d, n);
+#endif
   if (a->n < 0) return SIZE_MAX;
   return (size_t) an_popcount(a->d, n);
 }

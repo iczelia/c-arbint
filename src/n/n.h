@@ -116,6 +116,8 @@ void an_mat22_c(lp r, clp a, lp b, sz n, const limb * u);
 void an_mat22a_c(lp r, clp a, lp b, sz n, const limb * u);
 sz an_popcount_c(clp a, sz n);
 sz an_hamdist_c(clp a, clp b, sz n);
+#define AN_POPC_VMIN 40
+sz an_popcount_x64(clp a, sz n);
 void an_logic_c(lp r, clp a, clp b, sz n, int op);
 void an_copy_c(lp r, clp a, sz n);
 int an_cmp_c(clp a, clp b, sz n);
