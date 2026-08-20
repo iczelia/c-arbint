@@ -27,6 +27,268 @@ limb name(lp r, clp a, clp b, sz n) { limb t0 = 0;  AORS_N_X64_BODY(op) }
 AORS_N_X64(an_add_n_x64, "adc")
 AORS_N_X64(an_sub_n_x64, "sbb")
 
+static INLINE void div1n_loop(lp q, clp x, sz jn, limb * pu0, limb * pu1,
+                              limb * pu2,
+                              limb * pq0, limb * pqh, const limb c[3]) {
+  limb u0 = *pu0, u1 = *pu1, u2 = *pu2, q0 = *pq0, qh = *pqh, p0, p1, t1, t2,
+     ra, rd;
+  sz j = jn - 1;
+  __asm__ volatile(
+    "1:\n\t"
+    "movq %[u1], %%rax\n\t"
+    "mulq %[b2]\n\t"
+    "movq %%rax, %[p0]\n\t"
+    "movq %%rdx, %[p1]\n\t"
+    "movq %[u1], %%rax\n\t"
+    "mulq %[di]\n\t"
+    "movq %[u0], %[t1]\n\t"
+    "addq %[b2d], %[t1]\n\t"
+    "movq %[u2], %[t2]\n\t"
+    "andq %[b2], %[t2]\n\t"
+    "addq %[t2], %[u0]\n\t"
+    "cmovcq %[t1], %[u0]\n\t"
+    "adcq $0, %%rdx\n\t"
+    "movq %[u2], %[t2]\n\t"
+    "negq %[t2]\n\t"
+    "movq %[di], %[t1]\n\t"
+    "andq %[u2], %[t1]\n\t"
+    "addq %[u1], %[t1]\n\t"
+    "adcq $0, %[t2]\n\t"
+    "addq %[q0], %[t1]\n\t"
+    "adcq $0, %[t2]\n\t"
+    "movq %%rax, %[q0]\n\t"
+    "addq %%rdx, %[t1]\n\t"
+    "adcq $0, %[t2]\n\t"
+    "addq %[t2], %[qh]\n\t"
+    "jc 3f\n"
+    "2:\n\t"
+    "movq %[qh], 16(%[q],%[j],8)\n\t"
+    "movq %[t1], %[qh]\n\t"
+    "movq (%[x],%[j],8), %%rax\n\t"
+    "addq %[p0], %%rax\n\t"
+    "adcq %[p1], %[u0]\n\t"
+    "sbbq %[u2], %[u2]\n\t"
+    "movq %[u0], %[u1]\n\t"
+    "movq %%rax, %[u0]\n\t"
+    "subq $1, %[j]\n\t"
+    "jnc 1b\n\t"
+    "jmp 4f\n"
+    "3:\n\t"
+    "leaq 24(%[q],%[j],8), %[t2]\n"
+    "5:\n\t"
+    "addq $1, (%[t2])\n\t"
+    "leaq 8(%[t2]), %[t2]\n\t"
+    "jc 5b\n\t"
+    "jmp 2b\n"
+    "4:\n"
+    : [u0] "+r" (u0), [u1] "+r" (u1), [u2] "+r" (u2), [q0] "+r" (q0),
+    [qh] "+r" (qh),
+      [j] "+r" (j), [p0] "=&r" (p0), [p1] "=&r" (p1), [t1] "=&r" (t1),
+      [t2] "=&r" (t2),
+      "=&a" (ra), "=&d" (rd)
+    : [q] "r" (q), [x] "r" (x), [di] "m" (c[0]), [b2] "m" (c[1]),
+    [b2d] "m" (c[2])
+    : "cc", "memory");
+  *pu0 = u0;  *pu1 = u1;  *pu2 = u2;  *pq0 = q0;  *pqh = qh;
+}
+
+static INLINE void mod1n_loop(clp x, sz jn, limb * pu0, limb * pu1, limb * pu2,
+                              const limb c[3]) {
+  limb u0 = *pu0, u1 = *pu1, u2 = *pu2, t1, t2, ra, rd;
+  sz j = jn - 1;
+  __asm__ volatile(
+    "1:\n\t"
+    "movq %[u1], %%rax\n\t"
+    "mulq %[b2]\n\t"
+    "movq %[u0], %[t1]\n\t"
+    "addq %[b2d], %[t1]\n\t"
+    "movq %[u2], %[t2]\n\t"
+    "andq %[b2], %[t2]\n\t"
+    "addq %[t2], %[u0]\n\t"
+    "cmovcq %[t1], %[u0]\n\t"
+    "movq (%[x],%[j],8), %[t1]\n\t"
+    "addq %%rax, %[t1]\n\t"
+    "adcq %%rdx, %[u0]\n\t"
+    "sbbq %[u2], %[u2]\n\t"
+    "movq %[u0], %[u1]\n\t"
+    "movq %[t1], %[u0]\n\t"
+    "subq $1, %[j]\n\t"
+    "jnc 1b\n"
+    : [u0] "+r" (u0), [u1] "+r" (u1), [u2] "+r" (u2), [j] "+r" (j),
+      [t1] "=&r" (t1), [t2] "=&r" (t2), "=&a" (ra), "=&d" (rd)
+    : [x] "r" (x), [b2] "m" (c[1]), [b2d] "m" (c[2])
+    : "cc", "memory");
+  *pu0 = u0;  *pu1 = u1;  *pu2 = u2;
+}
+
+static INLINE void mod1u_loop(clp a, sz jn, unsigned s, limb * pu0, limb * pu1,
+                              limb * pu2, const limb c[3]) {
+  limb u0 = *pu0, u1 = *pu1, u2 = *pu2, t1, t2, t3, t4, ra, rd;
+  sz j = jn - 1;
+  __asm__ volatile(
+    "1:\n\t"
+    "movq 8(%[x],%[j],8), %[t3]\n\t"
+    "movq (%[x],%[j],8), %[t4]\n\t"
+    "shldq %%cl, %[t4], %[t3]\n\t"
+    "movq %[u1], %%rax\n\t"
+    "mulq %[b2]\n\t"
+    "movq %[u0], %[t1]\n\t"
+    "addq %[b2d], %[t1]\n\t"
+    "movq %[u2], %[t2]\n\t"
+    "andq %[b2], %[t2]\n\t"
+    "addq %[t2], %[u0]\n\t"
+    "cmovcq %[t1], %[u0]\n\t"
+    "addq %%rax, %[t3]\n\t"
+    "adcq %%rdx, %[u0]\n\t"
+    "sbbq %[u2], %[u2]\n\t"
+    "movq %[u0], %[u1]\n\t"
+    "movq %[t3], %[u0]\n\t"
+    "subq $1, %[j]\n\t"
+    "jnc 1b\n"
+    : [u0] "+r" (u0), [u1] "+r" (u1), [u2] "+r" (u2), [j] "+r" (j),
+      [t1] "=&r" (t1), [t2] "=&r" (t2), [t3] "=&r" (t3), [t4] "=&r" (t4),
+      "=&a" (ra), "=&d" (rd)
+    : [x] "r" (a), "c" (s), [b2] "m" (c[1]), [b2d] "m" (c[2])
+    : "cc", "memory");
+  *pu0 = u0;  *pu1 = u1;  *pu2 = u2;
+}
+
+static INLINE void mod1n_step(limb x, limb * pu0, limb * pu1, limb * pu2,
+                              const limb c[3]) {
+  limb ph, pl, t1 = *pu0 + c[2], t2 = *pu2 & c[1], v = *pu0 + t2, lo, cy, hi,
+     c2;
+  UMUL(ph, pl, *pu1, c[1]);
+  if (v < t2) v = t1;
+  lo = x + pl;  cy = lo < pl;
+  hi = v + ph;  c2 = hi < ph;
+  hi += cy;  c2 |= hi < cy;
+  *pu1 = hi;  *pu0 = lo;  *pu2 = -c2;
+}
+
+static INLINE limb div1n_tail(limb * qt, limb u0, limb u1, limb u2, limb d,
+                              limb di) {
+  limb q1 = u2 != 0, t, r;
+  u1 -= (-q1) & d;
+  t = u1 >= d;  q1 += t;  u1 -= (-t) & d;
+  DIV21(t, r, u1, u0, d, di);
+  qt[0] = t;  qt[1] = q1;
+  return r;
+}
+
+static limb div1n_x64(lp q, clp x, sz n, limb u1, limb d, limb di) {
+  limb c[3], u0, u2, q0, q1, qh, p0, p1, t, qt[2];
+  if (n == 1) { DIV21(q[0], u1, u1, x[0], d, di);  return u1; }
+  c[0] = di;  c[1] = -d * di;  c[2] = c[1] - d;
+  UMUL(q1, q0, di, u1);
+  UMUL(p1, p0, c[1], u1);
+  qh = q1 + u1;
+  u0 = x[n - 1];
+  t = x[n - 2];
+  ADD_MSS(u2, u1, u0, u0, t, p1, p0);
+  if (n > 2) div1n_loop(q, x, n - 2, &u0, &u1, &u2, &q0, &qh, c);
+  t = div1n_tail(qt, u0, u1, u2, d, di);
+  q0 += qt[0];  q1 = qt[1] + (q0 < qt[0]);
+  qh += q1;
+  q[0] = q0;  q[1] = qh;
+  if (UNLIKELY(qh < q1)) { sz k = 2;  while (!++q[k]) k++; }
+  return t;
+}
+
+static limb mod1n_x64(clp x, sz n, limb u1, limb d, limb di) {
+  limb c[3], u0, u2, p0, p1, t, qt[2];
+  if (n == 1) { DIV21(t, u1, u1, x[0], d, di);  (void) t;  return u1; }
+  c[0] = di;  c[1] = -d * di;  c[2] = c[1] - d;
+  UMUL(p1, p0, c[1], u1);
+  u0 = x[n - 1];
+  t = x[n - 2];
+  ADD_MSS(u2, u1, u0, u0, t, p1, p0);
+  if (n > 2) mod1n_loop(x, n - 2, &u0, &u1, &u2, c);
+  return div1n_tail(qt, u0, u1, u2, d, di);
+}
+
+static INLINE limb div_hw(lp q, clp a, sz n, limb d) {
+  limb r = 0, lo;
+  sz i = n;
+  if (a[n - 1] < d) { r = a[n - 1];  i--;  if (q) q[i] = 0; }
+  while (i--) {
+    lo = a[i];
+    __asm__("divq %[d]" : "+d" (r), "+a" (lo) : [d] "r" (d) : "cc");
+    if (q) q[i] = lo;
+  }
+  return r;
+}
+
+#define MOD1N_DIV_MAX 2
+#define MOD1N_HW_MAX 4
+#define MOD1U_DIV_MAX 5
+#define DIV1N_DIV_MIN 6
+#define DIV1U_DIV_MIN 8
+#define DIV1N_DIV_MAX 6
+#define DIV1U_DIV_MAX 10
+
+static limb divrem_1_x64(lp q, clp a, sz n, limb d) {
+  const an_mod1 * m;
+  int s;
+  limb r, t;
+  lp x;
+  TMP_DECL;
+  if (!q) return an_k.mod_1(a, n, d);
+  if (n == 1) { r = a[0];  q[0] = r / d;  return r % d; }
+  s = arb_clz(d);
+  if (n <= (s ? DIV1U_DIV_MIN : DIV1N_DIV_MIN)) return div_hw(q, a, n, d);
+  m = an_mod1_peek(d);
+  if (!m) {
+    if (n <= (s ? DIV1U_DIV_MAX : DIV1N_DIV_MAX)) return div_hw(q, a, n, d);
+    m = an_mod1_get(d, 0);
+  }
+  if (!s) {
+    r = a[n - 1];  t = r >= d;  r -= (-t) & d;
+    q[n - 1] = t;
+    return div1n_x64(q, a, n - 1, r, d, m->di);
+  }
+  TMP_MARK;
+  x = TMP_LIMBS(n);
+  r = an_lshift(x, a, n, (unsigned) s);
+  r = div1n_x64(q, x, n, r, m->dn, m->di) >> s;
+  TMP_FREE;
+  return r;
+}
+
+static NOINLINE limb mod1u_x64(clp a, sz n, const an_mod1 * m) {
+  limb dn = m->dn, di = m->di, c[3], u0, u1, u2, p0, p1, t, qt[2];
+  int s = m->s;
+  unsigned rs = LB - (unsigned) s;
+  c[0] = di;  c[1] = -dn * di;  c[2] = c[1] - dn;
+  u1 = a[n - 1] >> rs;
+  UMUL(p1, p0, c[1], u1);
+  u0 = (a[n - 1] << s) | (a[n - 2] >> rs);
+  t = (a[n - 2] << s) | (a[n - 3] >> rs);
+  ADD_MSS(u2, u1, u0, u0, t, p1, p0);
+  if (n > 3) mod1u_loop(a, n - 3, (unsigned) s, &u0, &u1, &u2, c);
+  mod1n_step(a[0] << s, &u0, &u1, &u2, c);
+  return div1n_tail(qt, u0, u1, u2, dn, di) >> s;
+}
+
+static NOINLINE limb mod_1_long(clp a, sz n, limb d, const an_mod1 * m);
+
+static limb mod_1_x64(clp a, sz n, limb d) {
+  if (n == 1) return a[0] % d;
+  if (n <= MOD1N_HW_MAX && d >> (LB - 1)) return div_hw(NULL, a, n, d);
+  return mod_1_long(a, n, d, an_mod1_peek(d));
+}
+
+static NOINLINE limb mod_1_long(clp a, sz n, limb d, const an_mod1 * m) {
+  limb r;
+  if (n <= 4 || (!m && n <= (d >> (LB - 1) ? MOD1N_DIV_MAX : MOD1U_DIV_MAX)))
+    return div_hw(NULL, a, n, d);
+  if (!m) m = an_mod1_get(d, 0);
+  if (!m->s) {
+    r = a[n - 1];  r -= (-(limb) (r >= d)) & d;
+    return mod1n_x64(a, n - 1, r, d, m->di);
+  }
+  return mod1u_x64(a, n, m);
+}
+
 #define POPCNT(x) __asm__("popcnt %0, %0" : "+r" (x))
 
 #define PCM(o, t) "popcnt " #o "(%[p]), %[" #t "]\n\t"
@@ -343,6 +605,7 @@ static void logic_sse2(lp r, clp a, clp b, sz n, int op) {
 void an_kern_x64(an_kern * k) {
   k->add_n = an_add_n_x64;  k->sub_n = an_sub_n_x64;
   k->logic = logic_sse2;
+  k->divrem_1 = divrem_1_x64;  k->mod_1 = mod_1_x64;
   if (arb_cpu_flags() & CPU_POPCNT) {
     k->popcount = an_popcount_x64;  k->hamdist = hamdist_x64;
   }
