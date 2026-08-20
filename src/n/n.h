@@ -132,6 +132,9 @@ static INLINE const an_mod1 * an_mod1_peek(limb d) {
   return LIKELY(an_mod1_last.d == d) ? &an_mod1_last : an_mod1_seen(d);
 }
 
+/*  Needs (k + 1) d < B.  */
+void an_mod1_fold(const an_mod1 * m, clp a, sz k, limb * rh, limb * rl);
+
 static INLINE limb an_mod1_reduce(const an_mod1 * m, limb rh, limb rl) {
   limb h, l, q, r;
   int s = m->s;

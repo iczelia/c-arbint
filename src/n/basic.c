@@ -189,8 +189,52 @@ const an_mod1 * an_mod1_seen(limb d) {
   return NULL;
 }
 
+void an_mod1_fold(const an_mod1 * m, clp a, sz k, limb * rh, limb * rl) {
+  limb h, l, ph, pl, ch, cl;
+  sz i;
+  if (!k) return;
+  UMUL(ph, pl, *rl, m->b[k]);
+  UMUL(ch, cl, *rh, m->b[k + 1]);
+  ADD2(ph, pl, ph, pl, ch, cl);
+  l = a[0];
+  pl += l;  ph += pl < l;
+  for (i = 1; i < k; i++) {
+    UMUL(h, l, a[i], m->b[i]);
+    ADD2(ph, pl, ph, pl, h, l);
+  }
+  *rh = ph;  *rl = pl;
+}
+
+static void fold4(const an_mod1 * m, clp a, sz n, limb * rh, limb * rl) {
+  limb h = *rh, l = *rl, ph, pl, ch, cl;
+  limb b1 = m->b[1], b2 = m->b[2], b3 = m->b[3], b4 = m->b[4], b5 = m->b[5];
+  sz i;
+  for (i = n; i >= 4;) {
+    i -= 4;
+    UMUL(ph, pl, a[i + 1], b1);
+    pl += a[i];  ph += pl < a[i];
+    UMUL(ch, cl, a[i + 2], b2);
+    ADD2(ph, pl, ph, pl, ch, cl);
+    UMUL(ch, cl, a[i + 3], b3);
+    ADD2(ph, pl, ph, pl, ch, cl);
+    UMUL(ch, cl, l, b4);
+    ADD2(ph, pl, ph, pl, ch, cl);
+    UMUL(h, l, h, b5);
+    ADD2(h, l, h, l, ph, pl);
+  }
+  *rh = h;  *rl = l;
+}
+
 limb an_mod_1_c(clp a, sz n, limb d) {
-  return divrem_1_chain(NULL, a, n, d);
+  an_mod1 m;
+  limb rh = 0, rl = 0;
+  sz k;
+  if (n < 8 || d > LMAX / 8) return divrem_1_chain(NULL, a, n, d);
+  an_mod1_init(&m, d, 5);
+  k = n & 3;
+  an_mod1_fold(&m, a + n - k, k, &rh, &rl);
+  fold4(&m, a, n - k, &rh, &rl);
+  return an_mod1_reduce(&m, rh, rl);
 }
 
 #define XL(j) (s ? (a[j] << s) | ((j) ? a[(j) - 1] >> (LB - s) : 0) : a[j])
