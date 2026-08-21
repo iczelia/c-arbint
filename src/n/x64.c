@@ -669,6 +669,184 @@ static limb rshift_x64(lp r, clp a, sz n, unsigned s) {
 #undef ST
 #undef LD
 
+#define SMALL_MAX 8
+#define COLS_MAX 20
+#define MAC(y) \
+  __asm__("mulq %[yy]\n\t" "addq %%rax, %[c0]\n\t" "adcq %%rdx, %[c1]\n\t" \
+          "adcq $0, %[c2]" \
+  : [c0] "+r" (c0), [c1] "+r" (c1), [c2] "+r" (c2), "+a" (x) : [yy] "rm" (y) \
+  : "rdx", "cc")
+
+static INLINE void mul_cols(lp r, clp a, sz an, clp b, sz bn) {
+  limb c0 = 0, c1 = 0, c2 = 0, x;
+  sz k, i;
+#pragma GCC unroll 64
+  for (k = 0; k < an + bn - 1; k++) {
+#pragma GCC unroll 32
+    for (i = k < bn ? 0 : k - bn + 1; i <= MIN(k, an - 1); i++) {
+      x = a[i];  MAC(b[k - i]);
+    }
+    r[k] = c0;  c0 = c1;  c1 = c2;  c2 = 0;
+  }
+  r[an + bn - 1] = c0;
+}
+
+#define MUL_COLSB(BN) \
+static void mul_colsb##BN(lp r, clp a, sz an, clp b) { \
+  limb c0 = 0, c1 = 0, c2 = 0, x; \
+  sz k, i, j; \
+  _Pragma("GCC unroll 16") \
+  for (k = 0; k < BN - 1; k++) { \
+    _Pragma("GCC unroll 16") \
+    for (i = 0; i <= k; i++) { x = a[k - i];  MAC(b[i]); } \
+    r[k] = c0;  c0 = c1;  c1 = c2;  c2 = 0; \
+  } \
+  for (; k < an; k++) { \
+    _Pragma("GCC unroll 16") \
+    for (i = 0; i < BN; i++) { x = a[k - i];  MAC(b[i]); } \
+    r[k] = c0;  c0 = c1;  c1 = c2;  c2 = 0; \
+  } \
+  _Pragma("GCC unroll 16") \
+  for (i = 1; i < BN; i++) { \
+    _Pragma("GCC unroll 16") \
+    for (j = i; j < BN; j++) { x = a[an - 1 - j + i];  MAC(b[j]); } \
+    r[an - 1 + i] = c0;  c0 = c1;  c1 = c2;  c2 = 0; \
+  } \
+  r[an + BN - 1] = c0; \
+}
+
+MUL_COLSB(2) MUL_COLSB(3) MUL_COLSB(4) MUL_COLSB(5) MUL_COLSB(6) MUL_COLSB(7)
+MUL_COLSB(8)
+MUL_COLSB(9) MUL_COLSB(10) MUL_COLSB(11) MUL_COLSB(12)
+#undef MUL_COLSB
+#undef MAC
+typedef void (* colsb_fn)(lp r, clp a, sz an, clp b);
+static const colsb_fn mul_colsb[13] = {
+  0, 0, mul_colsb2, mul_colsb3, mul_colsb4, mul_colsb5, mul_colsb6, mul_colsb7,
+  mul_colsb8,
+  mul_colsb9, mul_colsb10, mul_colsb11, mul_colsb12 };
+
+#define MAC(y) \
+  __asm__("mulq %[yy]\n\t" "addq %%rax, %[c0]\n\t" "adcq %%rdx, %[c1]\n\t" \
+          "adcq $0, %[c2]" \
+  : [c0] "+r" (c0), [c1] "+r" (c1), [c2] "+r" (c2), "+a" (x) : [yy] "rm" (y) \
+  : "rdx", "cc")
+#undef MAC
+
+#define AC(c, x, y, o) \
+  ((c) = _addcarry_u64((c), (x), (y), (unsigned long long *) &(o)))
+
+static INLINE void sqr_34(lp r, clp a, sz n) {
+  dlimb p;
+  limb t1, t2, t3, t4, t5, t6 = 0, t7 = 0, h;
+  unsigned char f = 0;
+  p = (dlimb) a[0] * a[1];  t1 = (limb) p;  t2 = (limb) (p >> LB);
+  p = (dlimb) a[0] * a[2] + t2;  t2 = (limb) p;  t3 = (limb) (p >> LB);
+  if (n == 3) {
+    p = (dlimb) a[1] * a[2] + t3;  t3 = (limb) p;  t4 = (limb) (p >> LB);
+    AC(f, t1, t1, t1);  AC(f, t2, t2, t2);  AC(f, t3, t3, t3);
+    AC(f, t4, t4, t4);  t5 = f;
+  } else {
+    p = (dlimb) a[0] * a[3] + t3;  t3 = (limb) p;  t4 = (limb) (p >> LB);
+    p = (dlimb) a[1] * a[2] + t3;  t3 = (limb) p;  h = (limb) (p >> LB);
+    p = (dlimb) a[1] * a[3] + t4 + h;  t4 = (limb) p;  t5 = (limb) (p >> LB);
+    p = (dlimb) a[2] * a[3] + t5;  t5 = (limb) p;  t6 = (limb) (p >> LB);
+    AC(f, t1, t1, t1);  AC(f, t2, t2, t2);  AC(f, t3, t3, t3);
+    AC(f, t4, t4, t4);
+    AC(f, t5, t5, t5);  AC(f, t6, t6, t6);  t7 = f;
+  }
+  p = (dlimb) a[0] * a[0];  r[0] = (limb) p;  h = (limb) (p >> LB);  f = 0;
+  AC(f, h, t1, r[1]);
+  p = (dlimb) a[1] * a[1];  AC(f, (limb) p, t2, r[2]);
+  AC(f, (limb) (p >> LB), t3, r[3]);
+  p = (dlimb) a[2] * a[2];  AC(f, (limb) p, t4, r[4]);
+  AC(f, (limb) (p >> LB), t5, r[5]);
+  if (n == 4) {
+    p = (dlimb) a[3] * a[3];  AC(f, (limb) p, t6, r[6]);
+    AC(f, (limb) (p >> LB), t7, r[7]);
+  }
+}
+
+static INLINE void sqr_rows(lp r, clp a, sz n) {
+  limb t[16], d[16], c = 0;
+  dlimb p;
+  unsigned char f = 0;
+  sz i, j;
+  if (n == 3 || n == 4) { sqr_34(r, a, n);  return; }
+#pragma GCC unroll 8
+  for (j = 1; j < n; j++) {
+    p = (dlimb) a[0] * a[j] + c;  t[j] = (limb) p;  c = (limb) (p >> LB);
+  }
+  t[n] = c;
+#pragma GCC unroll 8
+  for (i = 1; i + 1 < n; i++) {
+    c = 0;
+#pragma GCC unroll 8
+    for (j = i + 1; j < n; j++) {
+      p = (dlimb) a[i] * a[j] + t[i + j] + c;  t[i + j] = (limb) p;
+      c = (limb) (p >> LB);
+    }
+    t[i + n] = c;
+  }
+#pragma GCC unroll 16
+  for (i = 1; i < 2 * n - 1; i++) AC(f, t[i], t[i], t[i]);
+  t[2 * n - 1] = f;
+#pragma GCC unroll 8
+  for (i = 0; i < n; i++) {
+    p = (dlimb) a[i] * a[i];  d[2 * i] = (limb) p;
+    d[2 * i + 1] = (limb) (p >> LB);
+  }
+  r[0] = d[0];  f = 0;
+#pragma GCC unroll 16
+  for (i = 1; i < 2 * n; i++) AC(f, d[i], t[i], r[i]);
+}
+#undef AC
+
+#define MC(N, M) case M: if (N >= M) mul_cols(r, a, N, b, M);  return;
+#define SQR_ROWS(N) \
+  static void sqr_s##N(lp r, clp a, sz n) { (void) n;  sqr_rows(r, a, N); }
+#define SMALL_R(N) \
+  static void mul_s##N(lp r, clp a, sz an, clp b, sz bn) { \
+    (void) an; \
+    switch (bn) { \
+      MC(N, 1) MC(N, 2) MC(N, 3) MC(N, 4) MC(N, 5) MC(N, 6) MC(N, 7) MC(N, 8) \
+    } \
+  } \
+  SQR_ROWS(N)
+SMALL_R(2) SMALL_R(3) SMALL_R(4) SMALL_R(5) SMALL_R(6) SMALL_R(7) SMALL_R(8)
+#undef SQR_ROWS
+#undef SMALL_R
+#undef MC
+static const an_mulbc_fn mul_small[SMALL_MAX + 1] =
+    { 0, 0, mul_s2, mul_s3, mul_s4, mul_s5, mul_s6, mul_s7, mul_s8 };
+
+#define COLS(N) \
+  static void mul_c##N(lp r, clp a, clp b) { mul_cols(r, a, N, b, N); }
+COLS(9) COLS(10) COLS(11) COLS(12) COLS(13) COLS(14) COLS(15) COLS(16)
+COLS(17) COLS(18) COLS(19) COLS(20)
+#undef COLS
+typedef void (* cols_fn)(lp r, clp a, clp b);
+static const cols_fn mul_cols_tab[COLS_MAX - SMALL_MAX] = {
+  mul_c9, mul_c10, mul_c11, mul_c12, mul_c13, mul_c14, mul_c15, mul_c16,
+  mul_c17, mul_c18, mul_c19, mul_c20 };
+
+static void mul_bc_x64(lp r, clp a, sz an, clp b, sz bn) {
+  sz j;
+  if (an <= SMALL_MAX) {
+    if (an == 1) UMUL(r[1], r[0], a[0], b[0]);
+    else mul_small[an](r, a, an, b, bn);
+    return;
+  }
+  if (an == bn && an <= COLS_MAX) {
+    mul_cols_tab[an - SMALL_MAX - 1](r, a, b);  return;
+  }
+  if (bn >= 2 && bn <= 12 && an <= (bn == 2 ? 10 : bn == 3 ? 14 : 28)) {
+    mul_colsb[bn](r, a, an, b);  return;
+  }
+  r[an] = an_mul_1(r, a, an, b[0]);
+  for (j = 1; j < bn; j++) r[an + j] = an_addmul_1(r + j, a, an, b[j]);
+}
+
 #define LOGIC_S(v, s) { \
     if (((uintptr_t) r & 8) && n >= 4) { r[0] = s(a[0], b[0]);  i = 1; } \
     for (; i + 4 <= n; i += 4) { \
@@ -736,6 +914,7 @@ void an_kern_x64(an_kern * k) {
   }
   k->mul_1 = mul_1_x64;  k->addmul_1 = addmul_1_x64;
   k->submul_1 = submul_1_x64;
+  k->mul_bc = mul_bc_x64;
   k->lshift = lshift_x64;  k->rshift = rshift_x64;
   k->mul2 = 18;  k->sqr2 = 30;  k->mul3 = 110;  k->sqr3 = 130;  k->mul4 = 240;
   k->mulfft = 2700;  k->sqrfft = 2400;
