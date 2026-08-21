@@ -254,6 +254,85 @@ static limb divrem_1_x64(lp q, clp a, sz n, limb d) {
   return r;
 }
 
+static void fold8_x64(const an_mod1 * m, clp a, sz n, limb * rh, limb * rl) {
+  limb h = *rh, l = *rl, pl, ph, ra, rd;
+  sz j = n - 8;
+  __asm__ volatile(
+    "1:\n\t"
+    "movq 8(%[a],%[j],8), %%rax\n\t"
+    "mulq %[b1]\n\t"
+    "movq %%rax, %[pl]\n\t"
+    "movq %%rdx, %[ph]\n\t"
+    "addq (%[a],%[j],8), %[pl]\n\t"
+    "adcq $0, %[ph]\n\t"
+#define FOLD_TERM(o, b) \
+    "movq " #o "(%[a],%[j],8), %%rax\n\t" \
+    "mulq %[" #b "]\n\t" \
+    "addq %%rax, %[pl]\n\t" \
+    "adcq %%rdx, %[ph]\n\t"
+    FOLD_TERM(16, b2) FOLD_TERM(24, b3) FOLD_TERM(32, b4)
+    FOLD_TERM(40, b5) FOLD_TERM(48, b6) FOLD_TERM(56, b7)
+    "movq %[l], %%rax\n\t"
+    "mulq %[b8]\n\t"
+    "addq %%rax, %[pl]\n\t"
+    "adcq %%rdx, %[ph]\n\t"
+    "movq %[h], %%rax\n\t"
+    "mulq %[b9]\n\t"
+    "addq %[pl], %%rax\n\t"
+    "adcq %[ph], %%rdx\n\t"
+    "movq %%rax, %[l]\n\t"
+    "movq %%rdx, %[h]\n\t"
+    "subq $8, %[j]\n\t"
+    "jnc 1b\n"
+    : [h] "+r" (h), [l] "+r" (l), [j] "+r" (j), [pl] "=&r" (pl),
+    [ph] "=&r" (ph),
+      "=&a" (ra), "=&d" (rd)
+    : [a] "r" (a), [b1] "m" (m->b[1]), [b2] "m" (m->b[2]), [b3] "m" (m->b[3]),
+      [b4] "m" (m->b[4]), [b5] "m" (m->b[5]), [b6] "m" (m->b[6]),
+      [b7] "m" (m->b[7]),
+      [b8] "m" (m->b[8]), [b9] "m" (m->b[9])
+    : "cc", "memory");
+  *rh = h;  *rl = l;
+}
+
+static void fold4_x64(const an_mod1 * m, clp a, sz n, limb * rh, limb * rl) {
+  limb h = *rh, l = *rl, pl, ph, ra, rd;
+  sz j = n - 4;
+  __asm__ volatile(
+    "1:\n\t"
+    "movq 8(%[a],%[j],8), %%rax\n\t"
+    "mulq %[b1]\n\t"
+    "movq %%rax, %[pl]\n\t"
+    "movq %%rdx, %[ph]\n\t"
+    "addq (%[a],%[j],8), %[pl]\n\t"
+    "adcq $0, %[ph]\n\t"
+    FOLD_TERM(16, b2) FOLD_TERM(24, b3)
+    "movq %[l], %%rax\n\t"
+    "mulq %[b4]\n\t"
+    "addq %%rax, %[pl]\n\t"
+    "adcq %%rdx, %[ph]\n\t"
+    "movq %[h], %%rax\n\t"
+    "mulq %[b5]\n\t"
+    "addq %[pl], %%rax\n\t"
+    "adcq %[ph], %%rdx\n\t"
+    "movq %%rax, %[l]\n\t"
+    "movq %%rdx, %[h]\n\t"
+    "subq $4, %[j]\n\t"
+    "jnc 1b\n"
+#undef FOLD_TERM
+    : [h] "+r" (h), [l] "+r" (l), [j] "+r" (j), [pl] "=&r" (pl),
+    [ph] "=&r" (ph),
+      "=&a" (ra), "=&d" (rd)
+    : [a] "r" (a), [b1] "m" (m->b[1]), [b2] "m" (m->b[2]), [b3] "m" (m->b[3]),
+      [b4] "m" (m->b[4]), [b5] "m" (m->b[5])
+    : "cc", "memory");
+  *rh = h;  *rl = l;
+}
+
+#define FOLD8_MIN 32
+#define FOLD4_MIN 16
+#define FOLDK_MIN 4
+
 static NOINLINE limb mod1u_x64(clp a, sz n, const an_mod1 * m) {
   limb dn = m->dn, di = m->di, c[3], u0, u1, u2, p0, p1, t, qt[2];
   int s = m->s;
@@ -269,18 +348,64 @@ static NOINLINE limb mod1u_x64(clp a, sz n, const an_mod1 * m) {
   return div1n_tail(qt, u0, u1, u2, dn, di) >> s;
 }
 
+static INLINE limb mod1_fold4(const an_mod1 * m, limb x3, limb x2, limb x1,
+                              limb x0) {
+  limb h, l, ph, pl;
+  UMUL(h, l, x3, m->b[3]);
+  UMUL(ph, pl, x2, m->b[2]);
+  ADD2(h, l, h, l, ph, pl);
+  UMUL(ph, pl, x1, m->b[1]);
+  ADD2(h, l, h, l, ph, pl);
+  l += x0;  h += l < x0;
+  return an_mod1_reduce(m, h, l);
+}
+
+static NOINLINE limb mod_1_34(clp a, sz n, const an_mod1 * m) {
+  limb t;
+  if (n == 4 && m->d <= LMAX / 3) return mod1_fold4(m, a[3], a[2], a[1], a[0]);
+  t = n == 4 ? an_mod1_reduce(m, a[3], a[2]) : a[2];
+  if (!m->s) return an_mod1_reduce(m, an_mod1_reduce(m, t, a[1]), a[0]);
+  return mod1_fold4(m, 0, t, a[1], a[0]);
+}
+
+static NOINLINE limb mod_1_2(clp a, const an_mod1 * m) {
+  return an_mod1_reduce(m, a[1], a[0]);
+}
+
+static INLINE limb mod_1_short(clp a, sz n, const an_mod1 * m) {
+  return n == 2 ? mod_1_2(a, m) : mod_1_34(a, n, m);
+}
+
 static NOINLINE limb mod_1_long(clp a, sz n, limb d, const an_mod1 * m);
+
+static limb mod1_from(const an_mod1 * m, clp a, sz n, limb rl, int k) {
+  limb rh = 0;
+  sz top = n & (sz) (k - 1);
+  an_mod1_fold(m, a + n - top, top, &rh, &rl);
+  if (n > top) {
+    if (k == 8) fold8_x64(m, a, n - top, &rh, &rl);
+    else fold4_x64(m, a, n - top, &rh, &rl);
+  }
+  return an_mod1_reduce(m, rh, rl);
+}
 
 static limb mod_1_x64(clp a, sz n, limb d) {
   if (n == 1) return a[0] % d;
   if (n <= MOD1N_HW_MAX && d >> (LB - 1)) return div_hw(NULL, a, n, d);
+  if (n <= 4 && LIKELY(an_mod1_last.d == d && an_mod1_last.k >= 3))
+    return mod_1_short(a, n, &an_mod1_last);
   return mod_1_long(a, n, d, an_mod1_peek(d));
 }
 
 static NOINLINE limb mod_1_long(clp a, sz n, limb d, const an_mod1 * m) {
   limb r;
-  if (n <= 4 || (!m && n <= (d >> (LB - 1) ? MOD1N_DIV_MAX : MOD1U_DIV_MAX)))
+  int k;
+  if (n <= 4 && m) return mod_1_short(a, n, an_mod1_get(d, 3));
+  if (!m && n <= (d >> (LB - 1) ? MOD1N_DIV_MAX : MOD1U_DIV_MAX))
     return div_hw(NULL, a, n, d);
+  k = d > LMAX >> 3 ? 0 : d <= LMAX >> 4 && n >= FOLD8_MIN ? 8 : 4;
+  if (k && n >= (m ? FOLDK_MIN : FOLD4_MIN))
+    return mod1_from(an_mod1_get(d, k + 1), a, n, 0, k);
   if (!m) m = an_mod1_get(d, 0);
   if (!m->s) {
     r = a[n - 1];  r -= (-(limb) (r >= d)) & d;
