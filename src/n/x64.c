@@ -27,6 +27,8 @@ limb name(lp r, clp a, clp b, sz n) { limb t0 = 0;  AORS_N_X64_BODY(op) }
 AORS_N_X64(an_add_n_x64, "adc")
 AORS_N_X64(an_sub_n_x64, "sbb")
 
+#include "n/x64-bdiv.inc"
+
 static INLINE void div1n_loop(lp q, clp x, sz jn, limb * pu0, limb * pu1,
                               limb * pu2,
                               limb * pq0, limb * pqh, const limb c[3]) {
@@ -738,6 +740,33 @@ static limb rshift_x64(lp r, clp a, sz n, unsigned s) {
 #undef ST
 #undef LD
 
+#ifndef BDIV_COLS_MAX
+#define BDIV_COLS_MAX 4
+#endif
+#define MACB(y) \
+  __asm__("mulq %[yy]\n\t" "addq %%rax, %[c0]\n\t" "adcq %%rdx, %[c1]\n\t" \
+          "adcq $0, %[c2]" \
+  : [c0] "+r" (c0), [c1] "+r" (c1), [c2] "+r" (c2), "+a" (x) : [yy] "rm" (y) \
+  : "rdx", "cc")
+static void bdiv_rows_x64(lp q, lp t, sz qn, clp d, sz dn, limb dm) {
+  limb c0 = 0, c1 = 0, c2 = 0, x;
+  sz k, i;
+  if (qn > BDIV_COLS_MAX) { an_bdiv_rows_c(q, t, qn, d, dn, dm);  return; }
+  for (k = 0; k < qn; k++) {
+    __asm__("addq %[tk], %[c0]\n\t" "adcq $0, %[c1]\n\t" "adcq $0, %[c2]"
+            : [c0] "+r" (c0), [c1] "+r" (c1), [c2] "+r" (c2) : [tk] "rm" (t[k])
+            : "cc");
+    for (i = k < dn ? 0 : k - dn + 1; i < k; i++) { x = q[i];  MACB(d[k - i]); }
+    x = c0 * dm;
+    q[k] = x;
+    MACB(d[0]);
+    c0 = c1;  c1 = c2;  c2 = 0;
+  }
+  Fk(qn, q[k] = ~q[k]);
+  an_add_1(q, q, qn, 1);
+}
+#undef MACB
+
 #define SMALL_MAX 8
 #define SQR_COLS_MAX 32
 #define COLS_MAX 20
@@ -1035,6 +1064,7 @@ void an_kern_x64(an_kern * k) {
   k->submul_1 = submul_1_x64;
   k->mul_bc = mul_bc_x64;  k->sqr_bc = sqr_bc_x64;
   k->sumdiff_n = sumdiff_n_x64;
+  k->bdiv_rows = bdiv_rows_x64;
   k->lshift = lshift_x64;  k->rshift = rshift_x64;
   k->mul2 = 18;  k->sqr2 = 30;  k->mul3 = 110;  k->sqr3 = 130;  k->mul4 = 240;
   k->mulfft = 2700;  k->sqrfft = 2400;
