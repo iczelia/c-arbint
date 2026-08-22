@@ -629,6 +629,50 @@ static limb submul_1_x64(lp r, clp a, sz n, limb b) {
 #undef ROW4_STORE
 #undef ROW4
 
+static limb sumdiff_n_x64(lp s, lp d, clp a, clp b, sz n) {
+  limb c = 0, w = 0, x0, x1, x2, x3, t0, t1, t2, t3;
+  sz k = n >> 2, m = n & 3;
+  if (m) __asm__ volatile(
+    "1:\n\t"
+    "movq (%[a]), %[x0]\n\t" "movq %[x0], %[t0]\n\t"
+    "addq $-1, %[c]\n\t" "adcq (%[b]), %[t0]\n\t" "sbbq %[c], %[c]\n\t"
+    "addq $-1, %[w]\n\t" "sbbq (%[b]), %[x0]\n\t" "sbbq %[w], %[w]\n\t"
+    "movq %[t0], (%[s])\n\t" "movq %[x0], (%[d])\n\t"
+    "leaq 8(%[a]), %[a]\n\t" "leaq 8(%[b]), %[b]\n\t" "leaq 8(%[s]), %[s]\n\t"
+      "leaq 8(%[d]), %[d]\n\t"
+    "decq %[m]\n\t" "jnz 1b"
+    : [c] "+&r" (c), [w] "+&r" (w), [x0] "=&r" (x0), [t0] "=&r" (t0),
+      [a] "+&r" (a), [b] "+&r" (b), [s] "+&r" (s), [d] "+&r" (d), [m] "+&r" (m)
+    : : "cc", "memory");
+  if (k) __asm__ volatile(
+    "1:\n\t"
+    "movq (%[a]), %[x0]\n\t" "movq 8(%[a]), %[x1]\n\t"
+      "movq 16(%[a]), %[x2]\n\t" "movq 24(%[a]), %[x3]\n\t"
+    "movq %[x0], %[t0]\n\t" "movq %[x1], %[t1]\n\t" "movq %[x2], %[t2]\n\t"
+      "movq %[x3], %[t3]\n\t"
+    "addq $-1, %[c]\n\t"
+    "adcq (%[b]), %[t0]\n\t" "adcq 8(%[b]), %[t1]\n\t"
+      "adcq 16(%[b]), %[t2]\n\t" "adcq 24(%[b]), %[t3]\n\t"
+    "sbbq %[c], %[c]\n\t"
+    "addq $-1, %[w]\n\t"
+    "sbbq (%[b]), %[x0]\n\t" "sbbq 8(%[b]), %[x1]\n\t"
+      "sbbq 16(%[b]), %[x2]\n\t" "sbbq 24(%[b]), %[x3]\n\t"
+    "sbbq %[w], %[w]\n\t"
+    "movq %[t0], (%[s])\n\t" "movq %[t1], 8(%[s])\n\t"
+      "movq %[t2], 16(%[s])\n\t" "movq %[t3], 24(%[s])\n\t"
+    "movq %[x0], (%[d])\n\t" "movq %[x1], 8(%[d])\n\t"
+      "movq %[x2], 16(%[d])\n\t" "movq %[x3], 24(%[d])\n\t"
+    "leaq 32(%[a]), %[a]\n\t" "leaq 32(%[b]), %[b]\n\t"
+      "leaq 32(%[s]), %[s]\n\t" "leaq 32(%[d]), %[d]\n\t"
+    "decq %[k]\n\t" "jnz 1b"
+    : [c] "+&r" (c), [w] "+&r" (w), [x0] "=&r" (x0), [x1] "=&r" (x1),
+    [x2] "=&r" (x2), [x3] "=&r" (x3),
+      [t0] "=&r" (t0), [t1] "=&r" (t1), [t2] "=&r" (t2), [t3] "=&r" (t3),
+      [a] "+&r" (a), [b] "+&r" (b), [s] "+&r" (s), [d] "+&r" (d), [k] "+&r" (k)
+    : : "cc", "memory");
+  return (c & 2) + (w & 1);
+}
+
 #undef TAIL1
 
 static void sqr_diag_x64(lp r, clp a, sz n) {
@@ -990,6 +1034,7 @@ void an_kern_x64(an_kern * k) {
   k->mul_1 = mul_1_x64;  k->addmul_1 = addmul_1_x64;
   k->submul_1 = submul_1_x64;
   k->mul_bc = mul_bc_x64;  k->sqr_bc = sqr_bc_x64;
+  k->sumdiff_n = sumdiff_n_x64;
   k->lshift = lshift_x64;  k->rshift = rshift_x64;
   k->mul2 = 18;  k->sqr2 = 30;  k->mul3 = 110;  k->sqr3 = 130;  k->mul4 = 240;
   k->mulfft = 2700;  k->sqrfft = 2400;
