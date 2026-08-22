@@ -631,6 +631,31 @@ static limb submul_1_x64(lp r, clp a, sz n, limb b) {
 
 #undef TAIL1
 
+static void sqr_diag_x64(lp r, clp a, sz n) {
+  limb t, u, x0, x1, cy;
+  r[0] = 0;  r[2 * n - 1] = 0;
+  __asm__ volatile(
+    "xorl %k[t], %k[t]\n\t" "xorl %k[cy], %k[cy]\n"
+    "1:\n\t"
+    "movq (%[a]), %%rax\n\t" "mulq %%rax\n\t"
+    "movq (%[r]), %[x0]\n\t" "movq 8(%[r]), %[x1]\n\t"
+    "movq %[x1], %[u]\n\t" "shrq $63, %[u]\n\t"
+    "shldq $1, %[x0], %[x1]\n\t"
+    "leaq (%[t], %[x0], 2), %[x0]\n\t"
+    "movq %[u], %[t]\n\t"
+    "negq %[cy]\n\t"
+    "adcq %%rax, %[x0]\n\t" "adcq %%rdx, %[x1]\n\t"
+    "sbbq %[cy], %[cy]\n\t"
+    "movq %[x0], (%[r])\n\t" "movq %[x1], 8(%[r])\n\t"
+    "leaq 8(%[a]), %[a]\n\t" "leaq 16(%[r]), %[r]\n\t"
+    "decq %[n]\n\t" "jnz 1b"
+    : [t] "=&r" (t), [u] "=&r" (u), [x0] "=&r" (x0), [x1] "=&r" (x1),
+    [cy] "=&r" (cy),
+      [a] "+&r" (a), [r] "+&r" (r), [n] "+&r" (n)
+    :
+    : "rax", "rdx", "cc", "memory");
+}
+
 #define LD(p) _mm_loadu_si128((const __m128i *) (const void *) (p))
 #define ST(p, x) _mm_storeu_si128((__m128i *) (void *) (p), (x))
 static limb lshift_x64(lp r, clp a, sz n, unsigned s) {
@@ -670,6 +695,7 @@ static limb rshift_x64(lp r, clp a, sz n, unsigned s) {
 #undef LD
 
 #define SMALL_MAX 8
+#define SQR_COLS_MAX 32
 #define COLS_MAX 20
 #define MAC(y) \
   __asm__("mulq %[yy]\n\t" "addq %%rax, %[c0]\n\t" "adcq %%rdx, %[c1]\n\t" \
@@ -726,12 +752,38 @@ static const colsb_fn mul_colsb[13] = {
   mul_colsb8,
   mul_colsb9, mul_colsb10, mul_colsb11, mul_colsb12 };
 
+#define MACD(y) \
+  __asm__("mulq %[yy]\n\t" "addq %%rax, %[c0]\n\t" "adcq %%rdx, %[c1]\n\t" \
+          "adcq $0, %[c2]" \
+  : [c0] "+r" (d0), [c1] "+r" (d1), [c2] "+r" (d2), "+a" (x) : [yy] "rm" (y) \
+  : "rdx", "cc")
 #define MAC(y) \
   __asm__("mulq %[yy]\n\t" "addq %%rax, %[c0]\n\t" "adcq %%rdx, %[c1]\n\t" \
           "adcq $0, %[c2]" \
   : [c0] "+r" (c0), [c1] "+r" (c1), [c2] "+r" (c2), "+a" (x) : [yy] "rm" (y) \
   : "rdx", "cc")
+static INLINE void sqr_cols(lp r, clp a, sz n) {
+  limb c0 = 0, c1 = 0, c2 = 0, d0, d1, d2, x;
+  sz k, i;
+#pragma GCC unroll 64
+  for (k = 0; k < 2 * n - 1; k++) {
+    d0 = 0;  d1 = 0;  d2 = 0;
+#pragma GCC unroll 32
+    for (i = k < n ? 0 : k - n + 1; i < k - i; i++) {
+      x = a[i];  MACD(a[k - i]);
+    }
+    __asm__("addq %[d0], %[d0]\n\t" "adcq %[d1], %[d1]\n\t"
+            "adcq %[d2], %[d2]\n\t"
+            "addq %[d0], %[c0]\n\t" "adcq %[d1], %[c1]\n\t" "adcq %[d2], %[c2]"
+            : [c0] "+r" (c0), [c1] "+r" (c1), [c2] "+r" (c2), [d0] "+r" (d0),
+            [d1] "+r" (d1), [d2] "+r" (d2) : : "cc");
+    if (!(k & 1)) { x = a[k / 2];  MAC(a[k / 2]); }
+    r[k] = c0;  c0 = c1;  c1 = c2;  c2 = 0;
+  }
+  r[2 * n - 1] = c0;
+}
 #undef MAC
+#undef MACD
 
 #define AC(c, x, y, o) \
   ((c) = _addcarry_u64((c), (x), (y), (unsigned long long *) &(o)))
@@ -803,6 +855,8 @@ static INLINE void sqr_rows(lp r, clp a, sz n) {
 #undef AC
 
 #define MC(N, M) case M: if (N >= M) mul_cols(r, a, N, b, M);  return;
+#define SQR(N) \
+  static void sqr_s##N(lp r, clp a, sz n) { (void) n;  sqr_cols(r, a, N); }
 #define SQR_ROWS(N) \
   static void sqr_s##N(lp r, clp a, sz n) { (void) n;  sqr_rows(r, a, N); }
 #define SMALL_R(N) \
@@ -814,6 +868,11 @@ static INLINE void sqr_rows(lp r, clp a, sz n) {
   } \
   SQR_ROWS(N)
 SMALL_R(2) SMALL_R(3) SMALL_R(4) SMALL_R(5) SMALL_R(6) SMALL_R(7) SMALL_R(8)
+SQR(9) SQR(10) SQR(11) SQR(12) SQR(13) SQR(14) SQR(15) SQR(16) SQR(17) SQR(18)
+SQR(19) SQR(20)
+SQR(21) SQR(22) SQR(23) SQR(24) SQR(25) SQR(26) SQR(27) SQR(28) SQR(29) SQR(30)
+SQR(31) SQR(32)
+#undef SQR
 #undef SQR_ROWS
 #undef SMALL_R
 #undef MC
@@ -845,6 +904,22 @@ static void mul_bc_x64(lp r, clp a, sz an, clp b, sz bn) {
   }
   r[an] = an_mul_1(r, a, an, b[0]);
   for (j = 1; j < bn; j++) r[an + j] = an_addmul_1(r + j, a, an, b[j]);
+}
+
+static const an_sqrbc_fn sqr_small[SQR_COLS_MAX + 1] = {
+  0, 0, sqr_s2, sqr_s3, sqr_s4, sqr_s5, sqr_s6, sqr_s7, sqr_s8,
+  sqr_s9, sqr_s10, sqr_s11, sqr_s12, sqr_s13, sqr_s14, sqr_s15, sqr_s16,
+  sqr_s17, sqr_s18, sqr_s19, sqr_s20, sqr_s21, sqr_s22, sqr_s23, sqr_s24,
+  sqr_s25, sqr_s26, sqr_s27, sqr_s28, sqr_s29, sqr_s30, sqr_s31, sqr_s32 };
+
+static void sqr_bc_x64(lp r, clp a, sz n) {
+  sz i;
+  if (n == 1) { UMUL(r[1], r[0], a[0], a[0]);  return; }
+  if (n <= SQR_COLS_MAX) { sqr_small[n](r, a, n);  return; }
+  r[n] = mul_1_x64(r + 1, a + 1, n - 1, a[0]);
+  for (i = 1; i + 1 < n; i++)
+    r[n + i] = addmul_1_x64(r + 2 * i + 1, a + i + 1, n - i - 1, a[i]);
+  sqr_diag_x64(r, a, n);
 }
 
 #define LOGIC_S(v, s) { \
@@ -914,10 +989,12 @@ void an_kern_x64(an_kern * k) {
   }
   k->mul_1 = mul_1_x64;  k->addmul_1 = addmul_1_x64;
   k->submul_1 = submul_1_x64;
-  k->mul_bc = mul_bc_x64;
+  k->mul_bc = mul_bc_x64;  k->sqr_bc = sqr_bc_x64;
   k->lshift = lshift_x64;  k->rshift = rshift_x64;
   k->mul2 = 18;  k->sqr2 = 30;  k->mul3 = 110;  k->sqr3 = 130;  k->mul4 = 240;
   k->mulfft = 2700;  k->sqrfft = 2400;
+  { sz i;  for (i = 2; i <= SMALL_MAX; i++) k->mul_tab[i] = mul_small[i];
+           for (i = 2; i <= AN_SQR_TAB; i++) k->sqr_tab[i] = sqr_small[i]; }
   k->redc_n = 72;  k->div_dc = 24;  k->div_mu = 2000;  k->div_muh = 5000;
   k->divq_sb = 100;  k->bdiv_dc = 160;
   k->sb_comp = (sz) 1 << 40;
