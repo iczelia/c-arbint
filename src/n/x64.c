@@ -997,6 +997,116 @@ static void redcl_x64(lp r, lp t, clp m, sz n, limb minv) {
   if (an_add_n_few(r, t + n, t, n)) an_sub_n_few(r, r, m, n);
 }
 
+#define MPOW_MAX 16
+#define MACX(x0, y, c0, c1, c2) do { limb x_ = (x0); \
+    __asm__("mulq %[yy]\n\t" "addq %%rax, %[a0]\n\t" "adcq %%rdx, %[a1]\n\t" \
+            "adcq $0, %[a2]" \
+      : [a0] "+r" (c0), [a1] "+r" (c1), [a2] "+r" (c2), "+a" (x_) \
+      : [yy] "rm" (y) : "rdx", "cc"); } while (0)
+
+static INLINE void mmul_cols(lp r, clp a, clp b, clp m, limb minv, sz n,
+                             int sq) {
+  limb c0 = 0, c1 = 0, c2 = 0, q[MPOW_MAX], t[MPOW_MAX], u[MPOW_MAX], d0, d1,
+     d2, w = 0;
+  sz k, i;
+#pragma GCC unroll 32
+  for (k = 0; k < 2 * n - 1; k++) {
+    sz lo = k < n ? 0 : k - n + 1, hi = k < n ? k : n - 1;
+    if (sq) {
+      d0 = 0;  d1 = 0;  d2 = 0;
+#pragma GCC unroll 16
+      for (i = lo; i < k - i; i++) MACX(a[i], a[k - i], d0, d1, d2);
+      __asm__("addq %[d0], %[d0]\n\t" "adcq %[d1], %[d1]\n\t"
+              "adcq %[d2], %[d2]\n\t"
+              "addq %[d0], %[c0]\n\t" "adcq %[d1], %[c1]\n\t"
+                "adcq %[d2], %[c2]"
+              : [c0] "+r" (c0), [c1] "+r" (c1), [c2] "+r" (c2), [d0] "+r" (d0),
+              [d1] "+r" (d1), [d2] "+r" (d2) : : "cc");
+      if (!(k & 1)) MACX(a[k / 2], a[k / 2], c0, c1, c2);
+    } else {
+#pragma GCC unroll 16
+      for (i = lo; i <= hi; i++) MACX(a[i], b[k - i], c0, c1, c2);
+    }
+#pragma GCC unroll 16
+    for (i = lo; i <= hi && i < k; i++) MACX(q[i], m[k - i], c0, c1, c2);
+    if (k < n) { q[k] = c0 * minv;  MACX(q[k], m[0], c0, c1, c2); }
+    else t[k - n] = c0;
+    c0 = c1;  c1 = c2;  c2 = 0;
+  }
+  t[n - 1] = c0;
+#pragma GCC unroll 16
+  for (i = 0; i < n; i++) u[i] = __builtin_subcl(t[i], m[i], w, &w);
+  w = w > c1;
+#pragma GCC unroll 16
+  for (i = 0; i < n; i++) r[i] = w ? t[i] : u[i];
+}
+#undef MACX
+
+typedef void (* mmul_fn)(lp r, clp a, clp b, clp m, limb minv);
+#define MM(N) \
+  static void mmul_##N(lp r, clp a, clp b, clp m, limb minv) { \
+    mmul_cols(r, a, b, m, minv, N, 0); \
+  } \
+  static void msqr_##N(lp r, clp a, clp b, clp m, limb minv) { \
+    (void) b;  mmul_cols(r, a, a, m, minv, N, 1); \
+  }
+MM(3) MM(4) MM(5) MM(6) MM(7) MM(8) MM(9) MM(10) MM(11) MM(12) MM(13) MM(14)
+MM(15) MM(16)
+#undef MM
+static const mmul_fn mmul_tab[MPOW_MAX + 1] =
+    { 0, 0, 0, mmul_3, mmul_4, mmul_5, mmul_6, mmul_7, mmul_8,
+  mmul_9, mmul_10, mmul_11, mmul_12, mmul_13, mmul_14, mmul_15, mmul_16 };
+static const mmul_fn msqr_tab[MPOW_MAX + 1] =
+    { 0, 0, 0, msqr_3, msqr_4, msqr_5, msqr_6, msqr_7, msqr_8,
+  msqr_9, msqr_10, msqr_11, msqr_12, msqr_13, msqr_14, msqr_15, msqr_16 };
+
+static void mpow_n(lp r, clp b, sz bn, clp e, sz en, clp m, sz n) {
+  mmul_fn mm = mmul_tab[n], ms = msqr_tab[n];
+  limb minv = -arb_binv(m[0]), x[MPOW_MAX], num[2 * MPOW_MAX], q[MPOW_MAX + 1],
+     one[MPOW_MAX];
+  limb tab[64 * MPOW_MAX];
+  u64 ebits = (u64) en * LB - (u64) arb_clz(e[en - 1]), pos = ebits;
+  int w = MIN(an_win_bits(ebits), 7), first = 1, i;
+  sz tsz = (sz) 1 << (w - 1);
+  an_zero(num, n);  an_copy(num + n, b, bn);
+  an_tdiv_qr(q, tab, num, bn + n, m, n);
+  if (tsz > 1) {
+    ms(x, tab, tab, m, minv);
+    for (i = 1; i < (int) tsz; i++)
+      mm(tab + i * n, tab + (i - 1) * n, x, m, minv);
+  }
+  while (pos > 0) {
+    int k, z;
+    limb v;
+    if (!an_ebits(e, en, pos - 1, 1)) {
+      ms(x, x, x, m, minv);  pos--;  continue;
+    }
+    k = (int) MIN((u64) w, pos);
+    v = an_ebits(e, en, pos - (u64) k, k);
+    z = arb_ctz(v);
+    v >>= z;  k -= z;
+    if (first) { an_copy(x, tab + (v >> 1) * n, n);  first = 0; }
+    else {
+      Fi(k, ms(x, x, x, m, minv));
+      mm(x, x, tab + (v >> 1) * n, m, minv);
+    }
+    pos -= (u64) k;
+  }
+  an_zero(one, n);  one[0] = 1;
+  mm(r, x, one, m, minv);
+}
+
+static void mmul_x64(lp r, clp a, clp b, clp m, sz n, limb minv, lp t) {
+  if (n < 3 || n > MPOW_MAX) an_mmul_c(r, a, b, m, n, minv, t);
+  else if (a == b) msqr_tab[n](r, a, a, m, minv);
+  else mmul_tab[n](r, a, b, m, minv);
+}
+
+static void powm_odd_x64(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
+  if (mn <= MPOW_MAX) mpow_n(r, b, bn, e, en, m, mn);
+  else an_powm_odd_c(r, b, bn, e, en, m, mn);
+}
+
 static void mul_bc_x64(lp r, clp a, sz an, clp b, sz bn) {
   sz j;
   if (an <= SMALL_MAX) {
@@ -1100,7 +1210,8 @@ void an_kern_x64(an_kern * k) {
   k->mul_bc = mul_bc_x64;  k->sqr_bc = sqr_bc_x64;
   k->sumdiff_n = sumdiff_n_x64;
   k->bdiv_rows = bdiv_rows_x64;
-  k->redc = redc_x64;  k->redcl = redcl_x64;
+  k->redc = redc_x64;  k->redcl = redcl_x64;  k->powm_odd = powm_odd_x64;
+  k->mmul = mmul_x64;
   k->lshift = lshift_x64;  k->rshift = rshift_x64;
   k->mul2 = 18;  k->sqr2 = 30;  k->mul3 = 110;  k->sqr3 = 130;  k->mul4 = 240;
   k->mulfft = 2700;  k->sqrfft = 2400;
