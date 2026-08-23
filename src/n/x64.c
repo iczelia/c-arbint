@@ -27,6 +27,104 @@ limb name(lp r, clp a, clp b, sz n) { limb t0 = 0;  AORS_N_X64_BODY(op) }
 AORS_N_X64(an_add_n_x64, "adc")
 AORS_N_X64(an_sub_n_x64, "sbb")
 
+static INLINE limb aorsmul_1_short(lp r, clp a, sz n, limb b, int op) {
+  limb l0, h0, l1, h1, l2, h2;
+  switch (n) {
+  case 0:
+    return 0;
+  case 1:
+    __asm__("mulx (%[a]), %[l0], %[h0]\n\t" : [l0] "=&r" (l0), [h0] "=&r" (h0)
+            : [a] "r" (a), "m" (*a), "d" (b));
+    if (!op) { r[0] = l0;  return h0; }
+    if (op > 0) __asm__("add %[l0], (%[r])\n\t" "adc $0, %[h0]\n\t"
+                        : [h0] "+r" (h0) : [l0] "r" (l0), [r] "r" (r)
+                        : "cc", "memory");
+    else __asm__("sub %[l0], (%[r])\n\t" "adc $0, %[h0]\n\t" : [h0] "+r" (h0)
+                 : [l0] "r" (l0), [r] "r" (r) : "cc", "memory");
+    return h0;
+  case 2:
+    __asm__("mulx (%[a]), %[l0], %[h0]\n\t" "mulx 8(%[a]), %[l1], %[h1]\n\t"
+            "add %[h0], %[l1]\n\t" "adc $0, %[h1]\n\t"
+            : [l0] "=&r" (l0), [h0] "=&r" (h0), [l1] "=&r" (l1), [h1] "=&r" (h1)
+            : [a] "r" (a), "m" (*(const limb (*)[2]) a), "d" (b) : "cc");
+    if (!op) { r[0] = l0;  r[1] = l1;  return h1; }
+    if (op > 0)
+      __asm__("add %[l0], (%[r])\n\t" "adc %[l1], 8(%[r])\n\t"
+              "adc $0, %[h1]\n\t"
+                        : [h1] "+r" (h1)
+                        : [l0] "r" (l0), [l1] "r" (l1), [r] "r" (r)
+                        : "cc", "memory");
+    else __asm__("sub %[l0], (%[r])\n\t" "sbb %[l1], 8(%[r])\n\t"
+                 "adc $0, %[h1]\n\t"
+                 : [h1] "+r" (h1) : [l0] "r" (l0), [l1] "r" (l1), [r] "r" (r)
+                 : "cc", "memory");
+    return h1;
+  case 3:
+    __asm__("mulx (%[a]), %[l0], %[h0]\n\t" "mulx 8(%[a]), %[l1], %[h1]\n\t"
+            "mulx 16(%[a]), %[l2], %[h2]\n\t"
+            "add %[h0], %[l1]\n\t" "adc %[h1], %[l2]\n\t" "adc $0, %[h2]\n\t"
+            : [l0] "=&r" (l0), [h0] "=&r" (h0), [l1] "=&r" (l1),
+            [h1] "=&r" (h1), [l2] "=&r" (l2), [h2] "=&r" (h2)
+            : [a] "r" (a), "m" (*(const limb (*)[3]) a), "d" (b) : "cc");
+    if (!op) { r[0] = l0;  r[1] = l1;  r[2] = l2;  return h2; }
+    if (op > 0)
+      __asm__("add %[l0], (%[r])\n\t" "adc %[l1], 8(%[r])\n\t"
+              "adc %[l2], 16(%[r])\n\t" "adc $0, %[h2]\n\t"
+                        : [h2] "+r" (h2)
+                        : [l0] "r" (l0), [l1] "r" (l1), [l2] "r" (l2),
+                        [r] "r" (r) : "cc", "memory");
+    else __asm__("sub %[l0], (%[r])\n\t" "sbb %[l1], 8(%[r])\n\t"
+                 "sbb %[l2], 16(%[r])\n\t" "adc $0, %[h2]\n\t"
+                 : [h2] "+r" (h2)
+                 : [l0] "r" (l0), [l1] "r" (l1), [l2] "r" (l2), [r] "r" (r)
+                 : "cc", "memory");
+    return h2;
+  default:
+    __builtin_unreachable();
+  }
+}
+
+static INLINE limb aorsmul_1_4(lp r, clp a, limb b, int op) {
+  limb l0, h0, l1, h1, l2, h2, l3, h3;
+  __asm__("mulx (%[a]), %[l0], %[h0]\n\t" "mulx 8(%[a]), %[l1], %[h1]\n\t"
+          "mulx 16(%[a]), %[l2], %[h2]\n\t" "mulx 24(%[a]), %[l3], %[h3]\n\t"
+          "add %[h0], %[l1]\n\t" "adc %[h1], %[l2]\n\t" "adc %[h2], %[l3]\n\t"
+            "adc $0, %[h3]\n\t"
+          : [l0] "=&r" (l0), [h0] "=&r" (h0), [l1] "=&r" (l1), [h1] "=&r" (h1),
+          [l2] "=&r" (l2), [h2] "=&r" (h2),
+            [l3] "=&r" (l3), [h3] "=&r" (h3)
+          : [a] "r" (a), "m" (*(const limb (*)[4]) a), "d" (b) : "cc");
+  if (!op) { r[0] = l0;  r[1] = l1;  r[2] = l2;  r[3] = l3;  return h3; }
+  if (op > 0)
+    __asm__("add %[l0], (%[r])\n\t" "adc %[l1], 8(%[r])\n\t"
+            "adc %[l2], 16(%[r])\n\t"
+                      "adc %[l3], 24(%[r])\n\t" "adc $0, %[h3]\n\t"
+                      : [h3] "+r" (h3)
+                      : [l0] "r" (l0), [l1] "r" (l1), [l2] "r" (l2),
+                      [l3] "r" (l3), [r] "r" (r)
+                      : "cc", "memory");
+  else __asm__("sub %[l0], (%[r])\n\t" "sbb %[l1], 8(%[r])\n\t"
+               "sbb %[l2], 16(%[r])\n\t"
+               "sbb %[l3], 24(%[r])\n\t" "adc $0, %[h3]\n\t"
+               : [h3] "+r" (h3)
+               : [l0] "r" (l0), [l1] "r" (l1), [l2] "r" (l2), [l3] "r" (l3),
+               [r] "r" (r)
+               : "cc", "memory");
+  return h3;
+}
+
+static NOINLINE limb mul_1_4(lp r, clp a, limb b) {
+  return aorsmul_1_4(r, a, b, 0);
+}
+
+static NOINLINE limb addmul_1_4(lp r, clp a, limb b) {
+  return aorsmul_1_4(r, a, b, 1);
+}
+
+static NOINLINE limb submul_1_4(lp r, clp a, limb b) {
+  return aorsmul_1_4(r, a, b, -1);
+}
+
 #include "n/x64-bdiv.inc"
 
 static INLINE void div1n_loop(lp q, clp x, sz jn, limb * pu0, limb * pu1,
@@ -675,6 +773,118 @@ static limb sumdiff_n_x64(lp s, lp d, clp a, clp b, sz n) {
   return (c & 2) + (w & 1);
 }
 
+#define ROW4X(J, OP) \
+  "1:\n\t" \
+  "mulxq (%[a]), %[l0], %[h0]\n\t" "mulxq 8(%[a]), %[l1], %[h1]\n\t" \
+  J " %[c], %[l0]\n\t" "adcq %[h0], %[l1]\n\t" \
+  "mulxq 16(%[a]), %[l2], %[h0]\n\t" "adcq %[h1], %[l2]\n\t" \
+  "mulxq 24(%[a]), %[l3], %[c]\n\t" "adcq %[h0], %[l3]\n\t" \
+  OP \
+  "leaq 32(%[a]), %[a]\n\t" "leaq 32(%[r]), %[r]\n\t" \
+  "decq %[k]\n\t" "jnz 1b\n\t"
+#define ROW4X_AORS(op) \
+  "adcq $0, %[c]\n\t" "addq $-1, %[d]\n\t" \
+  op " %[l0], (%[r])\n\t" op " %[l1], 8(%[r])\n\t" op " %[l2], 16(%[r])\n\t" \
+    op " %[l3], 24(%[r])\n\t" \
+  "sbbq %[d], %[d]\n\t"
+#define ROW4X_IO \
+  : [c] "+&r" (c), [d] "+&r" (d), [l0] "=&r" (l0), [h0] "=&r" (h0), \
+  [l1] "=&r" (l1), [h1] "=&r" (h1), \
+    [l2] "=&r" (l2), [l3] "=&r" (l3), \
+    [a] "+&r" (a), [r] "+&r" (r), [k] "+&r" (k) \
+  : "d" (b) \
+  : "cc", "memory"
+
+#define BOT3(L) \
+  "cmpq $2, %[m]\n\t" "jb 5f\n\t" "je 6f\n\t" \
+  "clc\n\t" L("0") L("8") L("16") "leaq 24(%[a]), %[a]\n\t" \
+    "leaq 24(%[r]), %[r]\n\t" "jmp 4f\n" \
+  "6:\n\t" "clc\n\t" L("0") L("8") "leaq 16(%[a]), %[a]\n\t" \
+    "leaq 16(%[r]), %[r]\n\t" "jmp 4f\n" \
+  "5:\n\t" "clc\n\t" L("0") "leaq 8(%[a]), %[a]\n\t" "leaq 8(%[r]), %[r]\n" \
+  "4:\n\t"
+#define MUL_L(o) \
+  "mulxq " o "(%[a]), %[l0], %[h0]\n\t" "adcq %[c], %[l0]\n\t" \
+    "movq %[l0], " o "(%[r])\n\t" "movq %[h0], %[c]\n\t"
+#define ADD_L(o) \
+  "mulxq " o "(%[a]), %[l0], %[h0]\n\t" "adcq %[c], %[l0]\n\t" \
+    "adcq $0, %[h0]\n\t" \
+  "addq " o "(%[r]), %[l0]\n\t" "movq %[l0], " o "(%[r])\n\t" \
+    "movq %[h0], %[c]\n\t"
+
+static limb mul_1_bmi(lp r, clp a, sz n, limb b) {
+  limb c = 0, l0, h0, l1;
+  sz k = n >> 2, m = n & 3;
+  if (n < 4) return aorsmul_1_short(r, a, n, b, 0);
+  if (n == 4) return mul_1_4(r, a, b);
+  __asm__ volatile(
+    "testq %[m], %[m]\n\t" "jz 4f\n\t"
+    BOT3(MUL_L)
+    "2:\n\t"
+    "mulxq (%[a]), %[l0], %[h0]\n\t" "mulxq 8(%[a]), %[l1], %[m]\n\t"
+    "adcq %[c], %[l0]\n\t" "adcq %[h0], %[l1]\n\t"
+    "movq %[l0], (%[r])\n\t" "movq %[l1], 8(%[r])\n\t"
+    "mulxq 16(%[a]), %[l0], %[h0]\n\t" "mulxq 24(%[a]), %[l1], %[c]\n\t"
+    "adcq %[m], %[l0]\n\t" "adcq %[h0], %[l1]\n\t"
+    "movq %[l0], 16(%[r])\n\t" "movq %[l1], 24(%[r])\n\t"
+    "leaq 32(%[a]), %[a]\n\t" "leaq 32(%[r]), %[r]\n\t"
+    "decq %[k]\n\t" "jnz 2b\n\t"
+    "adcq $0, %[c]"
+    : [c] "+&r" (c), [l0] "=&r" (l0), [h0] "=&r" (h0), [l1] "=&r" (l1),
+    [m] "+&r" (m),
+      [a] "+&r" (a), [r] "+&r" (r), [k] "+&r" (k)
+    : "d" (b)
+    : "cc", "memory");
+  return c;
+}
+
+static limb addmul_1_bmi(lp r, clp a, sz n, limb b) {
+  limb c = 0, l0, h0, l1, h1, l2, l3;
+  sz k = n >> 2, m = n & 3;
+  if (n < 4) return aorsmul_1_short(r, a, n, b, 1);
+  if (n == 4) return addmul_1_4(r, a, b);
+  if (n <= 8) return addmul_1_x64(r, a, n, b);
+  __asm__ volatile(
+    "testq %[m], %[m]\n\t" "jz 4f\n\t"
+    BOT3(ADD_L)
+    "1:\n\t"
+    "mulxq (%[a]), %[l0], %[h0]\n\t" "mulxq 8(%[a]), %[l1], %[h1]\n\t"
+    "adcq %[c], %[l0]\n\t" "adcq %[h0], %[l1]\n\t"
+    "mulxq 16(%[a]), %[l2], %[h0]\n\t" "adcq %[h1], %[l2]\n\t"
+    "mulxq 24(%[a]), %[l3], %[c]\n\t" "adcq %[h0], %[l3]\n\t"
+      "adcq $0, %[c]\n\t"
+    "addq (%[r]), %[l0]\n\t" "adcq 8(%[r]), %[l1]\n\t"
+      "adcq 16(%[r]), %[l2]\n\t" "adcq 24(%[r]), %[l3]\n\t"
+    "movq %[l0], (%[r])\n\t" "movq %[l1], 8(%[r])\n\t"
+      "movq %[l2], 16(%[r])\n\t" "movq %[l3], 24(%[r])\n\t"
+    "leaq 32(%[a]), %[a]\n\t" "leaq 32(%[r]), %[r]\n\t"
+    "decq %[k]\n\t" "jnz 1b\n\t"
+    "adcq $0, %[c]"
+    : [c] "+&r" (c), [l0] "=&r" (l0), [h0] "=&r" (h0), [l1] "=&r" (l1),
+    [h1] "=&r" (h1),
+      [l2] "=&r" (l2), [l3] "=&r" (l3), [m] "+&r" (m),
+      [a] "+&r" (a), [r] "+&r" (r), [k] "+&r" (k)
+    : "d" (b)
+    : "cc", "memory");
+  return c;
+}
+#undef ADD_L
+#undef MUL_L
+#undef BOT3
+
+static limb submul_1_bmi(lp r, clp a, sz n, limb b) {
+  limb c, d = 0, l0, h0, l1, h1, l2, l3;
+  sz k = n >> 2, m = n & 3;
+  if (n < 4) return aorsmul_1_short(r, a, n, b, -1);
+  if (n == 4) return submul_1_4(r, a, b);
+  c = 0;
+  if (m) { c = aorsmul_1_short(r, a, m, b, -1);  r += m;  a += m; }
+  __asm__ volatile(ROW4X("addq", ROW4X_AORS("sbbq")) ROW4X_IO);
+  return c - d;
+}
+#undef ROW4X_IO
+#undef ROW4X_AORS
+#undef ROW4X
 #undef TAIL1
 
 static void sqr_diag_x64(lp r, clp a, sz n) {
@@ -1124,6 +1334,21 @@ static void mul_bc_x64(lp r, clp a, sz an, clp b, sz bn) {
   for (j = 1; j < bn; j++) r[an + j] = an_addmul_1(r + j, a, an, b[j]);
 }
 
+static void mul_bc_bmi(lp r, clp a, sz an, clp b, sz bn) {
+  sz j;
+  if (an <= SMALL_MAX) {
+    if (an == 1) UMUL(r[1], r[0], a[0], b[0]);
+    else mul_small[an](r, a, an, b, bn);
+    return;
+  }
+  if (an == bn && an <= COLS_MAX) {
+    mul_cols_tab[an - SMALL_MAX - 1](r, a, b);  return;
+  }
+  if (an <= 24 && bn >= 4 && bn <= 12) { mul_colsb[bn](r, a, an, b);  return; }
+  r[an] = an_mul_1(r, a, an, b[0]);
+  for (j = 1; j < bn; j++) r[an + j] = an_addmul_1(r + j, a, an, b[j]);
+}
+
 static const an_sqrbc_fn sqr_small[SQR_COLS_MAX + 1] = {
   0, 0, sqr_s2, sqr_s3, sqr_s4, sqr_s5, sqr_s6, sqr_s7, sqr_s8,
   sqr_s9, sqr_s10, sqr_s11, sqr_s12, sqr_s13, sqr_s14, sqr_s15, sqr_s16,
@@ -1221,7 +1446,9 @@ void an_kern_x64(an_kern * k) {
   k->divq_sb = 100;  k->bdiv_dc = 160;
   k->sb_comp = (sz) 1 << 40;
   if (arb_cpu_tier() >= CPU_AVX2) {
-    k->bdiv_rows = an_bdiv_rows_c;
+    k->mul_1 = mul_1_bmi;  k->addmul_1 = addmul_1_bmi;
+    k->submul_1 = submul_1_bmi;
+    k->bdiv_rows = an_bdiv_rows_c;  k->mul_bc = mul_bc_bmi;
     k->div_dc = 32;  k->divq_sb = 150;  k->bdiv_dc = 250;  k->sb_comp = 10;
   }
   if (arb_cpu_tier() >= CPU_AVX2 && (arb_cpu_flags() & CPU_ADX)) {
