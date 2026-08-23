@@ -962,6 +962,41 @@ static const cols_fn mul_cols_tab[COLS_MAX - SMALL_MAX] = {
   mul_c9, mul_c10, mul_c11, mul_c12, mul_c13, mul_c14, mul_c15, mul_c16,
   mul_c17, mul_c18, mul_c19, mul_c20 };
 
+#define REDC_ROWS_MAX 8
+static INLINE void redc_rows(lp t, clp m, sz n, limb minv) {
+  sz i, j;
+#pragma GCC unroll 8
+  for (j = 0; j < n; j++) {
+    limb q = t[j] * minv, c = 0;
+    dlimb p;
+#pragma GCC unroll 8
+    for (i = 0; i < n; i++) {
+      p = (dlimb) m[i] * q + t[j + i] + c;  t[j + i] = (limb) p;
+      c = (limb) (p >> LB);
+    }
+    t[j] = c;
+  }
+}
+#define RR(N) \
+  static void redc_r##N(lp t, clp m, limb minv) { redc_rows(t, m, N, minv); }
+RR(2) RR(3) RR(4) RR(5) RR(6) RR(7) RR(8)
+#undef RR
+static void (* const redc_tab[REDC_ROWS_MAX + 1])(lp, clp, limb) = {
+  0, 0, redc_r2, redc_r3, redc_r4, redc_r5, redc_r6, redc_r7, redc_r8 };
+
+static void redc_x64(lp r, lp t, clp m, sz n, limb minv) {
+  if (n < 2 || n > REDC_ROWS_MAX) { an_redc_c(r, t, m, n, minv);  return; }
+  redc_tab[n](t, m, minv);
+  if (an_add_n_few(r, t + n, t, n) || an_cmp(r, m, n) >= 0)
+    an_sub_n_few(r, r, m, n);
+}
+
+static void redcl_x64(lp r, lp t, clp m, sz n, limb minv) {
+  if (n < 2 || n > REDC_ROWS_MAX) { an_redcl_c(r, t, m, n, minv);  return; }
+  redc_tab[n](t, m, minv);
+  if (an_add_n_few(r, t + n, t, n)) an_sub_n_few(r, r, m, n);
+}
+
 static void mul_bc_x64(lp r, clp a, sz an, clp b, sz bn) {
   sz j;
   if (an <= SMALL_MAX) {
@@ -1065,6 +1100,7 @@ void an_kern_x64(an_kern * k) {
   k->mul_bc = mul_bc_x64;  k->sqr_bc = sqr_bc_x64;
   k->sumdiff_n = sumdiff_n_x64;
   k->bdiv_rows = bdiv_rows_x64;
+  k->redc = redc_x64;  k->redcl = redcl_x64;
   k->lshift = lshift_x64;  k->rshift = rshift_x64;
   k->mul2 = 18;  k->sqr2 = 30;  k->mul3 = 110;  k->sqr3 = 130;  k->mul4 = 240;
   k->mulfft = 2700;  k->sqrfft = 2400;
