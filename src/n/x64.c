@@ -27,6 +27,78 @@ limb name(lp r, clp a, clp b, sz n) { limb t0 = 0;  AORS_N_X64_BODY(op) }
 AORS_N_X64(an_add_n_x64, "adc")
 AORS_N_X64(an_sub_n_x64, "sbb")
 
+#define ST_MUL(off, X, Y) \
+  "mulx " off "(%[a]), %[l], %[" Y "]\n\t" \
+  "adcx %[" X "], %[l]\n\t" \
+  "mov %[l], " off "(%[r])\n\t"
+#define ST_ADDMUL(off, X, Y) \
+  "mulx " off "(%[a]), %[l], %[" Y "]\n\t" \
+  "adcx %[" X "], %[l]\n\t" \
+  "adox " off "(%[r]), %[l]\n\t" \
+  "mov %[l], " off "(%[r])\n\t"
+#define ST_SUBMUL(off, X, Y) \
+  "mulx " off "(%[a]), %[l], %[" Y "]\n\t" \
+  "adcx %[" X "], %[l]\n\t" \
+  "not %[l]\n\t" \
+  "adox " off "(%[r]), %[l]\n\t" \
+  "mov %[l], " off "(%[r])\n\t"
+
+#define INIT_0 "xor %k[z], %k[z]\n\t" "mov %[z], %[c]\n\t" "mov %[z], %[h]\n\t"
+#define INIT_1 "mov $-1, %[c]\n\t" "mov $1, %[h]\n\t" "xor %k[z], %k[z]\n\t" \
+  "adox %[h], %[c]\n\t" "mov %[z], %[h]\n\t"
+
+#define ENTRY(k, off, st, INIT) \
+    #k ":\n\t" "lea -" #off "(%[a]), %[a]\n\t" \
+      "lea -" #off "(%[r]), %[r]\n\t" INIT "jmp " #st "f\n"
+#define LOOP8(INIT, ST) \
+    "cmp $4, %[m]\n\t" "jae 44f\n\t" \
+    "cmp $2, %[m]\n\t" "jae 42f\n\t" \
+    "test %[m], %[m]\n\t" "jnz 21f\n\t" \
+    INIT "jmp 10f\n" \
+    "42:\n\t" "je 22f\n\t" "jmp 23f\n" \
+    "44:\n\t" "cmp $6, %[m]\n\t" "jae 46f\n\t" "cmp $4, %[m]\n\t" "je 24f\n\t" \
+      "jmp 25f\n" \
+    "46:\n\t" "je 26f\n\t" "jmp 27f\n" \
+    ENTRY(21, 56, 17, INIT) ENTRY(22, 48, 16, INIT) ENTRY(23, 40, 15, INIT) \
+    ENTRY(24, 32, 14, INIT) ENTRY(25, 24, 13, INIT) ENTRY(26, 16, 12, INIT) \
+    ENTRY(27, 8, 11, INIT) \
+    ".p2align 5\n" "10:\n\t" ST("0", "c", "h") \
+    "11:\n\t" ST("8", "h", "c") \
+    "12:\n\t" ST("16", "c", "h") \
+    "13:\n\t" ST("24", "h", "c") \
+    "14:\n\t" ST("32", "c", "h") \
+    "15:\n\t" ST("40", "h", "c") \
+    "16:\n\t" ST("48", "c", "h") \
+    "17:\n\t" ST("56", "h", "c") \
+    "lea 64(%[a]), %[a]\n\t" \
+    "lea 64(%[r]), %[r]\n\t" \
+    "lea -1(%[n]), %[n]\n\t" \
+    "jrcxz 30f\n\t" \
+    "jmp 10b\n" \
+    "30:\n\t"
+
+#define LOOP8_OUT [r] "+r" (r), [a] "+r" (a), [n] "+c" (it), [c] "=&r" (c), \
+  [h] "=&r" (h), [l] "=&r" (l), [z] "=&r" (z)
+
+#define ST5(ST) \
+  ST("0", "c", "h") ST("8", "h", "c") ST("16", "c", "h") ST("24", "h", "c") \
+  ST("32", "c", "h")
+#define ST6(ST) ST5(ST) ST("40", "h", "c")
+#define ST7(ST) ST6(ST) ST("48", "c", "h")
+#define ST8(ST) ST7(ST) ST("56", "h", "c")
+#define MID_OUT [c] "=&r" (c), [h] "=&r" (h), [l] "=&r" (l), [z] "=&r" (z)
+#define MID_IN [r] "r" (r), [a] "r" (a), "d" (b)
+#define MID_MUL(STN, HI) \
+  __asm__ volatile(INIT_0 STN(ST_MUL) "adcx %[z], %[" HI "]\n" : MID_OUT \
+                   : MID_IN : "cc", "memory")
+#define MID_ADDMUL(STN, HI) \
+  __asm__ volatile(INIT_0 STN(ST_ADDMUL) "adcx %[z], %[" HI "]\n\t" \
+                   "adox %[z], %[" HI "]\n" : MID_OUT : MID_IN : "cc", "memory")
+#define MID_SUBMUL(STN, HI, LO) \
+  __asm__ volatile(INIT_1 STN(ST_SUBMUL) "adcx %[z], %[" HI "]\n\t" \
+                   "mov %[z], %[" LO "]\n\t" "adox %[z], %[" LO "]\n" \
+                   : MID_OUT : MID_IN : "cc", "memory")
+
 static INLINE limb aorsmul_1_short(lp r, clp a, sz n, limb b, int op) {
   limb l0, h0, l1, h1, l2, h2;
   switch (n) {
@@ -123,6 +195,235 @@ static NOINLINE limb addmul_1_4(lp r, clp a, limb b) {
 
 static NOINLINE limb submul_1_4(lp r, clp a, limb b) {
   return aorsmul_1_4(r, a, b, -1);
+}
+
+static NOINLINE limb mul_1_mid(lp r, clp a, sz n, limb b) {
+  limb c, h, l, z;
+  switch (n) {
+  case 5: MID_MUL(ST5, "h");  return h;
+  case 6: MID_MUL(ST6, "c");  return c;
+  case 7: MID_MUL(ST7, "h");  return h;
+  default: MID_MUL(ST8, "c");  return c;
+  }
+}
+
+static NOINLINE limb addmul_1_mid(lp r, clp a, sz n, limb b) {
+  limb c, h, l, z;
+  switch (n) {
+  case 5: MID_ADDMUL(ST5, "h");  return h;
+  case 6: MID_ADDMUL(ST6, "c");  return c;
+  case 7: MID_ADDMUL(ST7, "h");  return h;
+  default: MID_ADDMUL(ST8, "c");  return c;
+  }
+}
+
+static NOINLINE limb submul_1_mid(lp r, clp a, sz n, limb b) {
+  limb c, h, l, z;
+  switch (n) {
+  case 5: MID_SUBMUL(ST5, "h", "c");  return h + 1 - c;
+  case 6: MID_SUBMUL(ST6, "c", "h");  return c + 1 - h;
+  case 7: MID_SUBMUL(ST7, "h", "c");  return h + 1 - c;
+  default: MID_SUBMUL(ST8, "c", "h");  return c + 1 - h;
+  }
+}
+
+static limb mul_1_adx(lp r, clp a, sz n, limb b) {
+  limb c, h, l, z;
+  sz it = (n + 7) / 8, m = n & 7;
+  if (n < 4) return aorsmul_1_short(r, a, n, b, 0);
+  if (n == 4) return mul_1_4(r, a, b);
+  if (n < 9) return mul_1_mid(r, a, n, b);
+  __asm__ volatile(
+    LOOP8(INIT_0, ST_MUL)
+    "adcx %[z], %[c]\n"
+    : LOOP8_OUT
+    : [m] "r" (m), "d" (b)
+    : "cc", "memory");
+  return c;
+}
+
+#define DST(o, o1, P, Q, X, Y) \
+  "mulx " o1 "(%[a]), %[" Q "], %[" Y "]\n\t" \
+  "adcx %[" X "], %[" Q "]\n\t" \
+  "adox " o "(%[r]), %[" P "]\n\t" \
+  "mov %[" P "], " o "(%[r])\n\t"
+#define DSTS(o, o1, P, Q, X, Y) \
+  "mulx " o1 "(%[a]), %[" Q "], %[" Y "]\n\t" \
+  "adcx %[" X "], %[" Q "]\n\t" \
+  "not %[" Q "]\n\t" \
+  "adox " o "(%[r]), %[" P "]\n\t" \
+  "mov %[" P "], " o "(%[r])\n\t"
+#define DENTRY(s, off, P, H) \
+  "2" #s ":\n\t" "lea -" #off "(%[a]), %[a]\n\t" \
+    "lea -" #off "(%[r]), %[r]\n\t" \
+  "xor %k[z], %k[z]\n\t" "mulx " #off "(%[a]), %[" P "], %[" H "]\n\t" \
+    "jmp 1" #s "f\n"
+
+#define DS2(D) D("0", "8", "l", "k", "h", "c")
+#define DS3(D) DS2(D) D("8", "16", "k", "l", "c", "h")
+#define DS4(D) DS3(D) D("16", "24", "l", "k", "h", "c")
+#define DS5(D) DS4(D) D("24", "32", "k", "l", "c", "h")
+#define DS6(D) DS5(D) D("32", "40", "l", "k", "h", "c")
+#define DS7(D) DS6(D) D("40", "48", "k", "l", "c", "h")
+#define DS8(D) DS7(D) D("48", "56", "l", "k", "h", "c")
+#define DS9(D) DS8(D) D("56", "64", "k", "l", "c", "h")
+#define DS10(D) DS9(D) D("64", "72", "l", "k", "h", "c")
+#define DS11(D) DS10(D) D("72", "80", "k", "l", "c", "h")
+#define DS12(D) DS11(D) D("80", "88", "l", "k", "h", "c")
+#define DS13(D) DS12(D) D("88", "96", "k", "l", "c", "h")
+#define DS14(D) DS13(D) D("96", "104", "l", "k", "h", "c")
+#define DS15(D) DS14(D) D("104", "112", "k", "l", "c", "h")
+#define DS16(D) DS15(D) D("112", "120", "l", "k", "h", "c")
+#define DS17(D) DS16(D) D("120", "128", "k", "l", "c", "h")
+#define DS18(D) DS17(D) D("128", "136", "l", "k", "h", "c")
+#define DS19(D) DS18(D) D("136", "144", "k", "l", "c", "h")
+#define DS20(D) DS19(D) D("144", "152", "l", "k", "h", "c")
+#define DS21(D) DS20(D) D("152", "160", "k", "l", "c", "h")
+#define DS22(D) DS21(D) D("160", "168", "l", "k", "h", "c")
+#define DS23(D) DS22(D) D("168", "176", "k", "l", "c", "h")
+#define DS24(D) DS23(D) D("176", "184", "l", "k", "h", "c")
+#define DS25(D) DS24(D) D("184", "192", "k", "l", "c", "h")
+#define DS26(D) DS25(D) D("192", "200", "l", "k", "h", "c")
+#define DS27(D) DS26(D) D("200", "208", "k", "l", "c", "h")
+#define DS28(D) DS27(D) D("208", "216", "l", "k", "h", "c")
+#define DS29(D) DS28(D) D("216", "224", "k", "l", "c", "h")
+#define DS30(D) DS29(D) D("224", "232", "l", "k", "h", "c")
+#define DS31(D) DS30(D) D("232", "240", "k", "l", "c", "h")
+#define DS32(D) DS31(D) D("240", "248", "l", "k", "h", "c")
+#define DMID(DSN, off, P, X) \
+  __asm__ volatile("xor %k[z], %k[z]\n\t" "mulx (%[a]), %[l], %[h]\n\t" DSN \
+                   "adox " off "(%[r]), %[" P "]\n\t" \
+                     "mov %[" P "], " off "(%[r])\n\t" \
+                   "adcx %[z], %[" X "]\n\t" "adox %[z], %[" X "]\n" \
+                   : [c] "=&r" (c), [h] "=&r" (h), [l] "=&r" (l), \
+                   [k] "=&r" (k), [z] "=&r" (z) \
+                   : MID_IN : "cc", "memory")
+
+static NOINLINE limb addmul_1_32(lp r, clp a, sz n, limb b) {
+  limb c, h, l, k, z;
+  switch (n) {
+  case 9: DMID(DS9(DST), "64", "l", "h");  return h;
+  case 10: DMID(DS10(DST), "72", "k", "c");  return c;
+  case 11: DMID(DS11(DST), "80", "l", "h");  return h;
+  case 12: DMID(DS12(DST), "88", "k", "c");  return c;
+  case 13: DMID(DS13(DST), "96", "l", "h");  return h;
+  case 14: DMID(DS14(DST), "104", "k", "c");  return c;
+  case 15: DMID(DS15(DST), "112", "l", "h");  return h;
+  case 16: DMID(DS16(DST), "120", "k", "c");  return c;
+  case 17: DMID(DS17(DST), "128", "l", "h");  return h;
+  case 18: DMID(DS18(DST), "136", "k", "c");  return c;
+  case 19: DMID(DS19(DST), "144", "l", "h");  return h;
+  case 20: DMID(DS20(DST), "152", "k", "c");  return c;
+  case 21: DMID(DS21(DST), "160", "l", "h");  return h;
+  case 22: DMID(DS22(DST), "168", "k", "c");  return c;
+  case 23: DMID(DS23(DST), "176", "l", "h");  return h;
+  case 24: DMID(DS24(DST), "184", "k", "c");  return c;
+  case 25: DMID(DS25(DST), "192", "l", "h");  return h;
+  case 26: DMID(DS26(DST), "200", "k", "c");  return c;
+  case 27: DMID(DS27(DST), "208", "l", "h");  return h;
+  case 28: DMID(DS28(DST), "216", "k", "c");  return c;
+  case 29: DMID(DS29(DST), "224", "l", "h");  return h;
+  case 30: DMID(DS30(DST), "232", "k", "c");  return c;
+  case 31: DMID(DS31(DST), "240", "l", "h");  return h;
+  default: DMID(DS32(DST), "248", "k", "c");  return c;
+  }
+}
+
+#define DMIDS(DSN, off, P, X) \
+  __asm__ volatile("xor %k[z], %k[z]\n\t" "mov $-1, %[l]\n\t" \
+                   "adox %[l], %[l]\n\t" \
+                   "mulx (%[a]), %[l], %[h]\n\t" "not %[l]\n\t" DSN \
+                   "adox " off "(%[r]), %[" P "]\n\t" \
+                     "mov %[" P "], " off "(%[r])\n\t" \
+                   "adcx %[z], %[" X "]\n\t" "mov %[z], %[" P "]\n\t" \
+                     "adox %[z], %[" P "]\n" \
+                   : [c] "=&r" (c), [h] "=&r" (h), [l] "=&r" (l), \
+                   [k] "=&r" (k), [z] "=&r" (z) \
+                   : MID_IN : "cc", "memory")
+
+static NOINLINE limb submul_1_16(lp r, clp a, sz n, limb b) {
+  limb c, h, l, k, z;
+  switch (n) {
+  case 9: DMIDS(DS9(DSTS), "64", "l", "h");  return h + 1 - l;
+  case 10: DMIDS(DS10(DSTS), "72", "k", "c");  return c + 1 - k;
+  case 11: DMIDS(DS11(DSTS), "80", "l", "h");  return h + 1 - l;
+  case 12: DMIDS(DS12(DSTS), "88", "k", "c");  return c + 1 - k;
+  case 13: DMIDS(DS13(DSTS), "96", "l", "h");  return h + 1 - l;
+  case 14: DMIDS(DS14(DSTS), "104", "k", "c");  return c + 1 - k;
+  case 15: DMIDS(DS15(DSTS), "112", "l", "h");  return h + 1 - l;
+  default: DMIDS(DS16(DSTS), "120", "k", "c");  return c + 1 - k;
+  }
+}
+
+static limb addmul_1_adx(lp r, clp a, sz n, limb b) {
+  limb c, h, l, k, z;
+  sz it = (n + 6) / 8, m = n & 7;
+  if (n < 4) return aorsmul_1_short(r, a, n, b, 1);
+  if (n == 4) return addmul_1_4(r, a, b);
+  if (n < 9) return addmul_1_mid(r, a, n, b);
+  if (n <= 32) return addmul_1_32(r, a, n, b);
+  __asm__ volatile(
+    "cmp $4, %[m]\n\t" "jae 44f\n\t"
+    "cmp $2, %[m]\n\t" "jae 42f\n\t"
+    "test %[m], %[m]\n\t" "jz 22f\n\t" "jmp 21f\n"
+    "42:\n\t" "je 28f\n\t" "jmp 27f\n"
+    "44:\n\t" "cmp $6, %[m]\n\t" "jae 46f\n\t" "cmp $4, %[m]\n\t" "je 26f\n\t"
+      "jmp 25f\n"
+    "46:\n\t" "je 24f\n\t" "jmp 23f\n"
+    "21:\n\t" "xor %k[z], %k[z]\n\t" "mulx (%[a]), %[l], %[h]\n\t" "jmp 11f\n"
+    DENTRY(2, 8, "k", "c") DENTRY(3, 16, "l", "h") DENTRY(4, 24, "k", "c")
+    DENTRY(5, 32, "l", "h") DENTRY(6, 40, "k", "c") DENTRY(7, 48, "l", "h")
+    DENTRY(8, 56, "k", "c")
+    "30:\n\t"
+    "adox (%[r]), %[l]\n\t"
+    "mov %[l], (%[r])\n\t"
+    "adcx %[z], %[h]\n\t"
+    "adox %[z], %[h]\n\t"
+    "jmp 40f\n"
+    ".p2align 5\n"
+    "10:\n\t"
+    "adox -8(%[r]), %[k]\n\t"
+    "adcx %[c], %[l]\n\t"
+    "mov %[k], -8(%[r])\n\t"
+    "jrcxz 30b\n"
+    "11:\n\t" DST("0", "8", "l", "k", "h", "c")
+    "12:\n\t" DST("8", "16", "k", "l", "c", "h")
+    "13:\n\t" DST("16", "24", "l", "k", "h", "c")
+    "14:\n\t" DST("24", "32", "k", "l", "c", "h")
+    "15:\n\t" DST("32", "40", "l", "k", "h", "c")
+    "16:\n\t" DST("40", "48", "k", "l", "c", "h")
+    "17:\n\t" DST("48", "56", "l", "k", "h", "c")
+    "18:\n\t"
+    "mulx 64(%[a]), %[l], %[h]\n\t"
+    "lea 64(%[a]), %[a]\n\t"
+    "lea 64(%[r]), %[r]\n\t"
+    "lea -1(%[n]), %[n]\n\t"
+    "jmp 10b\n"
+    "40:\n"
+    : [r] "+&r" (r), [a] "+&r" (a), [n] "+&c" (it), [c] "=&r" (c),
+    [h] "=&r" (h), [l] "=&r" (l),
+      [k] "=&r" (k), [z] "=&r" (z)
+    : [m] "r" (m), "d" (b)
+    : "cc", "memory");
+  return h;
+}
+
+static limb submul_1_adx(lp r, clp a, sz n, limb b) {
+  limb c, h, l, z;
+  sz it = (n + 7) / 8, m = n & 7;
+  if (n < 4) return aorsmul_1_short(r, a, n, b, -1);
+  if (n == 4) return submul_1_4(r, a, b);
+  if (n < 9) return submul_1_mid(r, a, n, b);
+  if (n <= 16) return submul_1_16(r, a, n, b);
+  __asm__ volatile(
+    LOOP8(INIT_1, ST_SUBMUL)
+    "adcx %[z], %[c]\n\t"
+    "mov %[z], %[h]\n\t"
+    "adox %[z], %[h]\n"
+    : LOOP8_OUT
+    : [m] "r" (m), "d" (b)
+    : "cc", "memory");
+  return c + 1 - h;
 }
 
 #include "n/x64-bdiv.inc"
@@ -1452,6 +1753,8 @@ void an_kern_x64(an_kern * k) {
     k->div_dc = 32;  k->divq_sb = 150;  k->bdiv_dc = 250;  k->sb_comp = 10;
   }
   if (arb_cpu_tier() >= CPU_AVX2 && (arb_cpu_flags() & CPU_ADX)) {
+    k->mul_1 = mul_1_adx;  k->addmul_1 = addmul_1_adx;
+    k->submul_1 = submul_1_adx;
     k->powm_odd = an_powm_odd_c;  k->mmul = an_mmul_c;
     k->mul2 = 22;  k->mul3 = 128;  k->mul4 = 224;
     k->sqr2 = 31;  k->sqr3 = 200;  k->sqr4 = 300;
