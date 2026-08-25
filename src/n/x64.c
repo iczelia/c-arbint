@@ -428,6 +428,71 @@ static limb submul_1_adx(lp r, clp a, sz n, limb b) {
 
 #include "n/x64-bdiv.inc"
 
+#define SEL(k) "lea " #k "f(%%rip), %[l]\n\t" "mov %[l], %[e]\n\t" "jmp 50f\n"
+static NOINLINE void mul_rows_adx(lp r, clp a, sz an, clp b, sz bn) {
+  limb c, h, l, z;
+  lp rp = r, rb = r;
+  clp ap = a, bp = b;
+  sz it = (an + 7) / 8, m = an & 7, n = 0, j = bn - 1;
+  const void * e;
+  r[an] = mul_1_adx(r, a, an, b[0]);
+  if (bn == 1) return;
+  __asm__ volatile(
+    "cmpq $4, %[m]\n\t" "jae 44f\n\t"
+    "cmpq $2, %[m]\n\t" "jae 42f\n\t"
+    "cmpq $0, %[m]\n\t" "jne 41f\n\t"
+    SEL(20)
+    "41:\n\t" SEL(21)
+    "42:\n\t" "je 43f\n\t" SEL(23)
+    "43:\n\t" SEL(22)
+    "44:\n\t" "cmpq $6, %[m]\n\t" "jae 46f\n\t" "cmpq $4, %[m]\n\t"
+      "je 45f\n\t" SEL(25)
+    "45:\n\t" SEL(24)
+    "46:\n\t" "je 47f\n\t" SEL(27)
+    "47:\n\t" SEL(26)
+    "20:\n\t" INIT_0 "jmp 10f\n"
+    ENTRY(21, 56, 17, INIT_0) ENTRY(22, 48, 16, INIT_0)
+    ENTRY(23, 40, 15, INIT_0)
+    ENTRY(24, 32, 14, INIT_0) ENTRY(25, 24, 13, INIT_0)
+    ENTRY(26, 16, 12, INIT_0)
+    ENTRY(27, 8, 11, INIT_0)
+    "10:\n\t" ST_ADDMUL("0", "c", "h")
+    "11:\n\t" ST_ADDMUL("8", "h", "c")
+    "12:\n\t" ST_ADDMUL("16", "c", "h")
+    "13:\n\t" ST_ADDMUL("24", "h", "c")
+    "14:\n\t" ST_ADDMUL("32", "c", "h")
+    "15:\n\t" ST_ADDMUL("40", "h", "c")
+    "16:\n\t" ST_ADDMUL("48", "c", "h")
+    "17:\n\t" ST_ADDMUL("56", "h", "c")
+    "lea 64(%[a]), %[a]\n\t"
+    "lea 64(%[r]), %[r]\n\t"
+    "lea -1(%[n]), %[n]\n\t"
+    "jrcxz 30f\n\t"
+    "jmp 10b\n"
+    "30:\n\t"
+    "adcx %[z], %[c]\n\t"
+    "adox %[z], %[c]\n\t"
+    "mov %[c], (%[r])\n\t"
+    "decq %[j]\n\t"
+    "jz 60f\n"
+    "50:\n\t"
+    "lea 8(%[rb]), %[rb]\n\t"
+    "lea 8(%[bp]), %[bp]\n\t"
+    "mov (%[bp]), %%rdx\n\t"
+    "mov %[rb], %[r]\n\t"
+    "mov %[a0], %[a]\n\t"
+    "mov %[it], %[n]\n\t"
+    "jmp *%[e]\n"
+    "60:\n"
+    : [r] "+&r" (rp), [a] "+&r" (ap), [n] "+&c" (n), [c] "=&r" (c),
+    [h] "=&r" (h), [l] "=&r" (l),
+      [z] "=&r" (z), [rb] "+&r" (rb), [bp] "+&r" (bp), [j] "+m" (j),
+      [e] "=m" (e)
+    : [a0] "r" (a), [it] "m" (it), [m] "m" (m)
+    : "rdx", "cc", "memory");
+}
+#undef SEL
+
 static INLINE void div1n_loop(lp q, clp x, sz jn, limb * pu0, limb * pu1,
                               limb * pu2,
                               limb * pq0, limb * pqh, const limb c[3]) {
