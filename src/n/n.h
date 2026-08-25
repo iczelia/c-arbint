@@ -266,6 +266,7 @@ AORS_FEW(an_sub_n_few, "sub", "sbb", an_sub_n)
   return k & 1;
 
 #endif
+void an_mul_bc_adx(lp r, clp a, sz an, clp b, sz bn);
 limb an_add_n_x64(lp r, clp a, clp b, sz n);
 limb an_sub_n_x64(lp r, clp a, clp b, sz n);
 limb an_add_n_x64c(lp r, clp a, clp b, sz n, limb c);

@@ -426,6 +426,8 @@ static limb submul_1_adx(lp r, clp a, sz n, limb b) {
   return c + 1 - h;
 }
 
+#include "n/x64-mul.inc"
+
 #include "n/x64-bdiv.inc"
 
 #define SEL(k) "lea " #k "f(%%rip), %[l]\n\t" "mov %[l], %[e]\n\t" "jmp 50f\n"
@@ -492,6 +494,13 @@ static NOINLINE void mul_rows_adx(lp r, clp a, sz an, clp b, sz bn) {
     : "rdx", "cc", "memory");
 }
 #undef SEL
+
+void an_mul_bc_adx(lp r, clp a, sz an, clp b, sz bn) {
+  if (LIKELY(an <= MUL_SMALL_MAX)) {
+    mul_tab_adx[an](r, a, an, b, bn);  return;
+  }
+  mul_rows_adx(r, a, an, b, bn);
+}
 
 static INLINE void div1n_loop(lp q, clp x, sz jn, limb * pu0, limb * pu1,
                               limb * pu2,
@@ -1820,12 +1829,16 @@ void an_kern_x64(an_kern * k) {
   if (arb_cpu_tier() >= CPU_AVX2 && (arb_cpu_flags() & CPU_ADX)) {
     k->mul_1 = mul_1_adx;  k->addmul_1 = addmul_1_adx;
     k->submul_1 = submul_1_adx;
+    k->mul_bc = an_mul_bc_adx;
     k->powm_odd = an_powm_odd_c;  k->mmul = an_mmul_c;
+    memcpy(k->mul_tab, mul_tab_adx, sizeof k->mul_tab);
     k->mul2 = 22;  k->mul3 = 128;  k->mul4 = 224;
     k->sqr2 = 31;  k->sqr3 = 200;  k->sqr4 = 300;
     k->div_dc = 18;  k->divq_sb = 100;  k->sb_comp = 6;
   }
 }
+
+typedef char an_mul_tab_size[MUL_SMALL_MAX >= AN_MUL_TAB ? 1 : -1];
 
 #else
 
