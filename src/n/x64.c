@@ -502,6 +502,150 @@ void an_mul_bc_adx(lp r, clp a, sz an, clp b, sz bn) {
   mul_rows_adx(r, a, an, b, bn);
 }
 
+#include "n/x64-sqr.inc"
+
+static void sqr_diag_adx(lp r, clp a, sz n) {
+  limb l, h, t, z;
+  __asm__ volatile(
+    "xorl %k[z], %k[z]\n"
+    "1:\n\t"
+    "movq (%[a]), %%rdx\n\t"
+    "mulxq %%rdx, %[l], %[h]\n\t"
+    "movq (%[r]), %[t]\n\t"
+    "adcxq %[t], %[t]\n\t"
+    "adoxq %[l], %[t]\n\t"
+    "movq %[t], (%[r])\n\t"
+    "movq 8(%[r]), %[t]\n\t"
+    "adcxq %[t], %[t]\n\t"
+    "adoxq %[h], %[t]\n\t"
+    "movq %[t], 8(%[r])\n\t"
+    "leaq 8(%[a]), %[a]\n\t"
+    "leaq 16(%[r]), %[r]\n\t"
+    "leaq -1(%[n]), %[n]\n\t"
+    "jrcxz 2f\n\t"
+    "jmp 1b\n"
+    "2:\n"
+    : [r] "+r" (r), [a] "+r" (a), [n] "+c" (n), [l] "=&r" (l), [h] "=&r" (h),
+    [t] "=&r" (t), [z] "=&r" (z)
+    :
+    : "rdx", "cc", "memory");
+}
+
+static NOINLINE void sqr_rows_adx(lp r, clp a, sz n) {
+  limb c, h, l, z;
+  lp rp = r, rb = r + 1;
+  clp ap = a, ab = a;
+  sz L = n - 1, it = 0, rows = n - 2;
+  r[0] = 0;
+  r[n] = mul_1_adx(r + 1, a + 1, n - 1, a[0]);
+  if (n >= 3) __asm__ volatile(
+    "50:\n\t"
+    "lea 16(%[rb]), %[rb]\n\t"
+    "lea 8(%[ab]), %[ab]\n\t"
+    "dec %[L]\n\t"
+    "mov (%[ab]), %%rdx\n\t"
+    "lea 8(%[ab]), %[a]\n\t"
+    "mov %[rb], %[r]\n\t"
+    "lea 7(%[L]), %[n]\n\t"
+    "shr $3, %[n]\n\t"
+    "mov %[L], %[c]\n\t"
+    "and $7, %[c]\n\t"
+    "lea 90f(%%rip), %[h]\n\t"
+    "movslq (%[h], %[c], 4), %[c]\n\t"
+    "add %[h], %[c]\n\t"
+    "jmp *%[c]\n\t"
+    ".p2align 2\n"
+    "90:\n\t"
+    ".long 20f - 90b, 21f - 90b, 22f - 90b, 23f - 90b, 24f - 90b, 25f - 90b, 26"
+    "f - 90b, 27f - 90b\n"
+    "20:\n\t" INIT_0 "jmp 10f\n"
+    ENTRY(21, 56, 17, INIT_0) ENTRY(22, 48, 16, INIT_0)
+    ENTRY(23, 40, 15, INIT_0)
+    ENTRY(24, 32, 14, INIT_0) ENTRY(25, 24, 13, INIT_0)
+    ENTRY(26, 16, 12, INIT_0)
+    ENTRY(27, 8, 11, INIT_0)
+    "10:\n\t" ST_ADDMUL("0", "c", "h")
+    "11:\n\t" ST_ADDMUL("8", "h", "c")
+    "12:\n\t" ST_ADDMUL("16", "c", "h")
+    "13:\n\t" ST_ADDMUL("24", "h", "c")
+    "14:\n\t" ST_ADDMUL("32", "c", "h")
+    "15:\n\t" ST_ADDMUL("40", "h", "c")
+    "16:\n\t" ST_ADDMUL("48", "c", "h")
+    "17:\n\t" ST_ADDMUL("56", "h", "c")
+    "lea 64(%[a]), %[a]\n\t"
+    "lea 64(%[r]), %[r]\n\t"
+    "lea -1(%[n]), %[n]\n\t"
+    "jrcxz 30f\n\t"
+    "jmp 10b\n"
+    "30:\n\t"
+    "adcx %[z], %[c]\n\t"
+    "adox %[z], %[c]\n\t"
+    "mov %[c], (%[r])\n\t"
+    "decq %[rows]\n\t"
+    "jnz 50b\n"
+    : [r] "+&r" (rp), [a] "+&r" (ap), [n] "+&c" (it), [c] "=&r" (c),
+    [h] "=&r" (h), [l] "=&r" (l),
+      [z] "=&r" (z), [rb] "+&r" (rb), [ab] "+&r" (ab), [L] "+&r" (L),
+      [rows] "+m" (rows)
+    :
+    : "rdx", "cc", "memory");
+  r[2 * n - 1] = 0;
+  sqr_diag_adx(r, a, n);
+}
+
+static limb addlsh1_adx(lp r, clp t, sz n) {
+  limb x, y, z, c;
+  sz k = (n + 1) / 2;
+  __asm__ volatile(
+    "xorl %k[z], %k[z]\n\t"
+    "testb $1, %b[o]\n\t"
+    "jz 1f\n\t"
+    "leaq -8(%[t]), %[t]\n\t"
+    "leaq -8(%[r]), %[r]\n\t"
+    "xorl %k[z], %k[z]\n\t"
+    "jmp 3f\n"
+    "1:\n\t"
+    "movq (%[t]), %[x]\n\t"
+    "adcxq %[x], %[x]\n\t"
+    "adoxq (%[r]), %[x]\n\t"
+    "movq %[x], (%[r])\n"
+    "3:\n\t"
+    "movq 8(%[t]), %[y]\n\t"
+    "adcxq %[y], %[y]\n\t"
+    "adoxq 8(%[r]), %[y]\n\t"
+    "movq %[y], 8(%[r])\n\t"
+    "leaq 16(%[t]), %[t]\n\t"
+    "leaq 16(%[r]), %[r]\n\t"
+    "leaq -1(%[n]), %[n]\n\t"
+    "jrcxz 2f\n\t"
+    "jmp 1b\n"
+    "2:\n\t"
+    "movl $0, %k[c]\n\t"
+    "adcxq %[z], %[c]\n\t"
+    "adoxq %[z], %[c]\n"
+    : [r] "+r" (r), [t] "+r" (t), [n] "+c" (k), [x] "=&r" (x), [y] "=&r" (y),
+    [z] "=&r" (z), [c] "=&r" (c)
+    : [o] "q" (n)
+    : "cc", "memory");
+  return c;
+}
+
+static NOINLINE void sqr_split_adx(lp r, clp a, sz n) {
+  sz h = n / 2, k = n - h;
+  limb t[2 * SQR_SMALL_MAX], c;
+  sqr_tab_adx[h](r, a, h);
+  sqr_tab_adx[k](r + 2 * h, a + h, k);
+  mul_tab_adx[k](t, a + h, k, a, h);
+  c = addlsh1_adx(r + h, t, n);
+  an_add_1(r + h + n, r + h + n, k, c);
+}
+
+void an_sqr_bc_adx(lp r, clp a, sz n) {
+  if (LIKELY(n <= SQR_SMALL_MAX)) { sqr_tab_adx[n](r, a, n);  return; }
+  if (n <= 2 * SQR_SMALL_MAX) { sqr_split_adx(r, a, n);  return; }
+  sqr_rows_adx(r, a, n);
+}
+
 static INLINE void div1n_loop(lp q, clp x, sz jn, limb * pu0, limb * pu1,
                               limb * pu2,
                               limb * pq0, limb * pqh, const limb c[3]) {
@@ -1829,9 +1973,10 @@ void an_kern_x64(an_kern * k) {
   if (arb_cpu_tier() >= CPU_AVX2 && (arb_cpu_flags() & CPU_ADX)) {
     k->mul_1 = mul_1_adx;  k->addmul_1 = addmul_1_adx;
     k->submul_1 = submul_1_adx;
-    k->mul_bc = an_mul_bc_adx;
+    k->mul_bc = an_mul_bc_adx;  k->sqr_bc = an_sqr_bc_adx;
     k->powm_odd = an_powm_odd_c;  k->mmul = an_mmul_c;
     memcpy(k->mul_tab, mul_tab_adx, sizeof k->mul_tab);
+    memcpy(k->sqr_tab, sqr_tab_adx, sizeof k->sqr_tab);
     k->mul2 = 22;  k->mul3 = 128;  k->mul4 = 224;
     k->sqr2 = 31;  k->sqr3 = 200;  k->sqr4 = 300;
     k->div_dc = 18;  k->divq_sb = 100;  k->sb_comp = 6;
@@ -1839,6 +1984,8 @@ void an_kern_x64(an_kern * k) {
 }
 
 typedef char an_mul_tab_size[MUL_SMALL_MAX >= AN_MUL_TAB ? 1 : -1];
+typedef char an_sqr_tab_size[SQR_SMALL_MAX == AN_SQR_TAB &&
+                             MUL_SMALL_MAX >= SQR_SMALL_MAX ? 1 : -1];
 
 #else
 

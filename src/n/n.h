@@ -271,6 +271,7 @@ limb an_add_n_x64(lp r, clp a, clp b, sz n);
 limb an_sub_n_x64(lp r, clp a, clp b, sz n);
 limb an_add_n_x64c(lp r, clp a, clp b, sz n, limb c);
 limb an_sub_n_x64c(lp r, clp a, clp b, sz n, limb c);
+void an_sqr_bc_adx(lp r, clp a, sz n);
 
 static INLINE void an_copy(lp r, clp a, sz n) {
   if (n == 1) r[0] = a[0];
