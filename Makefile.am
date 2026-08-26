@@ -33,7 +33,7 @@ ARB_Z = src/z/life.c src/z/set.c src/z/arith.c src/z/div.c src/z/bits.c src/z/po
 ARB_SOURCES = $(ARB_SYS) $(ARB_N) $(ARB_Z)
 
 noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h src/n/n.h src/z/z.h \
-  src/n/x64-mul.inc src/n/x64-sqr.inc src/n/x64-bdiv.inc
+  src/n/x64-mul.inc src/n/x64-sqr.inc src/n/x64-redc.inc src/n/x64-bdiv.inc
 
 lib_LIBRARIES = libarbint.a
 libarbint_a_SOURCES = $(ARB_SOURCES)
@@ -62,7 +62,8 @@ bench: bench/b_ops$(EXEEXT)
 CLEANFILES += $(EXTRA_PROGRAMS)
 
 EXTRA_DIST = bootstrap README.md build-aux/version.sh build-aux/genwrap.py \
-  build-aux/gen-x64-mul.py build-aux/gen-x64-sqr.py build-aux/gen-x64-bdiv.py
+  build-aux/gen-x64-mul.py build-aux/gen-x64-sqr.py build-aux/gen-x64-redc.py \
+  build-aux/gen-x64-bdiv.py
 
 .PHONY: bench
 

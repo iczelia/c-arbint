@@ -10,6 +10,7 @@
 !/build-aux/version.sh
 !/build-aux/gen-x64-mul.py
 !/build-aux/gen-x64-sqr.py
+!/build-aux/gen-x64-redc.py
 !/build-aux/gen-x64-bdiv.py
 !/build-aux/genwrap.py
 

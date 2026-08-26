@@ -430,6 +430,30 @@ static limb submul_1_adx(lp r, clp a, sz n, limb b) {
 
 #include "n/x64-bdiv.inc"
 
+#include "n/x64-redc.inc"
+
+static NOINLINE void redc_rows_adx(lp t, clp m, sz n, limb minv);
+
+static void redc_adx(lp r, lp t, clp m, sz n, limb minv) {
+  limb cy;
+  if (n >= 2 && n <= REDC_SMALL_MAX) {
+    redc_small_adx(r, t, m, n, minv);  return;
+  }
+  if (n == 1) t[0] = addmul_1_adx(t, m, 1, t[0] * minv);
+  else redc_rows_adx(t, m, n, minv);
+  cy = an_add_n(r, t + n, t, n);
+  if (cy || an_cmp(r, m, n) >= 0) an_sub_n(r, r, m, n);
+}
+
+static void redcl_adx(lp r, lp t, clp m, sz n, limb minv) {
+  if (n >= 2 && n <= REDC_SMALL_MAX) {
+    redcl_small_adx(r, t, m, n, minv);  return;
+  }
+  if (n == 1) t[0] = addmul_1_adx(t, m, 1, t[0] * minv);
+  else redc_rows_adx(t, m, n, minv);
+  if (an_add_n(r, t + n, t, n)) an_sub_n(r, r, m, n);
+}
+
 #define SEL(k) "lea " #k "f(%%rip), %[l]\n\t" "mov %[l], %[e]\n\t" "jmp 50f\n"
 static NOINLINE void mul_rows_adx(lp r, clp a, sz an, clp b, sz bn) {
   limb c, h, l, z;
@@ -494,6 +518,74 @@ static NOINLINE void mul_rows_adx(lp r, clp a, sz an, clp b, sz bn) {
     : "rdx", "cc", "memory");
 }
 #undef SEL
+
+#define SELR(k) "lea " #k "f(%%rip), %[l]\n\t" "mov %[l], %[e]\n\t" "jmp 51f\n"
+static NOINLINE void redc_rows_adx(lp t, clp m, sz n, limb minv) {
+  limb c, h, l, k, z;
+  lp rp = t, rb = t;
+  clp ap = m;
+  sz it = (n + 6) / 8, mm = n & 7, cnt = 0, j = n;
+  const void * e;
+  __asm__ volatile(
+    "cmpq $4, %[mm]\n\t" "jae 44f\n\t"
+    "cmpq $2, %[mm]\n\t" "jae 42f\n\t"
+    "cmpq $0, %[mm]\n\t" "jne 41f\n\t"
+    SELR(22)
+    "41:\n\t" SELR(21)
+    "42:\n\t" "je 43f\n\t" SELR(27)
+    "43:\n\t" SELR(28)
+    "44:\n\t" "cmpq $6, %[mm]\n\t" "jae 46f\n\t" "cmpq $4, %[mm]\n\t"
+      "je 45f\n\t" SELR(25)
+    "45:\n\t" SELR(26)
+    "46:\n\t" "je 47f\n\t" SELR(23)
+    "47:\n\t" SELR(24)
+    "21:\n\t" "xor %k[z], %k[z]\n\t" "mulx (%[a]), %[l], %[h]\n\t" "jmp 11f\n"
+    DENTRY(2, 8, "k", "c") DENTRY(3, 16, "l", "h") DENTRY(4, 24, "k", "c")
+    DENTRY(5, 32, "l", "h") DENTRY(6, 40, "k", "c") DENTRY(7, 48, "l", "h")
+    DENTRY(8, 56, "k", "c")
+    "30:\n\t"
+    "adox (%[r]), %[l]\n\t"
+    "mov %[l], (%[r])\n\t"
+    "adcx %[z], %[h]\n\t"
+    "adox %[z], %[h]\n\t"
+    "mov %[h], (%[rb])\n\t"
+    "decq %[j]\n\t"
+    "jz 60f\n\t"
+    "lea 8(%[rb]), %[rb]\n"
+    "51:\n\t"
+    "mov (%[rb]), %%rdx\n\t"
+    "imul %[mi], %%rdx\n\t"
+    "mov %[rb], %[r]\n\t"
+    "mov %[a0], %[a]\n\t"
+    "mov %[it], %[n]\n\t"
+    "jmp *%[e]\n"
+    ".p2align 5\n"
+    "10:\n\t"
+    "adox -8(%[r]), %[k]\n\t"
+    "adcx %[c], %[l]\n\t"
+    "mov %[k], -8(%[r])\n\t"
+    "jrcxz 30b\n"
+    "11:\n\t" DST("0", "8", "l", "k", "h", "c")
+    "12:\n\t" DST("8", "16", "k", "l", "c", "h")
+    "13:\n\t" DST("16", "24", "l", "k", "h", "c")
+    "14:\n\t" DST("24", "32", "k", "l", "c", "h")
+    "15:\n\t" DST("32", "40", "l", "k", "h", "c")
+    "16:\n\t" DST("40", "48", "k", "l", "c", "h")
+    "17:\n\t" DST("48", "56", "l", "k", "h", "c")
+    "18:\n\t"
+    "mulx 64(%[a]), %[l], %[h]\n\t"
+    "lea 64(%[a]), %[a]\n\t"
+    "lea 64(%[r]), %[r]\n\t"
+    "lea -1(%[n]), %[n]\n\t"
+    "jmp 10b\n"
+    "60:\n"
+    : [r] "+&r" (rp), [a] "+&r" (ap), [n] "+&c" (cnt), [c] "=&r" (c),
+    [h] "=&r" (h), [l] "=&r" (l),
+      [k] "=&r" (k), [z] "=&r" (z), [rb] "+&r" (rb), [j] "+m" (j), [e] "=m" (e)
+    : [a0] "r" (m), [mi] "r" (minv), [it] "m" (it), [mm] "m" (mm)
+    : "rdx", "cc", "memory");
+}
+#undef SELR
 
 void an_mul_bc_adx(lp r, clp a, sz an, clp b, sz bn) {
   if (LIKELY(an <= MUL_SMALL_MAX)) {
@@ -1974,6 +2066,7 @@ void an_kern_x64(an_kern * k) {
     k->mul_1 = mul_1_adx;  k->addmul_1 = addmul_1_adx;
     k->submul_1 = submul_1_adx;
     k->mul_bc = an_mul_bc_adx;  k->sqr_bc = an_sqr_bc_adx;
+    k->redc = redc_adx;  k->redcl = redcl_adx;
     k->powm_odd = an_powm_odd_c;  k->mmul = an_mmul_c;
     memcpy(k->mul_tab, mul_tab_adx, sizeof k->mul_tab);
     memcpy(k->sqr_tab, sqr_tab_adx, sizeof k->sqr_tab);
