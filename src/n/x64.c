@@ -430,6 +430,32 @@ static limb submul_1_adx(lp r, clp a, sz n, limb b) {
 
 #include "n/x64-bdiv.inc"
 
+static void bdiv_rows_adx(lp q, lp t, sz qn, clp d, sz dn, limb dm) {
+  sz i, k = qn - MIN(qn, BDIV_SMALL_MAX);
+  limb e[BDIV_SMALL_MAX];
+  if (2 * dn < qn - k) k = qn;
+  for (i = 0; i < k; i++) {
+    limb qi = t[i] * dm, cy;
+    sz l = MIN(dn, qn - i);
+    q[i] = ~qi;
+    cy = addmul_1_adx(t + i, d, l, qi);
+    if (UNLIKELY(l < qn - i)) {
+      sz j = i + l;
+      limb x = t[j] + cy;
+      t[j] = x;
+      if (x < cy) while (++j < qn && !++t[j]) {}
+    }
+  }
+  if (k < qn) {
+    if (dn < qn - k) {
+      Fi(qn - k, e[i] = i < dn ? d[i] : 0);
+      d = e;
+    }
+    bdiv_small_adx(q + k, t + k, qn - k, d, dm);
+  }
+  for (i = 0; i < qn && !++q[i]; i++) {}
+}
+
 #include "n/x64-redc.inc"
 
 static NOINLINE void redc_rows_adx(lp t, clp m, sz n, limb minv);
@@ -2066,7 +2092,7 @@ void an_kern_x64(an_kern * k) {
     k->mul_1 = mul_1_adx;  k->addmul_1 = addmul_1_adx;
     k->submul_1 = submul_1_adx;
     k->mul_bc = an_mul_bc_adx;  k->sqr_bc = an_sqr_bc_adx;
-    k->redc = redc_adx;  k->redcl = redcl_adx;
+    k->bdiv_rows = bdiv_rows_adx;  k->redc = redc_adx;  k->redcl = redcl_adx;
     k->powm_odd = an_powm_odd_c;  k->mmul = an_mmul_c;
     memcpy(k->mul_tab, mul_tab_adx, sizeof k->mul_tab);
     memcpy(k->sqr_tab, sqr_tab_adx, sizeof k->sqr_tab);
