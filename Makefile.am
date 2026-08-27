@@ -32,7 +32,7 @@ ARB_Z = src/z/life.c src/z/set.c src/z/arith.c src/z/div.c src/z/bits.c src/z/po
   src/z/nt.c src/z/comb.c src/z/rand.c src/z/io.c
 ARB_SOURCES = $(ARB_SYS) $(ARB_N) $(ARB_Z)
 
-noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h src/n/n.h src/z/z.h \
+noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h src/n/n.h src/z/z.h src/n/fftc.h \
   src/n/x64-mul.inc src/n/x64-sqr.inc src/n/x64-redc.inc src/n/x64-bdiv.inc
 
 lib_LIBRARIES = libarbint.a
