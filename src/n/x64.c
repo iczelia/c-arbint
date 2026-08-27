@@ -426,6 +426,84 @@ static limb submul_1_adx(lp r, clp a, sz n, limb b) {
   return c + 1 - h;
 }
 
+static void mat22_adx(lp r, clp a, lp b, sz n, const limb * u) {
+  limb p0, p1, q0, s0, s1, c1 = 0, c2 = 0;
+  __asm__ volatile(
+    "1:\n\t"
+    "movq (%[b]), %%rdx\n\t"
+    "mulxq 8(%[u]), %[s0], %[s1]\n\t"
+    "mulxq (%[u]), %[p0], %[p1]\n\t"
+    "movq (%[a]), %%rdx\n\t"
+    "mulxq 16(%[u]), %[q0], %%rdx\n\t"
+    "subq %[q0], %[p0]\n\t"
+    "sbbq %%rdx, %[p1]\n\t"
+    "movq %[c2], %[q0]\n\t"
+    "sarq $63, %[q0]\n\t"
+    "addq %[c2], %[p0]\n\t"
+    "adcq %[q0], %[p1]\n\t"
+    "movq %[p0], (%[b])\n\t"
+    "movq %[p1], %[c2]\n\t"
+    "movq (%[a]), %%rdx\n\t"
+    "mulxq 24(%[u]), %[p0], %[p1]\n\t"
+    "subq %[s0], %[p0]\n\t"
+    "sbbq %[s1], %[p1]\n\t"
+    "movq %[c1], %[q0]\n\t"
+    "sarq $63, %[q0]\n\t"
+    "addq %[c1], %[p0]\n\t"
+    "adcq %[q0], %[p1]\n\t"
+    "movq %[p0], (%[r])\n\t"
+    "movq %[p1], %[c1]\n\t"
+    "leaq 8(%[a]), %[a]\n\t"
+    "leaq 8(%[b]), %[b]\n\t"
+    "leaq 8(%[r]), %[r]\n\t"
+    "decq %[n]\n\t"
+    "jnz 1b\n"
+    : [r] "+r" (r), [a] "+r" (a), [b] "+r" (b), [n] "+r" (n), [p0] "=&r" (p0),
+    [p1] "=&r" (p1),
+      [q0] "=&r" (q0), [s0] "=&r" (s0), [s1] "=&r" (s1), [c1] "+r" (c1),
+      [c2] "+r" (c2)
+    : [u] "r" (u)
+    : "rdx", "cc", "memory");
+}
+
+static void mat22a_adx(lp r, clp a, lp b, sz n, const limb * u) {
+  limb p0, p1, q0, s0, s1, c1 = 0, c2 = 0;
+  __asm__ volatile(
+    "1:\n\t"
+    "movq (%[b]), %%rdx\n\t"
+    "mulxq 8(%[u]), %[s0], %[s1]\n\t"
+    "mulxq (%[u]), %[p0], %[p1]\n\t"
+    "movq (%[a]), %%rdx\n\t"
+    "mulxq 16(%[u]), %[q0], %%rdx\n\t"
+    "addq %[q0], %[p0]\n\t"
+    "adcq %%rdx, %[p1]\n\t"
+    "addq %[c2], %[p0]\n\t"
+    "adcq $0, %[p1]\n\t"
+    "movq %[p0], (%[b])\n\t"
+    "movq %[p1], %[c2]\n\t"
+    "movq (%[a]), %%rdx\n\t"
+    "mulxq 24(%[u]), %[p0], %[p1]\n\t"
+    "addq %[s0], %[p0]\n\t"
+    "adcq %[s1], %[p1]\n\t"
+    "addq %[c1], %[p0]\n\t"
+    "adcq $0, %[p1]\n\t"
+    "movq %[p0], (%[r])\n\t"
+    "movq %[p1], %[c1]\n\t"
+    "leaq 8(%[a]), %[a]\n\t"
+    "leaq 8(%[b]), %[b]\n\t"
+    "leaq 8(%[r]), %[r]\n\t"
+    "decq %[n]\n\t"
+    "jnz 1b\n\t"
+    "movq %[c1], (%[r])\n\t"
+    "movq %[c2], (%[b])\n"
+    : [r] "+r" (r), [a] "+r" (a), [b] "+r" (b), [n] "+r" (n), [p0] "=&r" (p0),
+    [p1] "=&r" (p1),
+      [q0] "=&r" (q0), [s0] "=&r" (s0), [s1] "=&r" (s1), [c1] "+r" (c1),
+      [c2] "+r" (c2)
+    : [u] "r" (u)
+    : "rdx", "cc", "memory");
+}
+
 #include "n/x64-mul.inc"
 
 #include "n/x64-bdiv.inc"
@@ -2094,6 +2172,7 @@ void an_kern_x64(an_kern * k) {
     k->mul_bc = an_mul_bc_adx;  k->sqr_bc = an_sqr_bc_adx;
     k->bdiv_rows = bdiv_rows_adx;  k->redc = redc_adx;  k->redcl = redcl_adx;
     k->powm_odd = an_powm_odd_c;  k->mmul = an_mmul_c;
+    k->mat22 = mat22_adx;  k->mat22a = mat22a_adx;
     memcpy(k->mul_tab, mul_tab_adx, sizeof k->mul_tab);
     memcpy(k->sqr_tab, sqr_tab_adx, sizeof k->sqr_tab);
     k->mul2 = 22;  k->mul3 = 128;  k->mul4 = 224;
