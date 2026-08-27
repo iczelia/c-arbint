@@ -53,6 +53,13 @@ tests_t_gmp_CPPFLAGS = $(AM_CPPFLAGS) $(GMP_CPPFLAGS)
 tests_t_gmp_LDADD = libarbint.a $(GMP_LIBS)
 endif
 
+##  Run the tests under each kernel tier.
+check-kernels:
+	@for t in generic x64 avx2-noadx avx2 avx512; do \
+	  echo "== kernels $$t"; \
+	  ARB_KERNELS=$$t $(MAKE) check || exit 1; \
+	done
+
 ##  Benchmarks against GNU MP.
 EXTRA_PROGRAMS = bench/b_ops
 bench_b_ops_SOURCES = bench/b_ops.c
@@ -65,7 +72,7 @@ EXTRA_DIST = bootstrap README.md build-aux/version.sh build-aux/genwrap.py \
   build-aux/gen-x64-mul.py build-aux/gen-x64-sqr.py build-aux/gen-x64-redc.py \
   build-aux/gen-x64-bdiv.py
 
-.PHONY: bench
+.PHONY: check-kernels bench
 
 dist-hook:
 	@echo '$(VERSION)' > "$(distdir)/.tarball-version"
