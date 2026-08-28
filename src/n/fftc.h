@@ -32,6 +32,27 @@ static INLINE u64 mul64(u64 a, u64 b, u64 * hi) {
 #endif
 }
 
+static INLINE u64 mulhi64(u64 a, u64 b) { u64 h;  mul64(a, b, &h);  return h; }
+
+static INLINE u64 shoup_pre(u64 w, u64 p) {
+#if defined(__SIZEOF_INT128__)
+  return (u64) (((unsigned __int128) w << 64) / p);
+#else
+  u64 q = 0, r = w;
+  int i;
+  for (i = 0; i < 64; i++) {
+    u64 top = r >> 63;
+    r <<= 1;  q <<= 1;
+    if (top || r >= p) { r -= p;  q |= 1; }
+  }
+  return q;
+#endif
+}
+
+static INLINE u64 shoup_mul(u64 x, u64 w, u64 wp, u64 p) {
+  return x * w - mulhi64(x, wp) * p;
+}
+
 static INLINE u64 mont_mul(u64 a, u64 b, u64 p, u64 pn) {
   u64 h, l = mul64(a, b, &h), mh, ml = mul64(l * pn, p, &mh);
   return h + mh + (ml + l < l);
@@ -69,9 +90,17 @@ static INLINE u64 powmod64(u64 b, u64 e, u64 p) {
 }
 
 #define FFT_P0 UINT64_C(0x3fffc00000000001)
+#define FFT_P1 UINT64_C(0x3fff840000000001)
+#define FFT_P2 UINT64_C(0x3fff540000000001)
+#define FFT_G0 11
+#define FFT_G1 19
+#define FFT_G2 5
 
 typedef struct {
   u64 p[3], c01, c01p, c02, c02p, c12, c12p, p01[2];
 } fft_crt;
+
+void fft_crt_init(fft_crt * c, const u64 * p);
+void fft_crt3(lp r, sz rn, const u64 * const * res, sz n, const fft_crt * c);
 
 #endif

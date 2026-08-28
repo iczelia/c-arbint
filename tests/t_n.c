@@ -166,6 +166,11 @@ int main(void) {
     an_copy(r1, b, n);  an_mullo(r1, a, r1, n);
     CHECK_MSG(!memcmp(r1, r2, n * sizeof (limb)), "mullo r = b %zu", (size_t) n);
     if (n >= 2) {
+      an_mul_fft(r1, a, n, b, m);
+      an_mul_bc_c(r2, a, n, b, m);
+      CHECK_MSG(!memcmp(r1, r2, (n + m) * sizeof (limb)), "fft %zu x %zu", (size_t) n, (size_t) m);
+    }
+    if (n >= 2) {
       an_k.mul_big(r1, a, n, b, m);
       an_mul_bc_c(r2, a, n, b, m);
       CHECK_MSG(!memcmp(r1, r2, (n + m) * sizeof (limb)), "mul_big %zu x %zu", (size_t) n, (size_t) m);
