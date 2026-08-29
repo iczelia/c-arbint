@@ -447,6 +447,9 @@ void an_init(void) {
 #if ARB_X64
   if (t >= CPU_X64) an_kern_x64(&k);
 #endif
+#if defined(ARB_HAVE_AVX2)
+  if (t >= CPU_AVX2) an_kern_avx2(&k);
+#endif
   for (i = 1; i <= AN_MUL_TAB; i++)
     if (i >= k.mul2) k.mul_tab[i] = an_mul_any;
     else if (!k.mul_tab[i]) k.mul_tab[i] = k.mul_bc;

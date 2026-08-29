@@ -58,6 +58,19 @@ AS_IF([test "x$enable_asm" = xno],
   [AC_DEFINE([ARB_NO_ASM], [1], [Define to build the portable kernels only])
    arb_is_x64=no])
 
+ARB_AVX2_CFLAGS=""
+if test "x$arb_is_x64" = xyes; then
+  ARB_CHECK_ISA([AVX2 and FMA intrinsics], [-mavx2 -mfma -mbmi2 -madx], [[
+      #include <immintrin.h>
+    ]], [[
+      __m256d a = _mm256_set1_pd(3.0);
+      a = _mm256_blendv_pd(_mm256_fmadd_pd(a, a, a), a, a);
+      return (int) _mm256_cvtsd_f64(a);
+    ]], [ARB_HAVE_AVX2], [Define if the AVX2 kernels are built], [ARB_AVX2_CFLAGS])
+fi
+AC_SUBST([ARB_AVX2_CFLAGS])
+AM_CONDITIONAL([ARB_AVX2], [test "x$ARB_AVX2_CFLAGS" != "x"])
+
 dnl  GNU MP is used by the tests and benchmarks only.
 AC_ARG_WITH([gmp],
   [AS_HELP_STRING([--with-gmp=PREFIX],

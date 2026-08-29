@@ -35,8 +35,21 @@ ARB_SOURCES = $(ARB_SYS) $(ARB_N) $(ARB_Z)
 noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h src/n/n.h src/z/z.h src/n/fftc.h \
   src/n/x64-mul.inc src/n/x64-sqr.inc src/n/x64-redc.inc src/n/x64-bdiv.inc
 
+##  Kernels for instruction sets beyond the baseline, in libraries so that each has its own flags.
+noinst_LIBRARIES =
+ARB_ISA_OBJS =
+
+if ARB_AVX2
+noinst_LIBRARIES += libisa_avx2.a
+libisa_avx2_a_SOURCES = src/n/avx2.c
+libisa_avx2_a_CFLAGS = $(AM_CFLAGS) $(ARB_AVX2_CFLAGS)
+ARB_ISA_OBJS += src/n/libisa_avx2_a-avx2.$(OBJEXT)
+endif
+
 lib_LIBRARIES = libarbint.a
 libarbint_a_SOURCES = $(ARB_SOURCES)
+libarbint_a_LIBADD = $(ARB_ISA_OBJS)
+libarbint_a_DEPENDENCIES = $(ARB_ISA_OBJS)
 
 ##  t_gmp needs GNU MP.
 check_PROGRAMS = tests/t_n tests/t_z

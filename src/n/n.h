@@ -83,6 +83,7 @@ extern an_kern an_k;
 void an_init(void);
 void an_kern_generic(an_kern * k);
 void an_kern_x64(an_kern * k);
+void an_kern_avx2(an_kern * k);
 const char * an_kern_name(void);
 
 #define an_add_n(r, a, b, n) an_k.add_n((r), (a), (b), (n))
@@ -120,6 +121,8 @@ sz an_hamdist_c(clp a, clp b, sz n);
 sz an_popcount_x64(clp a, sz n);
 void an_logic_c(lp r, clp a, clp b, sz n, int op);
 void an_copy_c(lp r, clp a, sz n);
+#define AN_PAGES(r, n) \
+  (((uintptr_t) (r) ^ ((uintptr_t) ((r) + (n)) - 1)) >> 12)
 int an_cmp_c(clp a, clp b, sz n);
 limb an_sumdiff_n_c(lp s, lp d, clp a, clp b, sz n);
 
