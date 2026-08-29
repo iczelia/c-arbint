@@ -123,6 +123,8 @@ void an_logic_c(lp r, clp a, clp b, sz n, int op);
 void an_copy_c(lp r, clp a, sz n);
 #define AN_PAGES(r, n) \
   (((uintptr_t) (r) ^ ((uintptr_t) ((r) + (n)) - 1)) >> 12)
+#define AN_PAGESX(r, n) \
+  (AN_PAGES(r, n) && (((uintptr_t) (r) | (uintptr_t) (n) << 3) & 31))
 int an_cmp_c(clp a, clp b, sz n);
 limb an_sumdiff_n_c(lp s, lp d, clp a, clp b, sz n);
 

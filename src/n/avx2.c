@@ -18,6 +18,182 @@
 
 #if LB == 64
 
+#define LD(p) _mm256_loadu_si256((const __m256i *) (const void *) (p))
+#define ST(p, x) _mm256_storeu_si256((__m256i *) (void *) (p), (x))
+
+#define SH(p, q) \
+  _mm256_or_si256(_mm256_sll_epi64(LD(p), cl), _mm256_srl_epi64(LD(q), cr))
+
+#define LSHIFT_AL 48
+
+static INLINE void st4_pg(lp p, __m256i v) {
+  __m128i l = _mm256_castsi256_si128(v), h = _mm256_extracti128_si256(v, 1);
+  if ((uintptr_t) p & 8) {
+    _mm_storel_epi64((__m128i *) p, l);
+    _mm_store_si128((__m128i *) (p + 1), _mm_alignr_epi8(h, l, 8));
+    _mm_storeh_pd((double *) (p + 3), _mm_castsi128_pd(h));
+  } else {
+    _mm_store_si128((__m128i *) p, l);
+    _mm_store_si128((__m128i *) (p + 2), h);
+  }
+}
+
+static NOINLINE limb lshift_avx2_pg(lp r, clp a, sz n, unsigned s) {
+  __m128i cl = _mm_cvtsi32_si128((int) s),
+        cr = _mm_cvtsi32_si128((int) (LB - s));
+  __m256i x0 = LD(a), r0, xt, x;
+  limb out = a[n - 1] >> (LB - s);
+  sz i;
+  r0 = _mm256_blend_epi32(_mm256_permute4x64_epi64(x0, 0x90),
+                          _mm256_setzero_si256(), 0x03);
+  r0 = _mm256_or_si256(_mm256_sll_epi64(x0, cl), _mm256_srl_epi64(r0, cr));
+  if (n < 8) {
+    if (n > 4) st4_pg(r + n - 4, SH(a + n - 4, a + n - 5));
+    st4_pg(r, r0);
+    return out;
+  }
+  xt = SH(a + n - 4, a + n - 5);
+  i = n - (sz) (((uintptr_t) (r + n) & 31) >> 3);
+  x = SH(a + i - 4, a + i - 5);
+  st4_pg(r + n - 4, xt);
+  ST(r + i - 4, x);
+  for (i -= 4; i >= 9; i -= 8) {
+    __m256i h = SH(a + i - 4, a + i - 5), l = SH(a + i - 8, a + i - 9);
+    ST(r + i - 4, h);  ST(r + i - 8, l);
+  }
+  if (i >= 5) ST(r + i - 4, SH(a + i - 4, a + i - 5));
+  st4_pg(r, r0);
+  return out;
+}
+
+static limb lshift_avx2(lp r, clp a, sz n, unsigned s) {
+  __m128i cl = _mm_cvtsi32_si128((int) s),
+        cr = _mm_cvtsi32_si128((int) (LB - s));
+  __m256i x0, r0;
+  limb out = a[n - 1] >> (LB - s);
+  sz i = n;
+  if (n < 4) {
+    if (n == 3) {
+      limb a1 = a[1], a0 = a[0];  r[2] = a[2] << s | a1 >> (LB - s);
+      r[1] = a1 << s | a0 >> (LB - s);  r[0] = a0 << s;
+    }
+    else if (n == 2) {
+      limb a0 = a[0];  r[1] = a[1] << s | a0 >> (LB - s);  r[0] = a0 << s;
+    } else r[0] = a[0] << s;
+    return out;
+  }
+  if (AN_PAGESX(r, n)) return lshift_avx2_pg(r, a, n, s);
+  x0 = LD(a);
+  r0 = _mm256_blend_epi32(_mm256_permute4x64_epi64(x0, 0x90),
+                          _mm256_setzero_si256(), 0x03);
+  r0 = _mm256_or_si256(_mm256_sll_epi64(x0, cl), _mm256_srl_epi64(r0, cr));
+  if (n >= LSHIFT_AL) {
+    __m256i xt = SH(a + n - 4, a + n - 5), x;
+    i = n - (sz) (((uintptr_t) (r + n) & 31) >> 3);
+    x = SH(a + i - 4, a + i - 5);
+    ST(r + n - 4, xt);
+    ST(r + i - 4, x);
+    for (i -= 4; i >= 9; i -= 8) {
+      __m256i h = SH(a + i - 4, a + i - 5), l = SH(a + i - 8, a + i - 9);
+      ST(r + i - 4, h);  ST(r + i - 8, l);
+    }
+    if (i >= 5) ST(r + i - 4, SH(a + i - 4, a + i - 5));
+    ST(r, r0);
+    return out;
+  }
+  if (n >= 8 && ((uintptr_t) r & 31) && (r + n <= a || a + n <= r)) {
+    __m256i xt = SH(a + n - 4, a + n - 5);
+    ST(r, r0);
+    for (i = 4; i + 8 <= n; i += 8) {
+      __m256i l = SH(a + i, a + i - 1);
+      __m256i h = SH(a + i + 4, a + i + 3);
+      ST(r + i, l);  ST(r + i + 4, h);
+    }
+    if (i + 4 < n) ST(r + i, SH(a + i, a + i - 1));
+    if (i < n) ST(r + n - 4, xt);
+    return out;
+  }
+  for (; i >= 9; i -= 8) {
+    __m256i h = SH(a + i - 4, a + i - 5);
+    __m256i l = SH(a + i - 8, a + i - 9);
+    ST(r + i - 4, h);  ST(r + i - 8, l);
+  }
+  if (i >= 5) { i -= 4;  ST(r + i, SH(a + i, a + i - 1)); }
+  ST(r, r0);
+  return out;
+}
+
+#undef SH
+
+#define SR(p, q) \
+  _mm256_or_si256(_mm256_srl_epi64(LD(p), cr), _mm256_sll_epi64(LD(q), cl))
+static NOINLINE limb rshift_avx2_pg(lp r, clp a, sz n, unsigned s) {
+  __m128i cr = _mm_cvtsi32_si128((int) s),
+        cl = _mm_cvtsi32_si128((int) (LB - s));
+  __m256i xt = LD(a + n - 4), rt, x0, x;
+  limb out = a[0] << (LB - s);
+  sz i;
+  rt = _mm256_blend_epi32(_mm256_permute4x64_epi64(xt, 0xf9),
+                          _mm256_setzero_si256(), 0xc0);
+  rt = _mm256_or_si256(_mm256_srl_epi64(xt, cr), _mm256_sll_epi64(rt, cl));
+  if (n < 8) {
+    if (n > 4) st4_pg(r, SR(a, a + 1));
+    st4_pg(r + n - 4, rt);
+    return out;
+  }
+  x0 = SR(a, a + 1);
+  i = (sz) ((-(uintptr_t) r & 31) >> 3);
+  x = SR(a + i, a + i + 1);
+  st4_pg(r, x0);
+  ST(r + i, x);
+  for (i += 4; i + 9 <= n; i += 8) {
+    __m256i l = SR(a + i, a + i + 1), h = SR(a + i + 4, a + i + 5);
+    ST(r + i, l);  ST(r + i + 4, h);
+  }
+  if (i + 5 <= n) ST(r + i, SR(a + i, a + i + 1));
+  st4_pg(r + n - 4, rt);
+  return out;
+}
+#undef SR
+
+static limb rshift_avx2(lp r, clp a, sz n, unsigned s) {
+  __m128i cr = _mm_cvtsi32_si128((int) s),
+        cl = _mm_cvtsi32_si128((int) (LB - s));
+  __m256i xt, rt;
+  limb out = a[0] << (LB - s);
+  sz i = 0;
+  if (n < 4) {
+    if (n == 3) {
+      limb a1 = a[1], a2 = a[2];  r[0] = a[0] >> s | a1 << (LB - s);
+      r[1] = a1 >> s | a2 << (LB - s);  r[2] = a2 >> s;
+    }
+    else if (n == 2) {
+      limb a1 = a[1];  r[0] = a[0] >> s | a1 << (LB - s);  r[1] = a1 >> s;
+    } else r[0] = a[0] >> s;
+    return out;
+  }
+  if (AN_PAGESX(r, n)) return rshift_avx2_pg(r, a, n, s);
+  xt = LD(a + n - 4);
+  rt = _mm256_blend_epi32(_mm256_permute4x64_epi64(xt, 0xf9),
+                          _mm256_setzero_si256(), 0xc0);
+  rt = _mm256_or_si256(_mm256_srl_epi64(xt, cr), _mm256_sll_epi64(rt, cl));
+  for (; i + 9 <= n; i += 8) {
+    __m256i l =
+        _mm256_or_si256(_mm256_srl_epi64(LD(a + i), cr),
+                        _mm256_sll_epi64(LD(a + i + 1), cl));
+    __m256i h =
+        _mm256_or_si256(_mm256_srl_epi64(LD(a + i + 4), cr),
+                        _mm256_sll_epi64(LD(a + i + 5), cl));
+    ST(r + i, l);  ST(r + i + 4, h);
+  }
+  if (i + 5 <= n)
+    ST(r + i,
+       _mm256_or_si256(_mm256_srl_epi64(LD(a + i), cr),
+                       _mm256_sll_epi64(LD(a + i + 1), cl)));
+  ST(r + n - 4, rt);
+  return out;
+}
+
 static void copy_avx2(lp r, clp a, sz n) {
   __m256i x, y;
   sz i;
@@ -88,6 +264,7 @@ static int cmp_avx2(clp a, clp b, sz n) {
 }
 
 void an_kern_avx2(an_kern * k) {
+  k->lshift = lshift_avx2;  k->rshift = rshift_avx2;
   k->copy = copy_avx2;  k->cmp = cmp_avx2;
 }
 
