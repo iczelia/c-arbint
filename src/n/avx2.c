@@ -313,7 +313,64 @@ static int cmp_avx2(clp a, clp b, sz n) {
   return an_cmp_s(a, b, n);
 }
 
+static INLINE __m256i vpc(__m256i v, __m256i lut, __m256i m) {
+  __m256i lo = _mm256_and_si256(v, m),
+          hi = _mm256_and_si256(_mm256_srli_epi16(v, 4), m);
+  return _mm256_add_epi8(_mm256_shuffle_epi8(lut, lo),
+                         _mm256_shuffle_epi8(lut, hi));
+}
+
+static INLINE sz popc_asm(limb x) {
+  __asm__("popcnt %0, %0" : "+r" (x));
+  return (sz) x;
+}
+#define VPOPC2(name, args, LD, SC) \
+static sz name args { \
+  const __m256i lut = _mm256_setr_epi8(0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, \
+                                       2, 3, 3, 4, 0, 1, 1, 2, 1, 2, 2, 3, \
+                                       1, 2, 2, 3, 2, 3, 3, 4), \
+                m = _mm256_set1_epi8(0x0f), z = _mm256_setzero_si256(); \
+  __m256i acc = z, s0, s1; \
+  __m128i h; \
+  sz i = 0, stop, c = 0; \
+  while (i + 8 <= n) { \
+    stop = n - i >= 8 * 31 ? i + 8 * 31 : i + ((n - i) & ~(sz) 7); \
+    s0 = z;  s1 = z; \
+    for (; i < stop; i += 8) { \
+      s0 = _mm256_add_epi8(s0, vpc(LD(i), lut, m)); \
+      s1 = _mm256_add_epi8(s1, vpc(LD(i + 4), lut, m)); \
+    } \
+    acc = _mm256_add_epi64(acc, _mm256_sad_epu8(s0, z)); \
+    acc = _mm256_add_epi64(acc, _mm256_sad_epu8(s1, z)); \
+  } \
+  if (i + 4 <= n) { \
+    acc = _mm256_add_epi64(acc, _mm256_sad_epu8(vpc(LD(i), lut, m), z)); \
+    i += 4; \
+  } \
+  for (; i < n; i++) c += popc_asm(SC(i)); \
+  h = _mm_add_epi64(_mm256_castsi256_si128(acc), \
+                    _mm256_extracti128_si256(acc, 1)); \
+  h = _mm_add_epi64(h, _mm_unpackhi_epi64(h, h)); \
+  return c + (sz) _mm_cvtsi128_si64(h); }
+#define LD_A(i) _mm256_loadu_si256((const __m256i *) (a + (i)))
+#define LD_AB(i) _mm256_xor_si256(LD_A(i), \
+  _mm256_loadu_si256((const __m256i *) (b + (i))))
+#define SC_A(i) a[i]
+#define SC_AB(i) (a[i] ^ b[i])
+VPOPC2(popcount_avx2v, (clp a, sz n), LD_A, SC_A)
+VPOPC2(hamdist_avx2, (clp a, clp b, sz n), LD_AB, SC_AB)
+#undef SC_AB
+#undef SC_A
+#undef LD_AB
+#undef LD_A
+#undef VPOPC2
+
+static sz popcount_avx2(clp a, sz n) {
+  return n < AN_POPC_VMIN ? an_popcount_x64(a, n) : popcount_avx2v(a, n);
+}
+
 void an_kern_avx2(an_kern * k) {
+  k->popcount = popcount_avx2;  k->hamdist = hamdist_avx2;
   k->lshift = lshift_avx2;  k->rshift = rshift_avx2;
   k->logic = logic_avx2;  k->copy = copy_avx2;  k->cmp = cmp_avx2;
 }
