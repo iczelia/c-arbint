@@ -194,6 +194,56 @@ static limb rshift_avx2(lp r, clp a, sz n, unsigned s) {
   return out;
 }
 
+#define LOGIC2(f, g) \
+  if (AN_PAGES(r, n)) \
+    for (; i < n && ((uintptr_t) (r + i) & 31); i++) r[i] = g(a[i], b[i]); \
+  for (; i + 8 <= n; i += 8) { \
+    ST(r + i, f(LD(a + i), LD(b + i))); \
+    ST(r + i + 4, f(LD(a + i + 4), LD(b + i + 4))); \
+  } \
+  if (i + 4 <= n) { ST(r + i, f(LD(a + i), LD(b + i)));  i += 4; } \
+  for (; i < n; i++) r[i] = g(a[i], b[i]); \
+  break;
+#define V_AND(x, y) _mm256_and_si256(x, y)
+#define V_IOR(x, y) _mm256_or_si256(x, y)
+#define V_XOR(x, y) _mm256_xor_si256(x, y)
+#define V_ANDN(x, y) _mm256_andnot_si256(y, x)
+#define V_IORN(x, y) _mm256_or_si256(x, _mm256_xor_si256(y, ones))
+#define V_COM(x, y) _mm256_xor_si256(x, ones)
+#define S_AND(x, y) ((x) & (y))
+#define S_IOR(x, y) ((x) | (y))
+#define S_XOR(x, y) ((x) ^ (y))
+#define S_ANDN(x, y) ((x) & ~(y))
+#define S_IORN(x, y) ((x) | ~(y))
+#define S_COM(x, y) (~(x))
+
+static void logic_avx2(lp r, clp a, clp b, sz n, int op) {
+  __m256i ones = _mm256_set1_epi64x(-1);
+  sz i = 0;
+  if (op == AN_COM) b = a;
+  switch (op) {
+  case AN_AND: LOGIC2(V_AND, S_AND)
+  case AN_IOR: LOGIC2(V_IOR, S_IOR)
+  case AN_XOR: LOGIC2(V_XOR, S_XOR)
+  case AN_ANDN: LOGIC2(V_ANDN, S_ANDN)
+  case AN_IORN: LOGIC2(V_IORN, S_IORN)
+  default: LOGIC2(V_COM, S_COM)
+  }
+}
+#undef S_COM
+#undef S_IORN
+#undef S_ANDN
+#undef S_XOR
+#undef S_IOR
+#undef S_AND
+#undef V_COM
+#undef V_IORN
+#undef V_ANDN
+#undef V_XOR
+#undef V_IOR
+#undef V_AND
+#undef LOGIC2
+
 static void copy_avx2(lp r, clp a, sz n) {
   __m256i x, y;
   sz i;
@@ -265,7 +315,7 @@ static int cmp_avx2(clp a, clp b, sz n) {
 
 void an_kern_avx2(an_kern * k) {
   k->lshift = lshift_avx2;  k->rshift = rshift_avx2;
-  k->copy = copy_avx2;  k->cmp = cmp_avx2;
+  k->logic = logic_avx2;  k->copy = copy_avx2;  k->cmp = cmp_avx2;
 }
 
 #else
