@@ -41,9 +41,9 @@ ARB_ISA_OBJS =
 
 if ARB_AVX2
 noinst_LIBRARIES += libisa_avx2.a
-libisa_avx2_a_SOURCES = src/n/avx2.c
+libisa_avx2_a_SOURCES = src/n/avx2.c src/n/fft256.c
 libisa_avx2_a_CFLAGS = $(AM_CFLAGS) $(ARB_AVX2_CFLAGS)
-ARB_ISA_OBJS += src/n/libisa_avx2_a-avx2.$(OBJEXT)
+ARB_ISA_OBJS += src/n/libisa_avx2_a-avx2.$(OBJEXT) src/n/libisa_avx2_a-fft256.$(OBJEXT)
 endif
 
 lib_LIBRARIES = libarbint.a
