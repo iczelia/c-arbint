@@ -293,6 +293,41 @@ static void toom4(lp r, clp a, sz an, clp b, sz bn, int sqr) {
   TMP_FREE;
 }
 
+static double tcost(double n) { return n * log2(n); }
+
+int an_mul_trunc(lp r, clp a, sz an, clp b, sz bn, sz n) {
+  sz rn = an + bn, c, m, k;
+  lp t, ak, bk;
+  TMP_DECL;
+  c = n & (n - 1) ? n / 3 * 2 : n / 4 * 3;
+  if (c < 256) return 0;
+  m = c / 16 * 13;  k = rn - m;
+  if (k <= 0 || an > m || bn > m) return 0;
+  if (tcost((double) c) + (an == bn ? 1 : 1.5) *
+      tcost((double) (2 * k) * 64 / 52) > 0.95 * tcost((double) n)) return 0;
+  TMP_MARK;
+  t = TMP_LIMBS(k);
+  an_mul_wrap(r, m, a, an, b, bn);
+  ak = (lp) a;  bk = (lp) b;
+  if (an < k) {
+    ak = TMP_LIMBS(k);  an_copy(ak, a, an);  an_zero(ak + an, k - an);
+  }
+  if (bn < k) {
+    bk = TMP_LIMBS(k);  an_copy(bk, b, bn);  an_zero(bk + bn, k - bn);
+  }
+  an_mullo(t, ak, bk, k);
+  an_sub_n(r + m, r, t, k);
+  if (an_cmp2(r, an_norm(r, m), r + m, an_norm(r + m, k)) >= 0)
+    an_sub(r, r, m, r + m, k);
+  else {
+    an_sub_1(r + m, r + m, k, 1);
+    an_sub(r, r, m, r + m, k);
+    an_sub_1(r, r, m, 1);
+  }
+  TMP_FREE;
+  return 1;
+}
+
 static void mul_chunks(lp r, clp a, sz an, clp b, sz bn, sz c) {
   lp t;
   sz off, l;

@@ -422,6 +422,8 @@ void an_sqr_ssa(lp r, clp a, sz n);
 void an_mul_wrap_ssa(lp r, sz m, clp a, sz an, clp b, sz bn);
 /*  r = a b mod B^h + 1, h + 1 limbs.  Returns 0 if h does not fit.  */
 int an_mul_fermat(lp r, sz h, clp a, clp b);
+/*  Returns 0 if not used.  */
+int an_mul_trunc(lp r, clp a, sz an, clp b, sz bn, sz n);
 sz an_wrap_size_ssa(sz m);
 sz an_fft_size(sz n);
 
