@@ -572,6 +572,60 @@ static void transform_mul(lp r, clp a, sz an, clp b, sz bn, int sqr) {
   TMP_FREE;
 }
 
+#define FFT256_WRAP_MIN 640
+
+sz an_wrap_size_fft256(sz m) {
+  sz m3, n, c;
+  if (m + 8 < FFT256_WRAP_MIN && (c = an_wrap_size_c(m)) < FFT256_WRAP_MIN)
+    return c;
+  n = tlen(digits(m), &m3);
+  return n / 16 * 13;
+}
+
+void an_mul_wrap_fft256(lp r, sz m, clp a, sz an, clp b, sz bn) {
+  sz n = m / 13 * 16, m3 = n & (n - 1) ? n / 3 : 0, i;
+  int sqr = a == b && an == bn;
+  double * da, * db, * g;
+  u64 * f[3], * D;
+  if (m < FFT256_WRAP_MIN) { an_mul_wrap_c(r, m, a, an, b, bn);  return; }
+  TMP_DECL;
+  TMP_MARK;
+  da = (double *) (void *) TMP_LIMBS(n);
+  db = sqr ? da : (double *) (void *) TMP_LIMBS(n);
+  f[0] = (u64 *) TMP_LIMBS(n);  f[1] = (u64 *) TMP_LIMBS(n);
+  f[2] = (u64 *) TMP_LIMBS(n);
+  g = sqr ? NULL : (double *) (void *) TMP_LIMBS(n);
+  D = (u64 *) TMP_LIMBS(n + 3);
+  to52d(da, a, an, n);
+  if (!sqr) to52d(db, b, bn, n);
+  convolve(f, g, da, db, n, m3, sqr);
+  crt(D, n + 3, f, n);
+  { u64 c[3], cy;
+    sz j;
+    c[0] = D[n];  c[1] = D[n + 1];  c[2] = D[n + 2];
+    D[n] = D[n + 1] = D[n + 2] = 0;
+    for (j = 0, cy = 0; j < 3; j++) {
+      u64 x = D[j] + c[j] + cy;  D[j] = x & M52;  cy = x >> 52;
+    }
+    while (cy) {
+      for (i = 3; cy && i < n; i++) {
+        u64 x = D[i] + cy;  D[i] = x & M52;  cy = x >> 52;
+      }
+      if (cy) {
+        for (i = 0; cy && i < 3; i++) {
+          u64 x = D[i] + cy;  D[i] = x & M52;  cy = x >> 52;
+        }
+      }
+    }
+  }
+  from52(r, D, m);
+  if (r[m - 1] == LMAX) {
+    for (i = 0; i < m && r[i] == LMAX; i++) ;
+    if (i == m) an_zero(r, m);
+  }
+  TMP_FREE;
+}
+
 static sz full_len(sz an, sz bn) {
   sz m3;  return tlen(digits(an) + digits(bn), &m3);
 }
@@ -589,6 +643,7 @@ void an_sqr_fft256(lp r, clp a, sz n) {
 void an_kern_fft256(an_kern * k) {
   if (!(arb_cpu_flags() & CPU_FMA)) return;
   k->mul_big = an_mul_fft256;  k->sqr_big = an_sqr_fft256;
+  k->mul_wrap = an_mul_wrap_fft256;  k->wrap_size = an_wrap_size_fft256;
   k->mulfft = 600;  k->sqrfft = 680;
   k->redc_wrap = 48;  k->div_mu = 2000;  k->div_muh = 1500;
 }

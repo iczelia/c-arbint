@@ -280,6 +280,8 @@ limb an_sub_n_x64c(lp r, clp a, clp b, sz n, limb c);
 void an_sqr_bc_adx(lp r, clp a, sz n);
 void an_mul_fft256(lp r, clp a, sz an, clp b, sz bn);
 void an_sqr_fft256(lp r, clp a, sz n);
+void an_mul_wrap_fft256(lp r, sz m, clp a, sz an, clp b, sz bn);
+sz an_wrap_size_fft256(sz m);
 
 static INLINE void an_copy(lp r, clp a, sz n) {
   if (n == 1) r[0] = a[0];
