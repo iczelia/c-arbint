@@ -20,6 +20,7 @@
 
 #if LB == 64
 
+#define M52 UINT64_C(0xFFFFFFFFFFFFF)
 typedef __m256d V;
 typedef unsigned __int128 u128;
 
@@ -44,6 +45,9 @@ static double * allocd(sz n) {
 
 typedef struct { double * w, * wq, * iw, * iwq;  sz n; } roots;
 
+static roots * RT[3];
+static int rt_lock;
+
 static roots * roots_make(int k, sz n) {
   u64 p = NP[k], w = powmod(NG[k], (p - 1) / n, p), wi = powmod(w, p - 2, p),
     x = 1, y = 1;
@@ -64,6 +68,19 @@ static roots * roots_make(int k, sz n) {
   for (j = 0; j < n; j++) {
     r->wq[j] = r->w[j] / (double) p;  r->iwq[j] = r->iw[j] / (double) p;
   }
+  return r;
+}
+
+static const roots * roots_get(int k, sz n) {
+  roots * r = __atomic_load_n(&RT[k], __ATOMIC_ACQUIRE);
+  if (r && r->n >= n) return r;
+  while (__atomic_exchange_n(&rt_lock, 1, __ATOMIC_ACQUIRE)) ;
+  r = RT[k];
+  if (!r || r->n < n) {
+    r = roots_make(k, MAX(n, (sz) 1 << 12));
+    __atomic_store_n(&RT[k], r, __ATOMIC_RELEASE);
+  }
+  __atomic_store_n(&rt_lock, 0, __ATOMIC_RELEASE);
   return r;
 }
 
@@ -97,6 +114,13 @@ static INLINE V mulws(V x, V w, V wq, const mod * m) {
   V h = _mm256_mul_pd(x, w), l = _mm256_fmsub_pd(x, w, h);
   V q = _mm256_sub_pd(_mm256_fmadd_pd(x, wq, m->cs), m->cs1);
   return _mm256_add_pd(_mm256_fnmadd_pd(q, m->p, h), l);
+}
+
+static INLINE V mulp(V x, V y, const mod * m) {
+  V h = _mm256_mul_pd(x, y), l = _mm256_fmsub_pd(x, y, h);
+  V q = _mm256_sub_pd(_mm256_fmadd_pd(h, m->pinv, m->c), m->c);
+  V r = _mm256_add_pd(_mm256_fnmadd_pd(q, m->p, h), l);
+  return _mm256_blendv_pd(r, _mm256_add_pd(r, m->p2), r);
 }
 
 static INLINE void bf_dif(V * a, V * b, V w, V wq, const mod * m) {
@@ -264,6 +288,36 @@ static void dit(double * x, sz n, const roots * R, const mod * m) {
 
 typedef struct { double * t, * tq, o, oq;  sz m; } roots3;
 
+static roots3 * RT3[3][48];
+
+static const roots3 * roots3_get(int k, sz m) {
+  int lg = __builtin_ctzll((u64) m);
+  roots3 * r = __atomic_load_n(&RT3[k][lg], __ATOMIC_ACQUIRE);
+  if (r) return r;
+  while (__atomic_exchange_n(&rt_lock, 1, __ATOMIC_ACQUIRE)) ;
+  r = RT3[k][lg];
+  if (!r) {
+    u64 p = NP[k], w = powmod(NG[k], (p - 1) / (3 * (u64) m), p),
+    wi = powmod(w, p - 2, p), x = 1, y = 1, o;
+    sz j;
+    r = (roots3 *) malloc(sizeof (roots3));
+    if (!r) arb_fatal("out of memory");
+    r->t = allocd(4 * m);  r->tq = allocd(4 * m);  r->m = m;
+    for (j = 0; j < m; j++) {
+      r->t[j] = (double) x;  r->t[2 * m + j] = (double) y;
+      r->t[m + j] = (double) mulmod(x, x, p);
+      r->t[3 * m + j] = (double) mulmod(y, y, p);
+      x = mulmod(x, w, p);  y = mulmod(y, wi, p);
+    }
+    for (j = 0; j < 4 * m; j++) r->tq[j] = r->t[j] / (double) p;
+    o = powmod(w, (u64) m, p);
+    r->o = (double) o;  r->oq = (double) o / (double) p;
+    __atomic_store_n(&RT3[k][lg], r, __ATOMIC_RELEASE);
+  }
+  __atomic_store_n(&rt_lock, 0, __ATOMIC_RELEASE);
+  return r;
+}
+
 static void r3_fwd(double * x, sz m, const roots3 * R, const mod * mo) {
   V o = BCAST(R->o), oq = BCAST(R->oq), p2 = mo->p2;
   sz j;
@@ -310,5 +364,237 @@ static void inv(double * x, sz n, sz m3, const roots * R, const roots3 * R3,
   dit(x, m3, R, m);  dit(x + m3, m3, R, m);  dit(x + 2 * m3, m3, R, m);
   r3_inv(x, m3, R3, m);
 }
+
+static void load_mod(double * f, const double * d, sz n, const mod * m) {
+  sz i;
+  for (i = 0; i < n; i += 4) ST(f + i, red2(red2(LD(d + i), m->p2), m->p2));
+}
+
+static void pointwise(double * f, const double * g, sz n, const mod * m) {
+  sz i;
+  for (i = 0; i < n; i += 4) ST(f + i, mulp(LD(f + i), LD(g + i), m));
+}
+
+static void scale(double * f, sz n, u64 s, u64 p, const mod * m) {
+  V w = BCAST(s), wq = BCAST((double) s / (double) p);
+  sz i;
+  for (i = 0; i < n; i += 4) {
+    V x = mulws(LD(f + i), w, wq, m), t = _mm256_sub_pd(x, m->p);
+    ST(f + i, _mm256_blendv_pd(t, x, t));
+  }
+}
+
+static INLINE __m256i to_int(V x, V c) {
+  return _mm256_sub_epi64(_mm256_castpd_si256(_mm256_add_pd(x, c)),
+                          _mm256_castpd_si256(c));
+}
+
+#define MUL32 _mm256_mul_epu32
+#define ADD64 _mm256_add_epi64
+#define SET64(x) _mm256_set1_epi64x((long long) (x))
+
+static void scale_garner(double * f0, double * f1, double * f2, sz n, u64 s) {
+  u64 p0 = NP[0], p1 = NP[1], p2 = NP[2];
+  u64 c01 = powmod(p0 % p1, p1 - 2, p1), p0m2 = p0 % p2;
+  u64 c012 = powmod(mulmod(p0 % p2, p1 % p2, p2), p2 - 2, p2);
+  u128 P01 = (u128) p0 * p1;
+  V w = BCAST(s), wq = BCAST((double) s / (double) p2);
+  V vc01 = BCAST(c01), vc01q = BCAST((double) c01 / (double) p1);
+  V vp0 = BCAST(p0m2), vp0q = BCAST((double) p0m2 / (double) p2);
+  V vc012 = BCAST(c012), vc012q = BCAST((double) c012 / (double) p2);
+  V P1 = BCAST(p1), P2 = BCAST(p2), P23 = BCAST(3 * p2);
+  __m256i m26 = SET64((1u << 26) - 1), A0 = SET64(p0 & ((1u << 26) - 1)),
+        A1 = SET64(p0 >> 26);
+  __m256i B0 = SET64((u64) P01 & ((1u << 26) - 1)),
+        B1 = SET64((u64) (P01 >> 26) & ((1u << 26) - 1));
+  __m256i B2 = SET64((u64) (P01 >> 52) & ((1u << 26) - 1)),
+        B3 = SET64((u64) (P01 >> 78));
+  mod m1, m2;
+  sz i;
+  mod_init(&m1, p1);  mod_init(&m2, p2);
+  for (i = 0; i < n; i += 4) {
+    V r0 = LD(f0 + i), r1 = LD(f1 + i), r2, v1, v2, y, t;
+    __m256i R0, v1l, v1h, v2l, v2h, T0, T26, T52, T78, T104;
+    r2 = mulws(LD(f2 + i), w, wq, &m2);
+    t = _mm256_sub_pd(r2, P2);  r2 = _mm256_blendv_pd(t, r2, t);
+    v1 = mulw(_mm256_add_pd(_mm256_sub_pd(r1, r0), P1), vc01, vc01q, &m1);
+    t = _mm256_sub_pd(v1, P1);  v1 = _mm256_blendv_pd(t, v1, t);
+    y = mulw(v1, vp0, vp0q, &m2);
+    v2 = mulw(_mm256_add_pd(_mm256_sub_pd(_mm256_sub_pd(r2, y), r0), P23),
+              vc012, vc012q, &m2);
+    t = _mm256_sub_pd(v2, P2);  v2 = _mm256_blendv_pd(t, v2, t);
+    R0 = to_int(r0, m2.c);
+    v1l = to_int(v1, m2.c);  v1h = _mm256_srli_epi64(v1l, 26);
+    v1l = _mm256_and_si256(v1l, m26);
+    v2l = to_int(v2, m2.c);  v2h = _mm256_srli_epi64(v2l, 26);
+    v2l = _mm256_and_si256(v2l, m26);
+    T0 = ADD64(R0, ADD64(MUL32(v1l, A0), MUL32(v2l, B0)));
+    T26 = ADD64(ADD64(MUL32(v1l, A1), MUL32(v1h, A0)),
+                ADD64(MUL32(v2l, B1), MUL32(v2h, B0)));
+    T52 = ADD64(MUL32(v1h, A1), ADD64(MUL32(v2l, B2), MUL32(v2h, B1)));
+    T78 = ADD64(MUL32(v2l, B3), MUL32(v2h, B2));
+    T104 = MUL32(v2h, B3);
+    _mm256_store_si256((__m256i *) (void *) (f0 + i),
+                       ADD64(T0, _mm256_slli_epi64(
+                                     _mm256_and_si256(T26, m26), 26)));
+    _mm256_store_si256((__m256i *) (void *) (f1 + i),
+                       ADD64(ADD64(_mm256_srli_epi64(T26, 26), T52),
+                             _mm256_slli_epi64(
+                                 _mm256_and_si256(T78, m26), 26)));
+    _mm256_store_si256((__m256i *) (void *) (f2 + i),
+                       ADD64(_mm256_srli_epi64(T78, 26), T104));
+  }
+}
+
+static sz digits(sz n) { return (n * 64 + 51) / 52; }
+
+static void to52d(double * d, clp a, sz an, sz n) {
+  sz nd = digits(an), j = 0, nb = 8 * an;
+  const unsigned char * b = (const unsigned char *) a;
+  if (nb >= 29) {
+    __m256i sh =
+        _mm256_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 6, 7, 8, 9, 10, 11, 12, 13,
+                                  0, 1, 2, 3, 4, 5, 6, 7, 6, 7, 8, 9, 10, 11,
+                                  12, 13);
+    __m256i cnt = _mm256_setr_epi64x(0, 4, 0, 4),
+        mk = _mm256_set1_epi64x((long long) M52);
+    __m256i ex = _mm256_set1_epi64x(0x4330000000000000ll);
+    V c = BCAST(4503599627370496.0);
+    for (; j + 4 <= nd && 26 * (j / 4) + 29 <= nb; j += 4) {
+      const unsigned char * q = b + 26 * (j / 4);
+      __m256i x =
+          _mm256_loadu2_m128i((const __m128i *) (const void *) (q + 13),
+                              (const __m128i *) (const void *) q);
+      x = _mm256_and_si256(_mm256_srlv_epi64(_mm256_shuffle_epi8(x, sh), cnt),
+                           mk);
+      ST(d + j, _mm256_sub_pd(_mm256_castsi256_pd(_mm256_or_si256(x, ex)), c));
+    }
+  }
+  for (; j < nd; j++) {
+    sz bit = 52 * j, k = bit / 64;
+    unsigned s = (unsigned) (bit % 64);
+    u64 v = a[k] >> s;
+    if (s > 12 && k + 1 < an) v |= a[k + 1] << (64 - s);
+    d[j] = (double) (int64_t) (v & M52);
+  }
+  for (; j < n; j++) d[j] = 0;
+}
+
+static void from52(lp r, const u64 * D, sz n) {
+  sz k = 0;
+  for (; k + 13 <= n; k += 13) {
+    const u64 * d = D + k / 13 * 16;
+    lp o = r + k;
+    o[0] = d[0] | d[1] << 52;  o[1] = d[1] >> 12 | d[2] << 40;
+    o[2] = d[2] >> 24 | d[3] << 28;  o[3] = d[3] >> 36 | d[4] << 16;
+    o[4] = d[4] >> 48 | d[5] << 4 | d[6] << 56;  o[5] = d[6] >> 8 | d[7] << 44;
+    o[6] = d[7] >> 20 | d[8] << 32;  o[7] = d[8] >> 32 | d[9] << 20;
+    o[8] = d[9] >> 44 | d[10] << 8 | d[11] << 60;
+    o[9] = d[11] >> 4 | d[12] << 48;
+    o[10] = d[12] >> 16 | d[13] << 36;  o[11] = d[13] >> 28 | d[14] << 24;
+    o[12] = d[14] >> 40 | d[15] << 12;
+  }
+  for (; k < n; k++) {
+    sz bit = 64 * k, j = bit / 52;
+    unsigned o = (unsigned) (bit % 52);
+    u128 w = (u128) D[j] | (u128) D[j + 1] << 52 | (u128) D[j + 2] << 104;
+    r[k] = (u64) (w >> o);
+  }
+}
+
+static void crt(u64 * D, sz nd, u64 * const * f, sz n) {
+  const u64 * f0 = f[0], * f1 = f[1], * f2 = f[2];
+  u64 e1 = 0, e2 = 0, g2 = 0, cy = 0;
+  sz i, e = MIN(n, nd);
+  for (i = 0; i < e; i++) {
+    u64 x = f0[i] + e1 + g2 + cy;
+    D[i] = x & M52;  cy = x >> 52;
+    g2 = e2;  e1 = f1[i];  e2 = f2[i];
+  }
+  for (; i < nd; i++) {
+    u64 x = e1 + g2 + cy;
+    D[i] = x & M52;  cy = x >> 52;
+    g2 = e2;  e1 = e2 = 0;
+  }
+}
+
+static sz tlen(sz nd, sz * m3) {
+  sz n = 64;
+  if (n < nd) n = (sz) 1 << (64 - __builtin_clzll((u64) nd - 1));
+  *m3 = 0;
+  if (n >= 256 && n / 4 * 3 >= nd) { *m3 = n / 4;  n = 3 * *m3; }
+  return n;
+}
+
+static void convolve(u64 * const * f, double * g, const double * da,
+                     const double * db, sz n, sz m3, int sqr) {
+  int k;
+  for (k = 0; k < 3; k++) {
+    const roots * R = roots_get(k, m3 ? m3 : n);
+    const roots3 * R3 = m3 ? roots3_get(k, m3) : NULL;
+    double * F = (double *) (void *) f[k];
+    mod m;
+    u64 p = NP[k];
+    mod_init(&m, p);
+    load_mod(F, da, n, &m);
+    fwd(F, n, m3, R, R3, &m);
+    if (sqr) pointwise(F, F, n, &m);
+    else {
+      load_mod(g, db, n, &m);
+      fwd(g, n, m3, R, R3, &m);
+      pointwise(F, g, n, &m);
+    }
+    inv(F, n, m3, R, R3, &m);
+    if (k < 2) scale(F, n, powmod((u64) n % p, p - 2, p), p, &m);
+    else scale_garner((double *) (void *) f[0], (double *) (void *) f[1], F, n,
+                      powmod((u64) n % p, p - 2, p));
+  }
+}
+
+static void transform_mul(lp r, clp a, sz an, clp b, sz bn, int sqr) {
+  sz na = digits(an), nb = digits(bn), nd = na + nb, m3, n = tlen(nd, &m3),
+   out = digits(an + bn) + 3;
+  double * da, * db, * g;
+  u64 * f[3], * D;
+  TMP_DECL;
+  TMP_MARK;
+  da = (double *) (void *) TMP_LIMBS(n);
+  db = sqr ? da : (double *) (void *) TMP_LIMBS(n);
+  f[0] = (u64 *) TMP_LIMBS(n);  f[1] = (u64 *) TMP_LIMBS(n);
+  f[2] = (u64 *) TMP_LIMBS(n);
+  g = sqr ? NULL : (double *) (void *) TMP_LIMBS(n);
+  D = (u64 *) TMP_LIMBS(out);
+  to52d(da, a, an, n);
+  if (!sqr) to52d(db, b, bn, n);
+  convolve(f, g, da, db, n, m3, sqr);
+  crt(D, out, f, n);
+  from52(r, D, an + bn);
+  TMP_FREE;
+}
+
+static sz full_len(sz an, sz bn) {
+  sz m3;  return tlen(digits(an) + digits(bn), &m3);
+}
+
+void an_mul_fft256(lp r, clp a, sz an, clp b, sz bn) {
+  if (!an_mul_trunc(r, a, an, b, bn, full_len(an, bn)))
+    transform_mul(r, a, an, b, bn, 0);
+}
+
+void an_sqr_fft256(lp r, clp a, sz n) {
+  if (!an_mul_trunc(r, a, n, a, n, full_len(n, n)))
+    transform_mul(r, a, n, a, n, 1);
+}
+
+void an_kern_fft256(an_kern * k) {
+  if (!(arb_cpu_flags() & CPU_FMA)) return;
+  k->mul_big = an_mul_fft256;  k->sqr_big = an_sqr_fft256;
+  k->mulfft = 600;  k->sqrfft = 680;
+  k->redc_wrap = 48;  k->div_mu = 2000;  k->div_muh = 1500;
+}
+
+#else
+
+void an_kern_fft256(an_kern * k) { (void) k; }
 
 #endif

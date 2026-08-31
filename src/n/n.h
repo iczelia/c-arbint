@@ -84,6 +84,7 @@ void an_init(void);
 void an_kern_generic(an_kern * k);
 void an_kern_x64(an_kern * k);
 void an_kern_avx2(an_kern * k);
+void an_kern_fft256(an_kern * k);
 const char * an_kern_name(void);
 
 #define an_add_n(r, a, b, n) an_k.add_n((r), (a), (b), (n))
@@ -277,6 +278,8 @@ limb an_sub_n_x64(lp r, clp a, clp b, sz n);
 limb an_add_n_x64c(lp r, clp a, clp b, sz n, limb c);
 limb an_sub_n_x64c(lp r, clp a, clp b, sz n, limb c);
 void an_sqr_bc_adx(lp r, clp a, sz n);
+void an_mul_fft256(lp r, clp a, sz an, clp b, sz bn);
+void an_sqr_fft256(lp r, clp a, sz n);
 
 static INLINE void an_copy(lp r, clp a, sz n) {
   if (n == 1) r[0] = a[0];

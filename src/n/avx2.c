@@ -373,10 +373,11 @@ void an_kern_avx2(an_kern * k) {
   k->popcount = popcount_avx2;  k->hamdist = hamdist_avx2;
   k->lshift = lshift_avx2;  k->rshift = rshift_avx2;
   k->logic = logic_avx2;  k->copy = copy_avx2;  k->cmp = cmp_avx2;
+  an_kern_fft256(k);
 }
 
 #else
 
-void an_kern_avx2(an_kern * k) { (void) k; }
+void an_kern_avx2(an_kern * k) { an_kern_fft256(k); }
 
 #endif
