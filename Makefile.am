@@ -38,6 +38,12 @@ noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h src/n/n.h src/z/z.
 ##  Kernels for instruction sets beyond the baseline, in libraries so that each has its own flags.
 noinst_LIBRARIES =
 ARB_ISA_OBJS =
+if ARB_AVX512
+noinst_LIBRARIES += libisa_avx512.a
+libisa_avx512_a_SOURCES = src/n/avx512.c
+libisa_avx512_a_CFLAGS = $(AM_CFLAGS) $(ARB_AVX512_CFLAGS)
+ARB_ISA_OBJS += src/n/libisa_avx512_a-avx512.$(OBJEXT)
+endif
 
 if ARB_AVX2
 noinst_LIBRARIES += libisa_avx2.a

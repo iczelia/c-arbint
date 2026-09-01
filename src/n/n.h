@@ -85,6 +85,7 @@ void an_kern_generic(an_kern * k);
 void an_kern_x64(an_kern * k);
 void an_kern_avx2(an_kern * k);
 void an_kern_fft256(an_kern * k);
+void an_kern_avx512(an_kern * k);
 const char * an_kern_name(void);
 
 #define an_add_n(r, a, b, n) an_k.add_n((r), (a), (b), (n))

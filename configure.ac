@@ -58,6 +58,22 @@ AS_IF([test "x$enable_asm" = xno],
   [AC_DEFINE([ARB_NO_ASM], [1], [Define to build the portable kernels only])
    arb_is_x64=no])
 
+ARB_AVX512_CFLAGS=""
+if test "x$arb_is_x64" = xyes; then
+  ARB_CHECK_ISA([AVX-512 IFMA and VBMI2 intrinsics],
+    [-mavx512f -mavx512bw -mavx512vl -mavx512dq -mavx512ifma -mavx512vbmi2 -mbmi2 -madx], [[
+      #include <immintrin.h>
+    ]], [[
+      __m512i a = _mm512_set1_epi64(3);
+      __mmask8 m = _mm512_cmplt_epu64_mask(a, a);
+      a = _mm512_madd52lo_epu64(a, a, a);
+      a = _mm512_shrdv_epi64(a, a, a);
+      return (int) _mm512_reduce_add_epi64(_mm512_maskz_mov_epi64(m, a));
+    ]], [ARB_HAVE_AVX512], [Define if the AVX-512 kernels are built], [ARB_AVX512_CFLAGS])
+fi
+AC_SUBST([ARB_AVX512_CFLAGS])
+AM_CONDITIONAL([ARB_AVX512], [test "x$ARB_AVX512_CFLAGS" != "x"])
+
 ARB_AVX2_CFLAGS=""
 if test "x$arb_is_x64" = xyes; then
   ARB_CHECK_ISA([AVX2 and FMA intrinsics], [-mavx2 -mfma -mbmi2 -madx], [[
@@ -140,6 +156,7 @@ AC_OUTPUT
 
 AC_MSG_NOTICE([
   c-arbint $PACKAGE_VERSION
+  AVX-512 kernels:   ${ARB_AVX512_CFLAGS:+yes}
   x86-64 kernels:    $arb_is_x64
   GNU MP for tests:  $arb_gmp
 ])
