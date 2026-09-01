@@ -185,6 +185,37 @@ static INLINE limb name(lp r, clp a, clp b, sz n) { \
     : "cc", "memory"); \
   return c & 1; \
 }
+#define AORS_FEWC(name, opc) \
+static INLINE limb name(lp r, clp a, clp b, sz n, limb c) { \
+  limb t; \
+  __asm__ volatile( \
+    "bt $0, %[c]\n\t" "mov (%[a]), %[t]\n\t" opc " (%[b]), %[t]\n\t" \
+      "mov %[t], (%[r])\n\t" \
+    "dec %[n]\n\t" "jz 1f\n\t" \
+    "mov 8(%[a]), %[t]\n\t" opc " 8(%[b]), %[t]\n\t" "mov %[t], 8(%[r])\n\t" \
+    "dec %[n]\n\t" "jz 1f\n\t" \
+    "mov 16(%[a]), %[t]\n\t" opc " 16(%[b]), %[t]\n\t" \
+      "mov %[t], 16(%[r])\n\t" \
+    "dec %[n]\n\t" "jz 1f\n\t" \
+    "mov 24(%[a]), %[t]\n\t" opc " 24(%[b]), %[t]\n\t" \
+      "mov %[t], 24(%[r])\n\t" \
+    "dec %[n]\n\t" "jz 1f\n\t" \
+    "mov 32(%[a]), %[t]\n\t" opc " 32(%[b]), %[t]\n\t" \
+      "mov %[t], 32(%[r])\n\t" \
+    "dec %[n]\n\t" "jz 1f\n\t" \
+    "mov 40(%[a]), %[t]\n\t" opc " 40(%[b]), %[t]\n\t" \
+      "mov %[t], 40(%[r])\n\t" \
+    "dec %[n]\n\t" "jz 1f\n\t" \
+    "mov 48(%[a]), %[t]\n\t" opc " 48(%[b]), %[t]\n\t" \
+      "mov %[t], 48(%[r])\n\t" \
+    "dec %[n]\n\t" "jz 1f\n\t" \
+    "mov 56(%[a]), %[t]\n\t" opc " 56(%[b]), %[t]\n\t" "mov %[t], 56(%[r])\n" \
+    "1:\n\t" "sbb %[c], %[c]" \
+    : [t] "=&r" (t), [c] "+r" (c), [n] "+r" (n) \
+    : [r] "r" (r), [a] "r" (a), [b] "r" (b) \
+    : "cc", "memory"); \
+  return c & 1; \
+}
 #else
 #define AORS_FEW(name, op, opc, fb) \
 static INLINE limb name(lp r, clp a, clp b, sz n) { return fb(r, a, b, n); }
@@ -192,6 +223,8 @@ static INLINE limb name(lp r, clp a, clp b, sz n) { return fb(r, a, b, n); }
 AORS_FEW(an_add_n_few, "add", "adc", an_add_n)
 AORS_FEW(an_sub_n_few, "sub", "sbb", an_sub_n)
 #if ARB_X64
+AORS_FEWC(an_add_nc_few, "adc")
+AORS_FEWC(an_sub_nc_few, "sbb")
 #define AORS_N_X64_BODY(op) \
   limb t1, t2, t3 = n >> 3; \
   sz k = n & 3, q = n & 4; \

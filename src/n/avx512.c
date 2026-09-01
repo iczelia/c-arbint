@@ -228,8 +228,67 @@ static limb rshift_512(lp r, clp a, sz n, unsigned s) {
   return out;
 }
 
+#define ADD_N_512_MIN 40
+#define ADD_N_512_APART 24
+
+#define NEAR_ABOVE(r, x) \
+  ((((uintptr_t) (r) - (uintptr_t) (x)) & 4095) - 1 < 128)
+
+static NOINLINE limb add_n_512v(lp r, clp a, clp b, sz n) {
+  const __m512i ones = _mm512_set1_epi64(-1);
+  sz i = (sz) (-(uintptr_t) r & 63) / 8;
+  unsigned c = i ? (unsigned) an_add_nc_few(r, a, b, i, 0) : 0;
+  for (; i + 8 <= n; i += 8) {
+    __m512i x = _mm512_loadu_si512(a + i),
+        s = _mm512_add_epi64(x, _mm512_loadu_si512(b + i));
+    unsigned g = _mm512_cmplt_epu64_mask(s, x),
+           p = _mm512_cmpeq_epi64_mask(s, ones), t;
+    t = p + ((g << 1) | c);
+    c = t >> 8;
+    _mm512_store_si512(r + i,
+                       _mm512_mask_sub_epi64(s, (__mmask8) (t ^ p), s, ones));
+  }
+  if (i < n) c = (unsigned) an_add_nc_few(r + i, a + i, b + i, n - i, c);
+  return c;
+}
+
+static NOINLINE limb sub_n_512v(lp r, clp a, clp b, sz n) {
+  const __m512i ones = _mm512_set1_epi64(-1), zero = _mm512_setzero_si512();
+  sz i = (sz) (-(uintptr_t) r & 63) / 8;
+  unsigned c = i ? (unsigned) an_sub_nc_few(r, a, b, i, 0) : 0;
+  for (; i + 8 <= n; i += 8) {
+    __m512i x = _mm512_loadu_si512(a + i),
+        d = _mm512_sub_epi64(x, _mm512_loadu_si512(b + i));
+    unsigned g = _mm512_cmpgt_epu64_mask(d, x),
+           p = _mm512_cmpeq_epi64_mask(d, zero), t;
+    t = p + ((g << 1) | c);
+    c = t >> 8;
+    _mm512_store_si512(r + i,
+                       _mm512_mask_add_epi64(d, (__mmask8) (t ^ p), d, ones));
+  }
+  if (i < n) c = (unsigned) an_sub_nc_few(r + i, a + i, b + i, n - i, c);
+  return c;
+}
+
+static limb add_n_512(lp r, clp a, clp b, sz n) {
+  if (n - 1 < 7) return an_add_nc_few(r, a, b, n, 0);
+  if (n < (r == a || r == b ? ADD_N_512_MIN : ADD_N_512_APART) ||
+      NEAR_ABOVE(r, a) || NEAR_ABOVE(r, b))
+    return an_add_n_x64(r, a, b, n);
+  return add_n_512v(r, a, b, n);
+}
+
+static limb sub_n_512(lp r, clp a, clp b, sz n) {
+  if (n - 1 < 7) return an_sub_nc_few(r, a, b, n, 0);
+  if (n < (r == a || r == b ? ADD_N_512_MIN : ADD_N_512_APART) ||
+      NEAR_ABOVE(r, a) || NEAR_ABOVE(r, b))
+    return an_sub_n_x64(r, a, b, n);
+  return sub_n_512v(r, a, b, n);
+}
+
 void an_kern_avx512(an_kern * k) {
   k->lshift = lshift_512;  k->rshift = rshift_512;
+  k->add_n = add_n_512;  k->sub_n = sub_n_512;
   k->mul2 = 112;  k->mul3 = 180;  k->mul4 = 500;  k->mulfft = 640;
   k->sqrfft = 800;
   k->sqr2 = 240;  k->sqr3 = 300;  k->sqr4 = 600;
