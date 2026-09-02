@@ -286,7 +286,82 @@ static limb sub_n_512(lp r, clp a, clp b, sz n) {
   return sub_n_512v(r, a, b, n);
 }
 
+static INLINE sz popc_s(limb x) { return (sz) __builtin_popcountll(x); }
+#define VPOPC(name, args, ld, ldm, sc) \
+__attribute__((__target__("avx512vpopcntdq"))) static sz name args { \
+  __m512i s0 = _mm512_setzero_si512(), s1 = s0, s2 = s0, s3 = s0; \
+  sz i = 0; \
+  if (n <= 8) { \
+    sz c0 = 0, c1 = 0; \
+    switch (n) { \
+    case 8: c1 += popc_s(sc(7));  /*  Fall through.  */ \
+    case 7: c0 += popc_s(sc(6));  /*  Fall through.  */ \
+    case 6: c1 += popc_s(sc(5));  /*  Fall through.  */ \
+    case 5: c0 += popc_s(sc(4));  /*  Fall through.  */ \
+    case 4: c1 += popc_s(sc(3));  /*  Fall through.  */ \
+    case 3: c0 += popc_s(sc(2));  /*  Fall through.  */ \
+    case 2: c1 += popc_s(sc(1));  /*  Fall through.  */ \
+    case 1: c0 += popc_s(sc(0));  /*  Fall through.  */ \
+    default: break; \
+    } \
+    return c0 + c1; \
+  } \
+  if (n <= 16) { \
+    s0 = _mm512_add_epi64(_mm512_popcnt_epi64(ld(0)), \
+                          _mm512_popcnt_epi64(ldm(8, (1u << (n - 8)) - 1))); \
+    return (sz) _mm512_reduce_add_epi64(s0); \
+  } \
+  if (n <= 24) { \
+    s0 = _mm512_add_epi64(_mm512_popcnt_epi64(ld(0)), \
+                          _mm512_popcnt_epi64(ld(8))); \
+    s0 = _mm512_add_epi64(s0, \
+                          _mm512_popcnt_epi64(ldm(16, (1u << (n - 16)) - 1))); \
+    return (sz) _mm512_reduce_add_epi64(s0); \
+  } \
+  if (n <= 32) { \
+    s0 = _mm512_add_epi64(_mm512_popcnt_epi64(ld(0)), \
+                          _mm512_popcnt_epi64(ld(8))); \
+    s1 = _mm512_add_epi64(_mm512_popcnt_epi64(ld(16)), \
+                          _mm512_popcnt_epi64(ldm(24, (1u << (n - 24)) - 1))); \
+    return (sz) _mm512_reduce_add_epi64(_mm512_add_epi64(s0, s1)); \
+  } \
+  for (; i + 32 <= n; i += 32) { \
+    s0 = _mm512_add_epi64(s0, _mm512_popcnt_epi64(ld(i))); \
+    s1 = _mm512_add_epi64(s1, _mm512_popcnt_epi64(ld(i + 8))); \
+    s2 = _mm512_add_epi64(s2, _mm512_popcnt_epi64(ld(i + 16))); \
+    s3 = _mm512_add_epi64(s3, _mm512_popcnt_epi64(ld(i + 24))); \
+  } \
+  for (; i + 8 <= n; i += 8) \
+    s0 = _mm512_add_epi64(s0, _mm512_popcnt_epi64(ld(i))); \
+  if (i < n) \
+    s1 = _mm512_add_epi64(s1, \
+                          _mm512_popcnt_epi64(ldm(i, (1u << (n - i)) - 1))); \
+  s0 = _mm512_add_epi64(_mm512_add_epi64(s0, s1), _mm512_add_epi64(s2, s3)); \
+  return (sz) _mm512_reduce_add_epi64(s0); \
+}
+#define LD_A(i) _mm512_loadu_si512(a + (i))
+#define LD_AB(i) \
+  _mm512_xor_si512(_mm512_loadu_si512(a + (i)), _mm512_loadu_si512(b + (i)))
+#define LDM_A(i, m) _mm512_maskz_loadu_epi64((__mmask8) (m), a + (i))
+#define LDM_AB(i, m) \
+  _mm512_xor_si512(LDM_A(i, m), \
+                   _mm512_maskz_loadu_epi64((__mmask8) (m), b + (i)))
+#define SC_A(i) a[i]
+#define SC_AB(i) (a[i] ^ b[i])
+VPOPC(popcount_512, (clp a, sz n), LD_A, LDM_A, SC_A)
+VPOPC(hamdist_512, (clp a, clp b, sz n), LD_AB, LDM_AB, SC_AB)
+#undef SC_AB
+#undef SC_A
+#undef LDM_AB
+#undef LDM_A
+#undef LD_AB
+#undef LD_A
+#undef VPOPC
+
 void an_kern_avx512(an_kern * k) {
+  if (arb_cpu_flags() & CPU_VPOPCNT) {
+    k->popcount = popcount_512;  k->hamdist = hamdist_512;
+  }
   k->lshift = lshift_512;  k->rshift = rshift_512;
   k->add_n = add_n_512;  k->sub_n = sub_n_512;
   k->mul2 = 112;  k->mul3 = 180;  k->mul4 = 500;  k->mulfft = 640;
