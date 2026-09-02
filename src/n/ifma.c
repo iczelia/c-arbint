@@ -142,6 +142,65 @@ static void mul52(u64 * D, const u64 * A, sz na, const u64 * B, sz nb) {
   fixup(D, k, over);
 }
 
+static INLINE __mmask8 above(sz p, sz j) {
+  sd s = (sd) (2 * j) - (sd) p + 1;
+  if (s <= 0) return 0xFF;
+  if (s >= 8) return 0;
+  return (__mmask8) (0xFF << s);
+}
+
+static void sqr52(u64 * D, const u64 * A, sz na) {
+  sz nd = 2 * na, k, j;
+  V hp = _mm512_setzero_si512(), cp = hp, over = hp;
+  for (k = 0; k < nd; k += 32) {
+    V l0 = _mm512_setzero_si512(), l1 = l0, l2 = l0, l3 = l0;
+    V h0 = l0, h1 = l0, h2 = l0, h3 = l0;
+    sz j0 = k + 1 > na ? k + 1 - na : 0, j1 = MIN(na, (k + 32) / 2),
+   jf = MIN(j1, (k + 1) / 2);
+    const u64 * w = A + k - j0;
+    for (j = j0; j < jf; j++, w--) {
+      V b = _mm512_set1_epi64((long long) A[j]);
+      V x0 = _mm512_loadu_si512(w), x1 = _mm512_loadu_si512(w + 8);
+      V x2 = _mm512_loadu_si512(w + 16), x3 = _mm512_loadu_si512(w + 24);
+      l0 = _mm512_madd52lo_epu64(l0, x0, b);
+      h0 = _mm512_madd52hi_epu64(h0, x0, b);
+      l1 = _mm512_madd52lo_epu64(l1, x1, b);
+      h1 = _mm512_madd52hi_epu64(h1, x1, b);
+      l2 = _mm512_madd52lo_epu64(l2, x2, b);
+      h2 = _mm512_madd52hi_epu64(h2, x2, b);
+      l3 = _mm512_madd52lo_epu64(l3, x3, b);
+      h3 = _mm512_madd52hi_epu64(h3, x3, b);
+    }
+    for (j = MAX(j0, jf); j < j1; j++, w--) {
+      V b = _mm512_set1_epi64((long long) A[j]);
+      __mmask8 m0 = above(k, j), m1 = above(k + 8, j), m2 = above(k + 16, j),
+         m3 = above(k + 24, j);
+      V x0 = _mm512_loadu_si512(w), x1 = _mm512_loadu_si512(w + 8);
+      V x2 = _mm512_loadu_si512(w + 16), x3 = _mm512_loadu_si512(w + 24);
+      l0 = _mm512_mask_madd52lo_epu64(l0, m0, x0, b);
+      h0 = _mm512_mask_madd52hi_epu64(h0, m0, x0, b);
+      l1 = _mm512_mask_madd52lo_epu64(l1, m1, x1, b);
+      h1 = _mm512_mask_madd52hi_epu64(h1, m1, x1, b);
+      l2 = _mm512_mask_madd52lo_epu64(l2, m2, x2, b);
+      h2 = _mm512_mask_madd52hi_epu64(h2, m2, x2, b);
+      l3 = _mm512_mask_madd52lo_epu64(l3, m3, x3, b);
+      h3 = _mm512_mask_madd52hi_epu64(h3, m3, x3, b);
+    }
+#define DIAG(l, h, off) do { \
+      V x_ = _mm512_maskz_expandloadu_epi64(0x55, A + (k + (off)) / 2); \
+      l = _mm512_add_epi64(l, l);  h = _mm512_add_epi64(h, h); \
+      l = _mm512_madd52lo_epu64(l, x_, x_); \
+      h = _mm512_madd52hi_epu64(h, x_, x_); } while (0)
+    DIAG(l0, h0, 0);  DIAG(l1, h1, 8);  DIAG(l2, h2, 16);  DIAG(l3, h3, 24);
+#undef DIAG
+    _mm512_storeu_si512(D + k, norm(l0, h0, &hp, &cp, &over));
+    _mm512_storeu_si512(D + k + 8, norm(l1, h1, &hp, &cp, &over));
+    _mm512_storeu_si512(D + k + 16, norm(l2, h2, &hp, &cp, &over));
+    _mm512_storeu_si512(D + k + 24, norm(l3, h3, &hp, &cp, &over));
+  }
+  fixup(D, k, over);
+}
+
 static sz digits(sz n) { return (n * 64 + 51) / 52; }
 
 static u64 * pad52(clp a, sz n, sz * nd) {
@@ -172,6 +231,23 @@ void an_mul_bc_ifma(lp r, clp a, sz an, clp b, sz bn) {
   _mm512_storeu_si512(D + nd - 8, _mm512_setzero_si512());
   mul52(D, A, na, B, nb);
   an_from52(r, D, an + bn);
+  TMP_FREE;
+}
+
+void an_sqr_bc_ifma(lp r, clp a, sz n) {
+  sz na, nd;
+  u64 * A, * D;
+  TMP_DECL;
+  TMP_MARK;
+  A = pad52(a, n, &na);
+  nd = ((2 * na + 31) & ~(sz) 31) + 32;
+  D = (u64 *) TMP_LIMBS(nd);
+  _mm512_storeu_si512(D + nd - 32, _mm512_setzero_si512());
+  _mm512_storeu_si512(D + nd - 24, _mm512_setzero_si512());
+  _mm512_storeu_si512(D + nd - 16, _mm512_setzero_si512());
+  _mm512_storeu_si512(D + nd - 8, _mm512_setzero_si512());
+  sqr52(D, A, na);
+  an_from52(r, D, 2 * n);
   TMP_FREE;
 }
 
