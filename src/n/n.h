@@ -312,6 +312,7 @@ limb an_sub_n_x64(lp r, clp a, clp b, sz n);
 limb an_add_n_x64c(lp r, clp a, clp b, sz n, limb c);
 limb an_sub_n_x64c(lp r, clp a, clp b, sz n, limb c);
 void an_sqr_bc_adx(lp r, clp a, sz n);
+void an_mul_bc_ifma(lp r, clp a, sz an, clp b, sz bn);
 void an_mul_fft256(lp r, clp a, sz an, clp b, sz bn);
 void an_sqr_fft256(lp r, clp a, sz n);
 void an_mul_wrap_fft256(lp r, sz m, clp a, sz an, clp b, sz bn);

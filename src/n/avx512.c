@@ -286,6 +286,13 @@ static limb sub_n_512(lp r, clp a, clp b, sz n) {
   return sub_n_512v(r, a, b, n);
 }
 
+#define IFMA_MUL_MIN 17
+
+static void mul_bc_512(lp r, clp a, sz an, clp b, sz bn) {
+  if (bn < IFMA_MUL_MIN || an < IFMA_MUL_MIN) an_mul_bc_adx(r, a, an, b, bn);
+  else an_mul_bc_ifma(r, a, an, b, bn);
+}
+
 static INLINE sz popc_s(limb x) { return (sz) __builtin_popcountll(x); }
 #define VPOPC(name, args, ld, ldm, sc) \
 __attribute__((__target__("avx512vpopcntdq"))) static sz name args { \
@@ -362,6 +369,7 @@ void an_kern_avx512(an_kern * k) {
   if (arb_cpu_flags() & CPU_VPOPCNT) {
     k->popcount = popcount_512;  k->hamdist = hamdist_512;
   }
+  k->mul_bc = mul_bc_512;
   k->lshift = lshift_512;  k->rshift = rshift_512;
   k->add_n = add_n_512;  k->sub_n = sub_n_512;
   k->mul2 = 112;  k->mul3 = 180;  k->mul4 = 500;  k->mulfft = 640;
