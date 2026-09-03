@@ -251,4 +251,158 @@ void an_sqr_bc_ifma(lp r, clp a, sz n) {
   TMP_FREE;
 }
 
+#define V16(X) \
+  X(0) X(1) X(2) X(3) X(4) X(5) X(6) X(7) X(8) X(9) X(10) X(11) X(12) X(13) \
+  X(14) X(15)
+static INLINE void amm52(u64 * x, const u64 * t, const u64 * m, sz K, u64 k0,
+                         sz k, const int nv) {
+  V ra[16], rm[16], av[16], mv[16], cv[16], z = _mm512_setzero_si512(),
+  mk = _mm512_set1_epi64((long long) M52);
+  u64 m0 = m[0] << 12, m1 = m[8], x0 = x[0];
+  sz n = k + (t != NULL), j, i, tl, l;
+#define LOAD(v) \
+  if (v < nv) { av[v] = _mm512_load_si512(x + 8 * v); \
+               mv[v] = _mm512_load_si512(m + 8 * v); }
+#define ZERO(v) if (v < nv) ra[v] = rm[v] = z;
+#define LO(v) \
+  if (v < nv) { ra[v] = _mm512_madd52lo_epu64(ra[v], av[v], bv); \
+               rm[v] = _mm512_madd52lo_epu64(rm[v], mv[v], qv); }
+#define DOWN(v) if (v + 1 < nv) { ra[v] = ra[v + 1];  rm[v] = rm[v + 1]; }
+#define HI(v) \
+  if (v < nv) { ra[v] = _mm512_madd52hi_epu64(ra[v], av[v], bv); \
+               rm[v] = _mm512_madd52hi_epu64(rm[v], mv[v], qv); }
+#define SUM(v) if (v < nv) { ra[v] = _mm512_add_epi64(ra[v], rm[v]); \
+    if (!v) ra[0] = _mm512_mask_set1_epi64(ra[0], 1, (long long) acc); \
+    cv[v] = _mm512_srli_epi64(ra[v], 52); }
+#define NORM(v) \
+  if (v < nv) { av[v] = _mm512_add_epi64(_mm512_and_si512(ra[v], mk), \
+      v ? cv[v ? v - 1 : 0] : _mm512_alignr_epi64(cv[nv - 1], z, 7)); \
+    over = _mm512_or_si512(over, av[v]); \
+    _mm512_store_si512(x + 8 * v, av[v]); }
+  V16(LOAD)
+  for (j = 0; j < n; j++) {
+    const u64 * y = j < k ? x : t;
+    u64 acc = 0, yn = j < k ? x0 : t[0];
+    V over = z;
+    V16(ZERO)
+    tl = 0;  l = 0;
+    for (i = 0; i < K; i++) {
+      u64 yi = yn, s = acc + ((x0 * yi) & M52), q = (s * k0) & M52, h, lo, up;
+      V bv = _mm512_set1_epi64((long long) yi),
+  qv = _mm512_set1_epi64((long long) q), ta, tm;
+      if (++tl == (sz) nv) { tl = 0;  l++; }
+      yn = y[8 * tl + l];
+      up = (u64) _mm_cvtsi128_si64(_mm512_castsi512_si128(rm[1]));
+      V16(LO)
+      ta = ra[0];  tm = rm[0];
+      V16(DOWN)
+      ra[nv - 1] = _mm512_alignr_epi64(z, ta, 1);
+      rm[nv - 1] = _mm512_alignr_epi64(z, tm, 1);
+      V16(HI)
+      UMUL(h, lo, m0, q);  (void) lo;
+      acc = ((s + M52) >> 52) +
+          (u64) _mm_cvtsi128_si64(_mm512_castsi512_si128(ra[0])) + up +
+              ((m1 * q) & M52) + h;
+    }
+    V16(SUM)
+    V16(NORM)
+    x0 = acc & M52;
+    if (UNLIKELY(_mm512_test_epi64_mask(over,
+                                        _mm512_set1_epi64((long long) ~M52)))) {
+      u64 c = 0;
+      Fi(8 * (sz) nv,
+        u64 * p = x + 8 * (i % (sz) nv) + i / (sz) nv;  u64 w = *p + c;
+        *p = w & M52;  c = w >> 52);
+      V16(LOAD)
+    }
+  }
+#undef LOAD
+#undef ZERO
+#undef LO
+#undef DOWN
+#undef HI
+#undef SUM
+#undef NORM
+}
+
+#define POWM52_MIN 8
+#define POWM52_NV 16
+typedef char powm52_two_vectors[64 * POWM52_MIN + 2 > 52 * 8 ? 1 : -1];
+typedef void (* amm52_fn)(u64 * x, const u64 * t, const u64 * m, sz K, u64 k0,
+                          sz k);
+#define AMM52(n) \
+  static NOINLINE void amm52_##n(u64 * x, const u64 * t, const u64 * m, sz K, \
+                                 u64 k0, sz k) { \
+    amm52(x, t, m, K, k0, k, n); }
+AMM52(2) AMM52(3) AMM52(4) AMM52(5) AMM52(6) AMM52(7)
+AMM52(8) AMM52(9) AMM52(10) AMM52(11) AMM52(12) AMM52(13) AMM52(14) AMM52(15)
+AMM52(16)
+#undef AMM52
+static const amm52_fn amm52_tab[POWM52_NV + 1] = {
+  NULL, NULL, amm52_2, amm52_3, amm52_4, amm52_5, amm52_6, amm52_7, amm52_8,
+  amm52_9, amm52_10, amm52_11, amm52_12, amm52_13, amm52_14, amm52_15, amm52_16
+};
+
+static void tr52(u64 * d, u64 * x, sz nv, int out) {
+  sz i;
+  Fi(8 * nv,
+    u64 * p = d + 8 * (i % nv) + i / nv;  if (out) x[i] = *p;  else *p = x[i]);
+}
+
+void an_powm_odd_ifma(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn) {
+  sz K = (64 * mn + 2 + 51) / 52, nv = (K + 7) / 8, dn, sh, w0, tsz, sq, i;
+  u64 ebits, k0, * M, * tab, * x, * T, pos;
+  int w, first = 1;
+  amm52_fn amm;
+  lp num, q, rem;
+  TMP_DECL;
+  if (mn < POWM52_MIN || nv > POWM52_NV) {
+    an_powm_odd_c(r, b, bn, e, en, m, mn);  return;
+  }
+  TMP_MARK;
+  amm = amm52_tab[nv];
+  dn = MAX(8 * nv, (mn + 12) / 13 * 16);
+  ebits = (u64) en * LB - (u64) arb_clz(e[en - 1]);
+  w = an_win_bits(ebits);
+  tsz = (sz) 1 << (w - 1);
+  k0 = (0 - arb_binv(m[0])) & M52;
+  M = (u64 *) TMP_LIMBS(dn);  x = (u64 *) TMP_LIMBS(dn);
+  tab = (u64 *) TMP_LIMBS(tsz * dn);
+  T = (u64 *) TMP_LIMBS(dn);
+  an_zero((lp) T, dn);  an_to52(T, m, mn);  tr52(M, T, nv, 0);
+  sh = 52 * K;  w0 = sh / 64;
+  num = TMP_LIMBS(w0 + bn + 1);  q = TMP_LIMBS(w0 + bn + 2 - mn);
+  rem = TMP_LIMBS(mn);
+  an_zero(num, w0);
+  if (sh % 64) num[w0 + bn] = an_lshift(num + w0, b, bn, (unsigned) (sh % 64));
+  else { an_copy(num + w0, b, bn);  num[w0 + bn] = 0; }
+  an_tdiv_qr(q, rem, num, w0 + bn + 1, m, mn);
+  an_zero((lp) T, dn);  an_to52(T, rem, mn);  tr52(tab, T, nv, 0);
+  if (tsz > 1) {
+    an_copy((lp) x, (clp) tab, dn);
+    amm(x, NULL, M, K, k0, 1);
+    for (i = 1; i < tsz; i++) {
+      an_copy((lp) (tab + i * dn), (clp) (tab + (i - 1) * dn), dn);
+      amm(tab + i * dn, x, M, K, k0, 0);
+    }
+  }
+  for (pos = ebits, sq = 0; pos > 0;) {
+    int k = (int) MIN((u64) w, pos), t;
+    limb v;
+    if (!an_ebits(e, en, pos - 1, 1)) { sq++;  pos--;  continue; }
+    v = an_ebits(e, en, pos - (u64) k, k);
+    t = arb_ctz(v);
+    v >>= t;  k -= t;
+    if (first) { an_copy((lp) x, (clp) (tab + (v >> 1) * dn), dn);  first = 0; }
+    else { amm(x, tab + (v >> 1) * dn, M, K, k0, sq + (sz) k);  sq = 0; }
+    pos -= (u64) k;
+  }
+  an_zero((lp) tab, dn);  tab[0] = 1;
+  amm(x, tab, M, K, k0, sq);
+  an_zero((lp) T, dn);  tr52(x, T, nv, 1);
+  an_from52(r, T, mn);
+  if (an_cmp(r, m, mn) >= 0) an_sub_n(r, r, m, mn);
+  TMP_FREE;
+}
+
 #endif

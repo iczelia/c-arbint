@@ -562,6 +562,7 @@ sz an_sizeinbase(clp a, sz n, int base);
 /*  b < m.  */
 void an_powm(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn);
 void an_powm_odd_c(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn);
+void an_powm_odd_ifma(lp r, clp b, sz bn, clp e, sz en, clp m, sz mn);
 static INLINE int an_win_bits(u64 ebits) {
   static const u64 lim[] = { 7, 25, 81, 241, 673, 1793, 4609 };
   int w = 1;
