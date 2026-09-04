@@ -40,9 +40,10 @@ noinst_LIBRARIES =
 ARB_ISA_OBJS =
 if ARB_AVX512
 noinst_LIBRARIES += libisa_avx512.a
-libisa_avx512_a_SOURCES = src/n/avx512.c src/n/ifma.c
+libisa_avx512_a_SOURCES = src/n/avx512.c src/n/ifma.c src/n/fft512.c
 libisa_avx512_a_CFLAGS = $(AM_CFLAGS) $(ARB_AVX512_CFLAGS)
-ARB_ISA_OBJS += src/n/libisa_avx512_a-avx512.$(OBJEXT) src/n/libisa_avx512_a-ifma.$(OBJEXT)
+ARB_ISA_OBJS += src/n/libisa_avx512_a-avx512.$(OBJEXT) src/n/libisa_avx512_a-ifma.$(OBJEXT) \
+  src/n/libisa_avx512_a-fft512.$(OBJEXT)
 endif
 
 if ARB_AVX2
