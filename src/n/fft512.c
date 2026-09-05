@@ -39,6 +39,9 @@ static u64 shoup(u64 w, u64 p) { return (u64) (((u128) w << 52) / p); }
 
 typedef struct { u64 * w, * wp, * iw, * iwp;  sz n; } roots;
 
+static roots * RT[3];
+static int rt_lock;
+
 static u64 * alloc64(sz n) {
   void * p = NULL;
   if (posix_memalign(&p, 64, n * sizeof (u64))) arb_fatal("out of memory");
@@ -67,6 +70,19 @@ static roots * roots_make(int k, sz n) {
     r->wp[j] = shoup(r->w[j], p);  r->iwp[j] = shoup(r->iw[j], p);
   }
   r->wp[0] = r->iwp[0] = 0;
+  return r;
+}
+
+static const roots * roots_get(int k, sz n) {
+  roots * r = __atomic_load_n(&RT[k], __ATOMIC_ACQUIRE);
+  if (r && r->n >= n) return r;
+  while (__atomic_exchange_n(&rt_lock, 1, __ATOMIC_ACQUIRE)) ;
+  r = RT[k];
+  if (!r || r->n < n) {
+    r = roots_make(k, MAX(n, (sz) 1 << 12));
+    __atomic_store_n(&RT[k], r, __ATOMIC_RELEASE);
+  }
+  __atomic_store_n(&rt_lock, 0, __ATOMIC_RELEASE);
   return r;
 }
 
@@ -323,6 +339,34 @@ static void dit(u64 * x, sz n, const roots * R, const mod * m) {
 
 typedef struct { u64 * t, * tp, o, op;  sz m; } roots3;
 
+static roots3 * RT3[3][48];
+
+static const roots3 * roots3_get(int k, sz m) {
+  int lg = __builtin_ctzll((u64) m);
+  roots3 * r = __atomic_load_n(&RT3[k][lg], __ATOMIC_ACQUIRE);
+  if (r) return r;
+  while (__atomic_exchange_n(&rt_lock, 1, __ATOMIC_ACQUIRE)) ;
+  r = RT3[k][lg];
+  if (!r) {
+    u64 p = NP[k], w = powmod(NG[k], (p - 1) / (3 * (u64) m), p),
+    wi = powmod(w, p - 2, p), x = 1, y = 1;
+    sz j;
+    r = (roots3 *) malloc(sizeof (roots3));
+    if (!r) arb_fatal("out of memory");
+    r->t = alloc64(4 * m);  r->tp = alloc64(4 * m);  r->m = m;
+    for (j = 0; j < m; j++) {
+      r->t[j] = x;  r->t[2 * m + j] = y;
+      r->t[m + j] = mulmod(x, x, p);  r->t[3 * m + j] = mulmod(y, y, p);
+      x = mulmod(x, w, p);  y = mulmod(y, wi, p);
+    }
+    for (j = 0; j < 4 * m; j++) r->tp[j] = shoup(r->t[j], p);
+    r->o = powmod(w, (u64) m, p);  r->op = shoup(r->o, p);
+    __atomic_store_n(&RT3[k][lg], r, __ATOMIC_RELEASE);
+  }
+  __atomic_store_n(&rt_lock, 0, __ATOMIC_RELEASE);
+  return r;
+}
+
 #define LD(p) _mm512_load_si512(p)
 #define ST(p, v) _mm512_store_si512((p), (v))
 
@@ -391,7 +435,163 @@ static void mod_init(mod * m, u64 p) {
   m->np = BCAST(((u64) 1 << 52) - p);
 }
 
+static u64 pinv52(u64 p) {
+  u64 x = p;
+  int i;
+  for (i = 0; i < 6; i++) x *= 2 - p * x;
+  return (-x) & M52;
+}
+
+static void pointwise(u64 * f, const u64 * g, sz n, u64 p, const mod * m) {
+  V pi = BCAST(pinv52(p)), one = BCAST(1);
+  sz i;
+  for (i = 0; i < n; i += 8) {
+    V a = _mm512_load_si512(f + i), b = _mm512_load_si512(g + i);
+    V lo = _mm512_madd52lo_epu64(m->z, a, b),
+  hi = _mm512_madd52hi_epu64(m->z, a, b);
+    V q = _mm512_madd52lo_epu64(m->z, lo, pi);
+    hi = _mm512_madd52hi_epu64(hi, q, m->p);
+    hi = _mm512_mask_add_epi64(hi, _mm512_test_epi64_mask(lo, lo), hi, one);
+    _mm512_store_si512(f + i, hi);
+  }
+}
+
+static void scale(u64 * f, sz n, u64 s, u64 p, const mod * m) {
+  V w = BCAST(s), wp = BCAST(shoup(s, p));
+  sz i;
+  for (i = 0; i < n; i += 8) {
+    V x = mulw(_mm512_load_si512(f + i), w, wp, m);
+    _mm512_store_si512(f + i, _mm512_min_epu64(x, _mm512_sub_epi64(x, m->p)));
+  }
+}
+
+static void crt(u64 * D, sz nd, u64 * const * f, sz n) {
+  u64 p0 = NP[0], p1 = NP[1], p2 = NP[2];
+  u64 c01 = powmod(p0 % p1, p1 - 2, p1), p0m2 = p0 % p2;
+  u64 c012 = powmod(mulmod(p0 % p2, p1 % p2, p2), p2 - 2, p2);
+  u128 P01 = (u128) p0 * p1;
+  V vp0 = BCAST(p0), vp1 = BCAST(p1), vp2 = BCAST(p2), v2p2 = BCAST(2 * p2);
+  V q0 = BCAST((u64) P01 & M52), q1 = BCAST((u64) (P01 >> 52));
+  V wc01 = BCAST(c01), wc01p = BCAST(shoup(c01, p1));
+  V wp0 = BCAST(p0m2), wp0p = BCAST(shoup(p0m2, p2));
+  V wc012 = BCAST(c012), wc012p = BCAST(shoup(c012, p2));
+  V m52 = BCAST(M52), z = _mm512_setzero_si512();
+  V h1p = z, h2p = z, cp = z, over = z;
+  mod m1, m2;
+  sz i;
+  mod_init(&m1, p1);  mod_init(&m2, p2);
+  for (i = 0; i < nd; i += 8) {
+    V r0 = z, r1 = z, r2 = z, v1, v2, y, t, l1, h1, h2, o, c;
+    if (i < n) {
+      r0 = _mm512_load_si512(f[0] + i);  r1 = _mm512_load_si512(f[1] + i);
+      r2 = _mm512_load_si512(f[2] + i);
+    }
+    t = _mm512_sub_epi64(_mm512_add_epi64(r1, vp1),
+                         _mm512_min_epu64(r0, _mm512_sub_epi64(r0, vp1)));
+    v1 = mulw(t, wc01, wc01p, &m1);
+    v1 = _mm512_min_epu64(v1, _mm512_sub_epi64(v1, vp1));
+    y = mulw(v1, wp0, wp0p, &m2);
+    y = _mm512_add_epi64(y, _mm512_min_epu64(r0, _mm512_sub_epi64(r0, vp2)));
+    y = _mm512_min_epu64(y, _mm512_sub_epi64(y, v2p2));
+    t = _mm512_sub_epi64(_mm512_add_epi64(r2, v2p2), y);
+    v2 = mulw(t, wc012, wc012p, &m2);
+    v2 = _mm512_min_epu64(v2, _mm512_sub_epi64(v2, vp2));
+    l1 = _mm512_madd52lo_epu64(r0, v1, vp0);
+    h1 = _mm512_madd52hi_epu64(z, v1, vp0);
+    l1 = _mm512_madd52lo_epu64(l1, v2, q0);
+    h1 = _mm512_madd52hi_epu64(h1, v2, q0);
+    h1 = _mm512_madd52lo_epu64(h1, v2, q1);
+    h2 = _mm512_madd52hi_epu64(z, v2, q1);
+    o = _mm512_add_epi64(l1, _mm512_alignr_epi64(h1, h1p, 7));
+    o = _mm512_add_epi64(o, _mm512_alignr_epi64(h2, h2p, 6));
+    h1p = h1;  h2p = h2;
+    c = _mm512_srli_epi64(o, 52);
+    o = _mm512_add_epi64(_mm512_and_si512(o, m52),
+                         _mm512_alignr_epi64(c, cp, 7));
+    cp = c;
+    over = _mm512_or_si512(over, o);
+    _mm512_store_si512(D + i, o);
+  }
+  if (_mm512_test_epi64_mask(over, BCAST(~M52))) {
+    u64 cy = 0;
+    Fi(nd, u64 x = D[i] + cy;  D[i] = x & M52;  cy = x >> 52);
+  }
+  (void) vp2;
+}
+
 void an_to52(u64 * d, clp a, sz n);
 void an_from52(lp r, const u64 * d, sz n);
+
+static sz digits(sz n) { return (n * 64 + 51) / 52; }
+
+static void to52_pad(u64 * d, clp a, sz an, sz t) {
+  sz w = (an + 12) / 13 * 16;
+  an_to52(d, a, an);
+  memset(d + w, 0, (t - w) * sizeof (u64));
+}
+
+static sz tlen(sz nd, sz * m3) {
+  sz n = 64;
+  if (n < nd) n = (sz) 1 << (64 - __builtin_clzll((u64) nd - 1));
+  *m3 = 0;
+  if (n >= 256 && n / 4 * 3 >= nd) { *m3 = n / 4;  n = 3 * *m3; }
+  return n;
+}
+
+static void convolve(u64 * const * f, u64 * g, const u64 * da, const u64 * db,
+                     sz n, sz m3, int sqr) {
+  sz k;
+  for (k = 0; k < 3; k++) {
+    const roots * R = roots_get((int) k, m3 ? m3 : n);
+    const roots3 * R3 = m3 ? roots3_get((int) k, m3) : NULL;
+    mod m;
+    u64 p = NP[k], s;
+    mod_init(&m, p);
+    fwd(f[k], da, n, m3, R, R3, &m);
+    if (sqr) pointwise(f[k], f[k], n, p, &m);
+    else {
+      fwd(g, db, n, m3, R, R3, &m);
+      pointwise(f[k], g, n, p, &m);
+    }
+    inv(f[k], n, m3, R, R3, &m);
+    s = mulmod(powmod((u64) n % p, p - 2, p), ((u64) 1 << 52) % p, p);
+    scale(f[k], n, s, p, &m);
+  }
+}
+
+static void transform_mul(lp r, clp a, sz an, clp b, sz bn, int sqr) {
+  sz na = digits(an), nb = digits(bn), nd = na + nb, m3, n = tlen(nd, &m3), out;
+  u64 * da, * db, * f[3], * g, * D;
+  TMP_DECL;
+  out = ((nd + 15) & ~(sz) 15) + 16;
+  TMP_MARK;
+  da = (u64 *) TMP_LIMBS(n + 16);  db = sqr ? da : (u64 *) TMP_LIMBS(n + 16);
+  f[0] = (u64 *) TMP_LIMBS(n);  f[1] = (u64 *) TMP_LIMBS(n);
+  f[2] = (u64 *) TMP_LIMBS(n);
+  g = sqr ? NULL : (u64 *) TMP_LIMBS(n);
+  D = (u64 *) TMP_LIMBS(MAX(out, n) + 16);
+  to52_pad(da, a, an, n + 16);
+  if (!sqr) to52_pad(db, b, bn, n + 16);
+  convolve(f, g, da, db, n, m3, sqr);
+  crt(D, (nd + 7) & ~(sz) 7, f, n);
+  memset(D + ((nd + 7) & ~(sz) 7), 0,
+         (MAX(out, n) + 16 - ((nd + 7) & ~(sz) 7)) * sizeof (u64));
+  an_from52(r, D, an + bn);
+  TMP_FREE;
+}
+
+static sz full_len(sz an, sz bn) {
+  sz m3;  return tlen(digits(an) + digits(bn), &m3);
+}
+
+void an_mul_fft512(lp r, clp a, sz an, clp b, sz bn) {
+  if (!an_mul_trunc(r, a, an, b, bn, full_len(an, bn)))
+    transform_mul(r, a, an, b, bn, 0);
+}
+
+void an_sqr_fft512(lp r, clp a, sz n) {
+  if (!an_mul_trunc(r, a, n, a, n, full_len(n, n)))
+    transform_mul(r, a, n, a, n, 1);
+}
 
 #endif

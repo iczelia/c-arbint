@@ -318,6 +318,8 @@ void an_mul_fft256(lp r, clp a, sz an, clp b, sz bn);
 void an_sqr_fft256(lp r, clp a, sz n);
 void an_mul_wrap_fft256(lp r, sz m, clp a, sz an, clp b, sz bn);
 sz an_wrap_size_fft256(sz m);
+void an_mul_fft512(lp r, clp a, sz an, clp b, sz bn);
+void an_sqr_fft512(lp r, clp a, sz n);
 
 static INLINE void an_copy(lp r, clp a, sz n) {
   if (n == 1) r[0] = a[0];
