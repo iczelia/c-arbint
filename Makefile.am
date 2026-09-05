@@ -81,11 +81,13 @@ check-kernels:
 	done
 
 ##  Benchmarks against GNU MP.
-EXTRA_PROGRAMS = bench/b_ops
+EXTRA_PROGRAMS = bench/b_ops bench/b_tune
 bench_b_ops_SOURCES = bench/b_ops.c
 bench_b_ops_CPPFLAGS = $(AM_CPPFLAGS) $(GMP_CPPFLAGS)
 bench_b_ops_LDADD = libarbint.a $(GMP_LIBS)
-bench: bench/b_ops$(EXEEXT)
+bench_b_tune_SOURCES = bench/b_tune.c
+bench_b_tune_LDADD = libarbint.a
+bench: bench/b_ops$(EXEEXT) bench/b_tune$(EXEEXT)
 CLEANFILES += $(EXTRA_PROGRAMS)
 
 EXTRA_DIST = bootstrap README.md build-aux/version.sh build-aux/genwrap.py \

@@ -31,6 +31,7 @@
 *.so.*
 *.wasm
 /bench/b_ops
+/bench/b_tune
 /tests/t_n
 /tests/t_z
 /tests/t_gmp
