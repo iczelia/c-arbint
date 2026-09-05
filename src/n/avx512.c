@@ -385,6 +385,7 @@ void an_kern_avx512(an_kern * k) {
   k->mul2 = 112;  k->mul3 = 180;  k->mul4 = 500;  k->mulfft = 640;
   k->sqrfft = 800;
   k->mul_big = an_mul_fft512;  k->sqr_big = an_sqr_fft512;
+  k->mul_wrap = an_mul_wrap_fft512;  k->wrap_size = an_wrap_size_fft512;
   k->sqr2 = 240;  k->sqr3 = 300;  k->sqr4 = 600;
   k->div_dc = 22;  k->div_mu = 2000;  k->div_muh = 1500;  k->divq_sb = 60;
   k->redc_n = 36;  k->redc_wrap = 48;

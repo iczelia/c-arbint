@@ -580,6 +580,48 @@ static void transform_mul(lp r, clp a, sz an, clp b, sz bn, int sqr) {
   TMP_FREE;
 }
 
+#define FFT512_WRAP_MIN 720
+
+sz an_wrap_size_fft512(sz m) {
+  sz m3, n, c;
+  if (m + 8 < FFT512_WRAP_MIN && (c = an_wrap_size_c(m)) < FFT512_WRAP_MIN)
+    return c;
+  n = tlen(digits(m), &m3);
+  return n / 16 * 13;
+}
+
+void an_mul_wrap_fft512(lp r, sz m, clp a, sz an, clp b, sz bn) {
+  sz n = m / 13 * 16, m3 = n & (n - 1) ? n / 3 : 0, i;
+  int sqr = a == b && an == bn;
+  u64 * da, * db, * f[3], * g, * D, cy;
+  if (m < FFT512_WRAP_MIN) { an_mul_wrap_c(r, m, a, an, b, bn);  return; }
+  TMP_DECL;
+  TMP_MARK;
+  da = (u64 *) TMP_LIMBS(n + 16);  db = sqr ? da : (u64 *) TMP_LIMBS(n + 16);
+  f[0] = (u64 *) TMP_LIMBS(n);  f[1] = (u64 *) TMP_LIMBS(n);
+  f[2] = (u64 *) TMP_LIMBS(n);
+  g = sqr ? NULL : (u64 *) TMP_LIMBS(n);
+  D = (u64 *) TMP_LIMBS(n + 32);
+  to52_pad(da, a, an, n + 16);
+  if (!sqr) to52_pad(db, b, bn, n + 16);
+  convolve(f, g, da, db, n, m3, sqr);
+  crt(D, n + 8, f, n);
+  cy = 0;
+  for (i = 0; i < 8; i++) {
+    u64 x = D[i] + D[n + i] + cy;  D[i] = x & M52;  cy = x >> 52;
+  }
+  for (i = 8; cy; i = i + 1 == n ? 0 : i + 1) {
+    u64 x = D[i] + cy;  D[i] = x & M52;  cy = x >> 52;
+  }
+  memset(D + n, 0, 32 * sizeof (u64));
+  an_from52(r, D, m);
+  if (r[m - 1] == LMAX) {
+    for (i = 0; i < m && r[i] == LMAX; i++) ;
+    if (i == m) an_zero(r, m);
+  }
+  TMP_FREE;
+}
+
 static sz full_len(sz an, sz bn) {
   sz m3;  return tlen(digits(an) + digits(bn), &m3);
 }
