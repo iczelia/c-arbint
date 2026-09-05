@@ -56,4 +56,19 @@ The library uses C99.
 Run `./bootstrap` first when building from a Git checkout. It requires autoconf
 and automake.
 
+## Performance and portability
+
+The library selects its kernels at startup. Set `ARB_KERNELS` to use a lower
+tier. `make check-kernels` runs the tests under each of them.
+
+| `ARB_KERNELS` | Requires |
+| --- | --- |
+| `generic` | C99 |
+| `x64` | x86-64 |
+| `avx2-noadx` | AVX2, BMI2 |
+| `avx2` | AVX2, BMI2, ADX |
+| `avx512` | AVX-512 IFMA, VBMI2 |
+
+`make bench` builds `bench/b_ops`, which compares each operation with GNU MP.
+
 Limbs have 32 bits on 32-bit targets.
