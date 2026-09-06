@@ -42,4 +42,14 @@ az_srcptr cst_get(int k);
 int cst_small(int k, i64 * v);
 int cst_count(void);
 
+enum {
+  O_NOP, O_MOV, O_SWAP,
+  O_ADD, O_SUB, O_MUL, O_DIV, O_MOD, O_POW, O_SHL, O_SHR, O_AND, O_OR, O_XOR,
+  O_EQ, O_NE, O_LT, O_LE, O_GT, O_GE,
+  O_NEG, O_NOT, O_LNOT,
+  O_ADDMUL, O_SUBMUL, O_POWM, O_DIVMOD, O_DIVLIN,
+  O_CALL, O_BUILTIN, O_PRINT,
+  O_COUNT
+};
+
 #endif
