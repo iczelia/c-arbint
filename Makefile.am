@@ -33,7 +33,7 @@ ARB_Z = src/z/life.c src/z/set.c src/z/arith.c src/z/div.c src/z/bits.c src/z/po
 ARB_SOURCES = $(ARB_SYS) $(ARB_N) $(ARB_Z)
 
 noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h src/n/n.h src/z/z.h src/n/fftc.h \
-  src/n/x64-mul.inc src/n/x64-sqr.inc src/n/x64-redc.inc src/n/x64-bdiv.inc
+  src/cc/cc.h src/n/x64-mul.inc src/n/x64-sqr.inc src/n/x64-redc.inc src/n/x64-bdiv.inc
 
 ##  Kernels for instruction sets beyond the baseline, in libraries so that each has its own flags.
 noinst_LIBRARIES =

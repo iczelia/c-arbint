@@ -1,0 +1,40 @@
+/*  Copyright (C) 2026 Kamila Szewczyk
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.  */
+
+#ifndef ARB_CC_H
+#define ARB_CC_H
+
+#include "arbint.h"
+#include "sys/common.h"
+
+#include <limits.h>
+#include <stdio.h>
+#include <string.h>
+
+#define VEC(t) struct { t * p;  int n, cap; }
+#define vpush(v, x) \
+  do { if ((v).n == (v).cap) cc_grow((void **) &(v).p, &(v).cap, \
+                                     (int) sizeof *(v).p); \
+  (v).p[(v).n++] = (x); } while (0)
+void cc_grow(void ** p, int * cap, int elt);
+void * cc_alloc(sz n);
+NORETURN void cc_die(const char * fmt, ...);
+NORETURN void cc_err(int line, const char * fmt, ...);
+
+int sym_intern(const char * s, int n);
+const char * sym_name(int s);
+int sym_count(void);
+
+#endif
