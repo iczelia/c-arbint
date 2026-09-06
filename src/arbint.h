@@ -259,6 +259,13 @@ static inline int az_fits_u64_i(az_srcptr a) {
   return a->n >= 0 && a->n <= 64 / AZ_LIMB_BITS;
 }
 
+static inline int az_fits_i64_i(az_srcptr a) {
+  ptrdiff_t n = a->n;
+  uint64_t v = az_low64_i(a), top = (uint64_t) 1 << 63;
+  if (n > 64 / AZ_LIMB_BITS || n < -64 / AZ_LIMB_BITS) return 0;
+  return n < 0 ? v <= top : v < top;
+}
+
 static inline int az_cmp_u64_i(az_srcptr a, uint64_t b) {
 #if AZ_LIMB_BITS == 64
   ptrdiff_t n = a->n;
@@ -277,7 +284,9 @@ static inline int az_tstbit_i(az_srcptr a, size_t bit) {
 }
 
 #define az_get_u64(a) az_get_u64_i(a)
+#define az_get_i64(a) ((int64_t) az_get_u64_i(a))
 #define az_fits_u64(a) az_fits_u64_i(a)
+#define az_fits_i64(a) az_fits_i64_i(a)
 #define az_cmp_u64(a, b) az_cmp_u64_i(a, b)
 #define az_tstbit(a, bit) az_tstbit_i(a, bit)
 

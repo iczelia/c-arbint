@@ -67,3 +67,32 @@ int sym_intern(const char * s, int n) {
 int sym_count(void) { return syms.n; }
 
 const char * sym_name(int s) { return s >= 0 && s < syms.n ? syms.p[s] : "?"; }
+
+static VEC(az_struct) csts;
+
+int cst_intern(az_srcptr z) {
+  int i;
+  az_struct c;
+  Fi(csts.n, if (!az_cmp(&csts.p[i], z)) return i);
+  az_init_set(&c, z);
+  vpush(csts, c);
+  return csts.n - 1;
+}
+
+int cst_i64(i64 v) {
+  az_t z;
+  int k;
+  az_init_set_i64(z, v);
+  k = cst_intern(z);
+  az_clear(z);
+  return k;
+}
+
+az_srcptr cst_get(int k) { return &csts.p[k]; }
+int cst_count(void) { return csts.n; }
+
+int cst_small(int k, i64 * v) {
+  if (!az_fits_i64(&csts.p[k])) return 0;
+  if (v) *v = az_get_i64(&csts.p[k]);
+  return 1;
+}

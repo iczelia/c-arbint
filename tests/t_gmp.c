@@ -114,6 +114,13 @@ int main(void) {
     }
     az_mul_i64(x, a, (int64_t) u);  set_i64(X, (int64_t) u);  mpz_mul(X, A, X);  SAME(x, X, "mul_i64");
     if (u) { az_lcm_u64(x, a, u);  mpz_lcm(X, A, U);  SAME(x, X, "lcm_u64"); }
+    { mpz_t lo, hi;
+      mpz_inits(lo, hi, NULL);
+      set_i64(lo, INT64_MIN);  set_i64(hi, INT64_MAX);
+      CHECK(az_fits_i64(a) == (mpz_cmp(A, lo) >= 0 && mpz_cmp(A, hi) <= 0));
+      CHECK(az_fits_u64(a) == (mpz_sgn(A) >= 0 && mpz_sizeinbase(A, 2) <= 64));
+      mpz_clears(lo, hi, NULL);
+    }
     CHECK(az_get_u64(a) == low64(A) * (mpz_sgn(A) < 0 ? -1ull : 1ull) || az_size(a) == 0);
     CHECK_MSG(az_get_d(a) == mpz_get_d(A), "get_d %zu", an);
 

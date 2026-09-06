@@ -36,5 +36,10 @@ NORETURN void cc_err(int line, const char * fmt, ...);
 int sym_intern(const char * s, int n);
 const char * sym_name(int s);
 int sym_count(void);
+int cst_intern(az_srcptr z);
+int cst_i64(i64 v);
+az_srcptr cst_get(int k);
+int cst_small(int k, i64 * v);
+int cst_count(void);
 
 #endif
