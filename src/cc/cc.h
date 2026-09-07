@@ -52,4 +52,20 @@ enum {
   O_COUNT
 };
 
+enum {
+  B_GCD, B_LCM, B_ISQRT, B_ABS, B_MIN, B_MAX, B_FAC, B_BIN, B_FIB, B_ISPRIME,
+  B_NEXTPRIME, B_BITS, B_POPCOUNT, B_SGN, B_COUNT
+};
+
+enum {
+  N_NUM, N_VAR, N_BIN, N_UN, N_CALL, N_ANDAND, N_OROR, N_ASSIGN, N_IF, N_WHILE,
+  N_FOR, N_RET, N_PRINT, N_BREAK, N_CONT, N_EXPR, N_BLOCK
+};
+typedef struct node node;
+struct node {
+  u8 k, op;
+  int line, sym, cst;
+  node * a, * b, * c, * next;
+};
+
 #endif

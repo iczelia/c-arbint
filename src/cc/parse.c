@@ -97,6 +97,12 @@ int cst_small(int k, i64 * v) {
   return 1;
 }
 
+const char * const cc_bname[B_COUNT] = {
+  "gcd", "lcm", "isqrt", "abs", "min", "max", "fac", "bin", "fib", "isprime",
+  "nextprime", "bits", "popcount", "sgn"
+};
+const u8 cc_barity[B_COUNT] = { 2, 2, 1, 1, 2, 2, 1, 2, 1, 1, 1, 1, 1, 1 };
+
 enum {
   T_EOF = 256, T_NUM, T_NAME, T_FN, T_IF, T_ELSE, T_WHILE, T_FOR, T_IN,
       T_RETURN,
@@ -196,3 +202,106 @@ static void next(void) {
   }
   cc_err(L.line, "unexpected character '%c'", *p);
 }
+
+static void expect(int tk, const char * what) {
+  if (L.tk != tk) cc_err(L.tline, "expected %s", what);
+  next();
+}
+
+static node * mk(int k, int line) {
+  node * n = (node *) cc_alloc(sizeof *n);
+  n->k = (u8) k;  n->line = line;
+  return n;
+}
+
+static node * expr(void);
+
+static node * primary(void) {
+  node * n;
+  int line = L.tline;
+  if (L.tk == T_NUM) {
+    n = mk(N_NUM, line);  n->cst = L.cst;  next();  return n;
+  }
+  if (L.tk == '(') { next();  n = expr();  expect(')', "')'");  return n; }
+  if (L.tk == T_NAME) {
+    int s = L.sym;
+    next();
+    if (L.tk == '(') {
+      node ** tail;
+      n = mk(N_CALL, line);  n->sym = s;
+      tail = &n->a;
+      next();
+      while (L.tk != ')') {
+        *tail = expr();
+        tail = &(*tail)->next;
+        n->cst++;
+        if (L.tk != ',') break;
+        next();
+      }
+      expect(')', "')' after the arguments");
+      return n;
+    }
+    n = mk(N_VAR, line);  n->sym = s;
+    return n;
+  }
+  cc_err(line, "expected an expression");
+}
+
+static node * unary(void) {
+  node * n;
+  int line = L.tline;
+  if (L.tk == '-' || L.tk == '~' || L.tk == '!') {
+    int op = L.tk == '-' ? O_NEG : L.tk == '~' ? O_NOT : O_LNOT;
+    next();
+    n = mk(N_UN, line);  n->op = (u8) op;  n->a = unary();
+    return n;
+  }
+  if (L.tk == '+') { next();  return unary(); }
+  n = primary();
+  if (L.tk == T_POW) {
+    node * p = mk(N_BIN, L.tline);
+    next();
+    p->op = O_POW;  p->a = n;  p->b = unary();
+    return p;
+  }
+  return n;
+}
+
+static int binprec(int tk, int * op) {
+  switch (tk) {
+  case T_OROR: *op = 0;  return 1;
+  case T_ANDAND: *op = 0;  return 2;
+  case T_EQ: *op = O_EQ;  return 3;
+  case T_NE: *op = O_NE;  return 3;
+  case '<': *op = O_LT;  return 3;
+  case T_LE: *op = O_LE;  return 3;
+  case '>': *op = O_GT;  return 3;
+  case T_GE: *op = O_GE;  return 3;
+  case '|': *op = O_OR;  return 4;
+  case '^': *op = O_XOR;  return 5;
+  case '&': *op = O_AND;  return 6;
+  case T_SHL: *op = O_SHL;  return 7;
+  case T_SHR: *op = O_SHR;  return 7;
+  case '+': *op = O_ADD;  return 8;
+  case '-': *op = O_SUB;  return 8;
+  case '*': *op = O_MUL;  return 9;
+  case '/': *op = O_DIV;  return 9;
+  case '%': *op = O_MOD;  return 9;
+  }
+  return 0;
+}
+
+static node * binary(int minp) {
+  node * l = unary();
+  for (;;) {
+    int op, tk = L.tk, pr = binprec(tk, &op), line = L.tline;
+    node * n;
+    if (!pr || pr < minp) return l;
+    next();
+    n = mk(tk == T_OROR ? N_OROR : tk == T_ANDAND ? N_ANDAND : N_BIN, line);
+    n->op = (u8) op;  n->a = l;  n->b = binary(pr + 1);
+    l = n;
+  }
+}
+
+static node * expr(void) { return binary(1); }
