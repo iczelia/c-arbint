@@ -68,4 +68,51 @@ struct node {
   node * a, * b, * c, * next;
 };
 
+typedef struct {
+  u8 op, f;
+  int d, e, a, b, c, fn, na;
+  int * args;
+  i64 ua, ub;
+} ins;
+
+typedef struct {
+  VEC(ins) c;
+  u8 k, cmp, reach, header;
+  int a, b, t, f;
+  int depth, idom, first, npred;
+  int * pred;
+  u64 * lin, * lout;
+} block;
+
+typedef struct fnrt fnrt;
+typedef struct func {
+  int sym, line, np, nv, nins, maxargs;
+  int * params;
+  node * body;
+  VEC(int) vsym;
+  VEC(block) b;
+  VEC(int) order;
+  u8 * owned, * proven;
+  int lw;
+  fnrt * rt;
+} func;
+
+typedef struct {
+  VEC(func *) f;
+  func * main;
+} prog;
+
+prog * cc_parse(const char * text);
+
+struct fnrt {
+  func * f;
+  void ** entry;
+  void * t1, * t2;
+  void ** lab1;
+  void ** osr2;
+  u8 * prof, * cls;
+  i32 * ctr, * calls;
+  int recompiles, deopts, tierups;
+};
+
 #endif

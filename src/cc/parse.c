@@ -305,3 +305,135 @@ static node * binary(int minp) {
 }
 
 static node * expr(void) { return binary(1); }
+
+static node * stmt(void);
+
+static node * pblock(void) {
+  node * b = mk(N_BLOCK, L.tline), ** tail = &b->a;
+  expect('{', "'{'");
+  while (L.tk != '}') {
+    if (L.tk == T_EOF) cc_err(L.tline, "unterminated block");
+    *tail = stmt();
+    tail = &(*tail)->next;
+  }
+  next();
+  return b;
+}
+
+static node * stmt(void) {
+  node * n;
+  int line = L.tline;
+  switch (L.tk) {
+  case T_IF:
+    next();
+    n = mk(N_IF, line);
+    n->a = expr();  n->b = pblock();
+    if (L.tk == T_ELSE) { next();  n->c = L.tk == T_IF ? stmt() : pblock(); }
+    return n;
+  case T_WHILE:
+    next();
+    n = mk(N_WHILE, line);
+    n->a = expr();  n->b = pblock();
+    return n;
+  case T_FOR:
+    next();
+    n = mk(N_FOR, line);
+    if (L.tk != T_NAME) cc_err(line, "expected the loop variable");
+    n->sym = L.sym;
+    next();
+    expect(T_IN, "'in'");
+    n->a = expr();
+    expect(T_DOTDOT, "'..'");
+    n->b = expr();
+    n->c = pblock();
+    return n;
+  case T_RETURN:
+    next();
+    n = mk(N_RET, line);
+    if (L.tk != ';') n->a = expr();
+    expect(';', "';'");
+    return n;
+  case T_PRINT: {
+    node ** tail;
+    next();
+    n = mk(N_PRINT, line);
+    tail = &n->a;
+    for (;;) {
+      *tail = expr();
+      tail = &(*tail)->next;
+      if (L.tk != ',') break;
+      next();
+    }
+    expect(';', "';'");
+    return n;
+  }
+  case T_BREAK: next();  expect(';', "';'");  return mk(N_BREAK, line);
+  case T_CONTINUE: next();  expect(';', "';'");  return mk(N_CONT, line);
+  case '{': return pblock();
+  case T_NAME: {
+    lexer save = L;
+    int s = L.sym;
+    next();
+    if (L.tk == '=' || L.tk == T_OPASSIGN) {
+      n = mk(N_ASSIGN, line);
+      n->sym = s;  n->op = (u8) (L.tk == '=' ? 0 : L.op);
+      next();
+      n->a = expr();
+      expect(';', "';'");
+      return n;
+    }
+    L = save;
+    break;
+  }
+  }
+  n = mk(N_EXPR, line);
+  n->a = expr();
+  expect(';', "';'");
+  return n;
+}
+
+prog * cc_parse(const char * text) {
+  prog * p = (prog *) cc_alloc(sizeof *p);
+  node ** tail;
+  func * m = (func *) cc_alloc(sizeof *m);
+  m->sym = sym_intern("main", 4);  m->line = 1;
+  m->body = mk(N_BLOCK, 1);
+  tail = &m->body->a;
+  L.p = text;  L.line = 1;
+  next();
+  while (L.tk != T_EOF) {
+    if (L.tk == T_FN) {
+      func * f = (func *) cc_alloc(sizeof *f);
+      VEC(int) ps = { 0 };
+      int i;
+      f->line = L.tline;
+      next();
+      if (L.tk != T_NAME) cc_err(f->line, "expected the function's name");
+      f->sym = L.sym;
+      Fi(p->f.n,
+        if (p->f.p[i]->sym == f->sym)
+          cc_err(f->line, "%s is defined twice", sym_name(f->sym)));
+      next();
+      expect('(', "'('");
+      while (L.tk == T_NAME) {
+        Fi(ps.n,
+          if (ps.p[i] == L.sym)
+            cc_err(f->line, "parameter %s is repeated", sym_name(L.sym)));
+        vpush(ps, L.sym);
+        next();
+        if (L.tk != ',') break;
+        next();
+      }
+      expect(')', "')'");
+      f->np = ps.n;  f->params = ps.p;
+      f->body = pblock();
+      vpush(p->f, f);
+      continue;
+    }
+    *tail = stmt();
+    tail = &(*tail)->next;
+  }
+  vpush(p->f, m);
+  p->main = m;
+  return p;
+}
