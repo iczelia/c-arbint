@@ -68,6 +68,7 @@ struct node {
   node * a, * b, * c, * next;
 };
 
+#define NONE INT_MIN
 typedef struct {
   u8 op, f;
   int d, e, a, b, c, fn, na;
@@ -75,6 +76,7 @@ typedef struct {
   i64 ua, ub;
 } ins;
 
+enum { K_JMP, K_BR, K_RET };
 typedef struct {
   VEC(ins) c;
   u8 k, cmp, reach, header;
@@ -103,6 +105,8 @@ typedef struct {
 } prog;
 
 prog * cc_parse(const char * text);
+void cc_cfg(func * f);
+void cc_loop(func * f, int h, u8 * in, int * st);
 
 struct fnrt {
   func * f;
