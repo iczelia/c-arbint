@@ -17,6 +17,281 @@
 
 #include <stdlib.h>
 
+prog * cc_prog;
+static prog * P;
+static func * F;
+static int cur, brk;
+static int * vmap;
+static ivec * conts;
+
+static int nblock(void) {
+  block b;
+  memset(&b, 0, sizeof b);
+  b.k = K_RET;  b.a = NONE;  b.b = NONE;  b.t = b.f = -1;
+  vpush(F->b, b);
+  return F->b.n - 1;
+}
+
+static void need(void) { if (cur < 0) cur = nblock(); }
+
+static ins * emit(int op, int d, int a, int b) {
+  ins i;
+  need();
+  memset(&i, 0, sizeof i);
+  i.op = (u8) op;  i.d = d;  i.e = NONE;  i.a = a;  i.b = b;  i.c = NONE;
+  i.fn = -1;
+  vpush(F->b.p[cur].c, i);
+  return &F->b.p[cur].c.p[F->b.p[cur].c.n - 1];
+}
+
+static void jmp(int t) {
+  need();
+  F->b.p[cur].k = K_JMP;  F->b.p[cur].t = t;
+  cur = -1;
+}
+
+static void br(int cmp, int a, int b, int t, int f) {
+  block * k;
+  need();
+  k = &F->b.p[cur];
+  k->k = K_BR;  k->cmp = (u8) cmp;  k->a = a;  k->b = b;  k->t = t;  k->f = f;
+  cur = -1;
+}
+
+static void ret(int a) {
+  need();
+  F->b.p[cur].k = K_RET;  F->b.p[cur].a = a;
+  cur = -1;
+}
+
+static int tmp(void) {
+  vpush(F->vsym, -1);
+  return F->nv++;
+}
+
+static int lexpr(node * e, int dst);
+
+static void lcond(node * e, int t, int f) {
+  int m, a, b;
+  i64 v;
+  switch (e->k) {
+  case N_ANDAND:
+    m = nblock();
+    lcond(e->a, m, f);
+    cur = m;
+    lcond(e->b, t, f);
+    return;
+  case N_OROR:
+    m = nblock();
+    lcond(e->a, t, m);
+    cur = m;
+    lcond(e->b, t, f);
+    return;
+  case N_UN:
+    if (e->op == O_LNOT) { lcond(e->a, f, t);  return; }
+    break;
+  case N_NUM:
+    jmp(cst_small(e->cst, &v) && !v ? f : t);
+    return;
+  case N_BIN:
+    if (O_ISCMP(e->op)) {
+      a = lexpr(e->a, NONE);
+      b = lexpr(e->b, NONE);
+      br(e->op, a, b, t, f);
+      return;
+    }
+    break;
+  }
+  a = lexpr(e, NONE);
+  br(O_NE, a, CST(cst_i64(0)), t, f);
+}
+
+static int builtin(const char * s) {
+  int i;
+  Fi(B_COUNT, if (!strcmp(cc_bname[i], s)) return i);
+  return -1;
+}
+
+static int lexpr(node * e, int dst) {
+  int a, b, d, i;
+  switch (e->k) {
+  case N_NUM: return CST(e->cst);
+  case N_VAR:
+    if (vmap[e->sym] < 0)
+      cc_err(e->line, "unknown variable %s", sym_name(e->sym));
+    return vmap[e->sym];
+  case N_BIN:
+    a = lexpr(e->a, NONE);
+    b = lexpr(e->b, NONE);
+    d = dst != NONE ? dst : tmp();
+    emit(e->op, d, a, b);
+    return d;
+  case N_UN:
+    a = lexpr(e->a, NONE);
+    d = dst != NONE ? dst : tmp();
+    emit(e->op, d, a, NONE);
+    return d;
+  case N_ANDAND: case N_OROR: {
+    int t = nblock(), f = nblock(), j = nblock();
+    d = dst != NONE ? dst : tmp();
+    lcond(e, t, f);
+    cur = t;  emit(O_MOV, d, CST(cst_i64(1)), NONE);  jmp(j);
+    cur = f;  emit(O_MOV, d, CST(cst_i64(0)), NONE);  jmp(j);
+    cur = j;
+    return d;
+  }
+  case N_CALL: {
+    const char * name = sym_name(e->sym);
+    int na = e->cst, bi, fi = -1,
+    * args = (int *) cc_alloc((sz) (na + 1) * sizeof (int));
+    node * q;
+    ins * in;
+    Fi(P->f.n, if (P->f.p[i]->sym == e->sym && P->f.p[i] != P->main) fi = i);
+    bi = fi < 0 ? builtin(name) : -1;
+    i = 0;
+    for (q = e->a; q; q = q->next) args[i++] = lexpr(q, NONE);
+    d = dst != NONE ? dst : tmp();
+    if (fi < 0 && !strcmp(name, "powm")) {
+      if (na != 3) cc_err(e->line, "powm takes 3 arguments");
+      in = emit(O_POWM, d, args[0], args[1]);
+      in->c = args[2];
+      free(args);
+      return d;
+    }
+    if (bi >= 0) {
+      if (na != cc_barity[bi])
+        cc_err(e->line, "%s takes %d argument%s", name, cc_barity[bi],
+               cc_barity[bi] == 1 ? "" : "s");
+      in = emit(O_BUILTIN, d, args[0], na > 1 ? args[1] : NONE);
+      in->fn = bi;
+      free(args);
+      return d;
+    }
+    if (fi < 0) cc_err(e->line, "unknown function %s", name);
+    if (P->f.p[fi]->np != na)
+      cc_err(e->line, "%s takes %d argument%s", name, P->f.p[fi]->np,
+             P->f.p[fi]->np == 1 ? "" : "s");
+    if (na > F->maxargs) F->maxargs = na;
+    in = emit(O_CALL, d, NONE, NONE);
+    in->fn = fi;  in->na = na;  in->args = args;
+    return d;
+  }
+  }
+  cc_err(e->line, "not an expression");
+}
+
+static void lstmt(node * s) {
+  node * q;
+  int a, i;
+  switch (s->k) {
+  case N_BLOCK:
+    for (q = s->a; q; q = q->next) lstmt(q);
+    return;
+  case N_ASSIGN: {
+    int x = vmap[s->sym];
+    if (s->op) { a = lexpr(s->a, NONE);  emit(s->op, x, x, a); }
+    else { a = lexpr(s->a, x);  if (a != x) emit(O_MOV, x, a, NONE); }
+    return;
+  }
+  case N_EXPR:
+    lexpr(s->a, NONE);
+    return;
+  case N_PRINT: {
+    int n = 0, * args;
+    ins * in;
+    for (q = s->a; q; q = q->next) n++;
+    args = (int *) cc_alloc((sz) n * sizeof (int));
+    i = 0;
+    for (q = s->a; q; q = q->next) args[i++] = lexpr(q, NONE);
+    in = emit(O_PRINT, NONE, NONE, NONE);
+    in->na = n;  in->args = args;
+    return;
+  }
+  case N_IF: {
+    int t = nblock(), f = s->c ? nblock() : -1, j = nblock();
+    lcond(s->a, t, s->c ? f : j);
+    cur = t;  lstmt(s->b);  if (cur >= 0) jmp(j);
+    if (s->c) { cur = f;  lstmt(s->c);  if (cur >= 0) jmp(j); }
+    cur = j;
+    return;
+  }
+  case N_WHILE: case N_FOR: {
+    int p, b, x, l, sbrk = brk, iv = -1, end = NONE;
+    ivec * scont = conts, mine = { 0 };
+    if (s->k == N_FOR) {
+      iv = vmap[s->sym];
+      a = lexpr(s->a, iv);
+      if (a != iv) emit(O_MOV, iv, a, NONE);
+      end = lexpr(s->b, NONE);
+      if (ISVAR(end) && F->vsym.p[end] >= 0) {
+        int t = tmp();  emit(O_MOV, t, end, NONE);  end = t;
+      }
+    }
+    p = nblock();  b = nblock();  x = nblock();
+    if (s->k == N_FOR) br(O_LT, iv, end, p, x);
+    else lcond(s->a, p, x);
+    cur = p;  jmp(b);
+    cur = b;  brk = x;  conts = &mine;
+    lstmt(s->k == N_FOR ? s->c : s->b);
+    l = nblock();
+    if (cur >= 0) jmp(l);
+    Fi(mine.n, F->b.p[mine.p[i]].t = l);
+    free(mine.p);
+    cur = l;
+    if (s->k == N_FOR) {
+      emit(O_ADD, iv, iv, CST(cst_i64(1)));  br(O_LT, iv, end, b, x);
+    } else lcond(s->a, b, x);
+    cur = x;  brk = sbrk;  conts = scont;
+    return;
+  }
+  case N_RET:
+    ret(s->a ? lexpr(s->a, NONE) : CST(cst_i64(0)));
+    return;
+  case N_BREAK:
+    if (brk < 0) cc_err(s->line, "break outside a loop");
+    jmp(brk);
+    return;
+  case N_CONT:
+    if (!conts) cc_err(s->line, "continue outside a loop");
+    need();
+    vpush(*conts, cur);
+    jmp(-1);
+    return;
+  }
+  cc_err(s->line, "not a statement");
+}
+
+static void scan(node * s) {
+  for (; s; s = s->next) {
+    if ((s->k == N_ASSIGN || s->k == N_FOR) && vmap[s->sym] < 0) {
+      vmap[s->sym] = F->nv++;
+      vpush(F->vsym, s->sym);
+    }
+    if (s->k >= N_ASSIGN) {
+      scan(s->b);  scan(s->c);  if (s->k == N_BLOCK) scan(s->a);
+    }
+  }
+}
+
+void cc_lower(prog * p) {
+  int k, i;
+  P = cc_prog = p;
+  vmap = (int *) cc_alloc((sz) (sym_count() + 1) * sizeof (int));
+  for (k = 0; k < p->f.n; k++) {
+    F = p->f.p[k];
+    Fi(sym_count(), vmap[i] = -1);
+    Fi(F->np, vmap[F->params[i]] = i;  vpush(F->vsym, F->params[i]));
+    F->nv = F->np;
+    scan(F->body->a);
+    cur = 0;  brk = -1;  conts = NULL;
+    nblock();
+    lstmt(F->body);
+    if (cur >= 0) ret(CST(cst_i64(0)));
+    cc_cfg(F);
+  }
+  free(vmap);
+}
+
 static void post(func * f, int b, u8 * seen, int * out, int * n) {
   int * st = (int *) cc_alloc((sz) f->b.n * sizeof (int)),
       * it = (int *) cc_alloc((sz) f->b.n * sizeof (int)), top = 0;

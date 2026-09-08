@@ -29,6 +29,7 @@
                                      (int) sizeof *(v).p); \
   (v).p[(v).n++] = (x); } while (0)
 void cc_grow(void ** p, int * cap, int elt);
+typedef VEC(int) ivec;
 void * cc_alloc(sz n);
 NORETURN void cc_die(const char * fmt, ...);
 NORETURN void cc_err(int line, const char * fmt, ...);
@@ -51,11 +52,14 @@ enum {
   O_CALL, O_BUILTIN, O_PRINT,
   O_COUNT
 };
+#define O_ISCMP(o) ((o) >= O_EQ && (o) <= O_GE)
 
 enum {
   B_GCD, B_LCM, B_ISQRT, B_ABS, B_MIN, B_MAX, B_FAC, B_BIN, B_FIB, B_ISPRIME,
   B_NEXTPRIME, B_BITS, B_POPCOUNT, B_SGN, B_COUNT
 };
+extern const char * const cc_bname[B_COUNT];
+extern const u8 cc_barity[B_COUNT];
 
 enum {
   N_NUM, N_VAR, N_BIN, N_UN, N_CALL, N_ANDAND, N_OROR, N_ASSIGN, N_IF, N_WHILE,
@@ -69,6 +73,8 @@ struct node {
 };
 
 #define NONE INT_MIN
+#define ISVAR(x) ((x) >= 0)
+#define CST(x) (-1 - (x))
 typedef struct {
   u8 op, f;
   int d, e, a, b, c, fn, na;
@@ -105,6 +111,7 @@ typedef struct {
 } prog;
 
 prog * cc_parse(const char * text);
+void cc_lower(prog * p);
 void cc_cfg(func * f);
 void cc_loop(func * f, int h, u8 * in, int * st);
 
