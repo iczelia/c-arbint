@@ -35,6 +35,8 @@ ARB_DATE=`$srcdir/build-aux/version.sh --date $srcdir`
 AC_SUBST([ARB_DATE])
 AC_DEFINE_UNQUOTED([ARB_VERSION], ["$PACKAGE_VERSION"], [The version string])
 
+AC_CHECK_HEADERS([sys/mman.h unistd.h])
+AC_CHECK_FUNCS([mmap mprotect munmap clock_gettime])
 AC_SEARCH_LIBS([clock_gettime], [rt])
 AC_SEARCH_LIBS([sqrt], [m])
 
@@ -86,6 +88,16 @@ if test "x$arb_is_x64" = xyes; then
 fi
 AC_SUBST([ARB_AVX2_CFLAGS])
 AM_CONDITIONAL([ARB_AVX2], [test "x$ARB_AVX2_CFLAGS" != "x"])
+
+dnl  arbc generates x86-64 code and needs mmap.
+arb_cc=no
+if test "x$host_cpu" != x && test "x$ac_cv_func_mmap" = xyes && \
+   test "x$ac_cv_func_mprotect" = xyes; then
+  case "$host_cpu" in
+    x86_64*|amd64*) arb_cc=yes ;;
+  esac
+fi
+AM_CONDITIONAL([ARB_CC], [test "x$arb_cc" = xyes])
 
 dnl  GNU MP is used by the tests and benchmarks only.
 AC_ARG_WITH([gmp],
@@ -158,5 +170,6 @@ AC_MSG_NOTICE([
   c-arbint $PACKAGE_VERSION
   AVX-512 kernels:   ${ARB_AVX512_CFLAGS:+yes}
   x86-64 kernels:    $arb_is_x64
+  compiler (arbc):   $arb_cc
   GNU MP for tests:  $arb_gmp
 ])

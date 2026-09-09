@@ -58,6 +58,13 @@ libarbint_a_SOURCES = $(ARB_SOURCES)
 libarbint_a_LIBADD = $(ARB_ISA_OBJS)
 libarbint_a_DEPENDENCIES = $(ARB_ISA_OBJS)
 
+##  The compiler generates x86-64 code.
+if ARB_CC
+bin_PROGRAMS = arbc
+arbc_SOURCES = src/cc/main.c src/cc/parse.c src/cc/ir.c src/cc/opt.c src/cc/rt.c
+arbc_LDADD = libarbint.a -lpthread
+endif
+
 ##  t_gmp needs GNU MP.
 check_PROGRAMS = tests/t_n tests/t_z
 TESTS = tests/t_n tests/t_z

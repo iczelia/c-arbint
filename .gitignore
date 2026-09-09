@@ -30,6 +30,7 @@
 *.so
 *.so.*
 *.wasm
+/arbc
 /bench/b_ops
 /bench/b_tune
 /tests/t_n

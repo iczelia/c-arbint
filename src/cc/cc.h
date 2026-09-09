@@ -119,6 +119,7 @@ void cc_loop(func * f, int h, u8 * in, int * st);
 void cc_live(func * f);
 int cc_uses(const ins * i, int * out);
 int cc_defs(const ins * i, int * out);
+void cc_optimise(func * f, int level);
 void cc_dump(FILE * o, func * f);
 
 struct fnrt {
@@ -131,5 +132,11 @@ struct fnrt {
   i32 * ctr, * calls;
   int recompiles, deopts, tierups;
 };
+
+typedef struct {
+  int opt, tiers, hot, stats, dump_ir, spec;
+  const char * dump_code;
+} cc_opts;
+extern cc_opts cc_o;
 
 #endif
