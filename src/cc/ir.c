@@ -490,3 +490,66 @@ void cc_live(func * f) {
   } while (changed);
   free(gen);  free(kill);
 }
+
+static const char * const oname[O_COUNT] = {
+  "nop", "mov", "swap", "add", "sub", "mul", "div", "mod", "pow", "shl", "shr",
+  "and", "or", "xor", "eq", "ne", "lt", "le", "gt", "ge", "neg", "not", "lnot",
+  "addmul", "submul", "powm", "divmod",
+  "divlin",
+  "call", "builtin", "print"
+};
+
+static void dop(FILE * o, func * f, int x) {
+  if (x == NONE) { fputs("-", o);  return; }
+  if (ISCST(x)) {
+    az_srcptr z = cst_get(CST(x));
+    if (az_sizeinbase(z, 10) < 40) {
+      char * s = az_get_str(NULL, 10, z);  fputs(s, o);  free(s);
+    } else fprintf(o, "#%d", CST(x));
+    return;
+  }
+  if (f->vsym.p[x] >= 0) fprintf(o, "%s", sym_name(f->vsym.p[x]));
+  else fprintf(o, "t%d", x);
+}
+
+void cc_dump(FILE * o, func * f) {
+  int i, j, k;
+  fprintf(o, "fn %s:\n", sym_name(f->sym));
+  Fi(f->b.n,
+    block * b = &f->b.p[i];
+    fprintf(o, " b%d (depth %d%s, idom b%d, preds", i, b->depth,
+            b->header ? ", header" : "", b->idom);
+    Fj(b->npred, fprintf(o, " b%d", b->pred[j]));
+    fputs("):\n", o);
+    Fj(b->c.n,
+      ins * in = &b->c.p[j];
+      fprintf(o, "   %3d  ", b->first + j);
+      if (in->op == O_PRINT) fputs("print", o);
+      else {
+        dop(o, f, in->d);
+        if (in->op == O_DIVMOD) { fputs(", ", o);  dop(o, f, in->e); }
+        fprintf(o, " = %s",
+                in->op == O_BUILTIN ? cc_bname[in->fn] : oname[in->op]);
+      }
+      if (in->op == O_CALL)
+        fprintf(o, " %s", sym_name(cc_prog->f.p[in->fn]->sym));
+      if (in->op == O_CALL || in->op == O_PRINT) {
+        Fk(in->na, fputc(' ', o);  dop(o, f, in->args[k]));
+      } else {
+        if (in->a != NONE) { fputc(' ', o);  dop(o, f, in->a); }
+        if (in->op == O_DIVLIN) fprintf(o, " * %d +", in->fn);
+        if (in->b != NONE) { fputc(' ', o);  dop(o, f, in->b); }
+        if (in->c != NONE) { fputc(' ', o);  dop(o, f, in->c); }
+      }
+      if (in->f)
+        fprintf(o, "   [%s%s%s]", in->f & F_NOOVF ? "w" : "",
+                in->f & F_NZ ? "z" : "", in->f & F_NOMIN ? "m" : "");
+      fputc('\n', o));
+    fprintf(o, "   %3d  ", b->first + b->c.n);
+    if (b->k == K_JMP) fprintf(o, "jmp b%d\n", b->t);
+    else if (b->k == K_RET) {
+      fputs("ret ", o);  dop(o, f, b->a);  fputc('\n', o);
+    } else { fprintf(o, "br %s ", oname[b->cmp]);  dop(o, f, b->a);
+            fputc(' ', o);  dop(o, f, b->b);
+            fprintf(o, " b%d b%d\n", b->t, b->f); });
+}

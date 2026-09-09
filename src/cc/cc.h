@@ -73,8 +73,10 @@ struct node {
 };
 
 #define NONE INT_MIN
+#define ISCST(x) ((x) < 0 && (x) != NONE)
 #define ISVAR(x) ((x) >= 0)
 #define CST(x) (-1 - (x))
+enum { F_NOOVF = 1, F_NZ = 2, F_NOMIN = 4 };
 typedef struct {
   u8 op, f;
   int d, e, a, b, c, fn, na;
@@ -117,6 +119,7 @@ void cc_loop(func * f, int h, u8 * in, int * st);
 void cc_live(func * f);
 int cc_uses(const ins * i, int * out);
 int cc_defs(const ins * i, int * out);
+void cc_dump(FILE * o, func * f);
 
 struct fnrt {
   func * f;
