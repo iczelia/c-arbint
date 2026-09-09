@@ -114,6 +114,9 @@ prog * cc_parse(const char * text);
 void cc_lower(prog * p);
 void cc_cfg(func * f);
 void cc_loop(func * f, int h, u8 * in, int * st);
+void cc_live(func * f);
+int cc_uses(const ins * i, int * out);
+int cc_defs(const ins * i, int * out);
 
 struct fnrt {
   func * f;

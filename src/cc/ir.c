@@ -292,6 +292,26 @@ void cc_lower(prog * p) {
   free(vmap);
 }
 
+int cc_uses(const ins * i, int * out) {
+  int n = 0, k;
+  if (ISVAR(i->a)) out[n++] = i->a;
+  if (ISVAR(i->b)) out[n++] = i->b;
+  if (ISVAR(i->c)) out[n++] = i->c;
+  if (i->op == O_CALL || i->op == O_PRINT) for (k = 0; k < i->na; k++)
+    if (ISVAR(i->args[k])) out[n++] = i->args[k];
+  if ((i->op == O_ADDMUL || i->op == O_SUBMUL) && ISVAR(i->d)) out[n++] = i->d;
+  return n;
+}
+
+int cc_defs(const ins * i, int * out) {
+  int n = 0;
+  if (i->op == O_NOP || i->op == O_PRINT) return 0;
+  if (ISVAR(i->d)) out[n++] = i->d;
+  if (i->op == O_DIVMOD && ISVAR(i->e)) out[n++] = i->e;
+  if (i->op == O_SWAP && ISVAR(i->a)) out[n++] = i->a;
+  return n;
+}
+
 static void post(func * f, int b, u8 * seen, int * out, int * n) {
   int * st = (int *) cc_alloc((sz) f->b.n * sizeof (int)),
       * it = (int *) cc_alloc((sz) f->b.n * sizeof (int)), top = 0;
@@ -426,4 +446,47 @@ void cc_loop(func * f, int h, u8 * in, int * st) {
       int y = f->b.p[x].pred[k];
       if (!in[y]) { in[y] = 1;  st[top++] = y; });
   }
+}
+
+void cc_live(func * f) {
+  int n = f->b.n, w = (f->nv + 63) / 64, i, j, k, changed, u[64], m;
+  u64 * gen = (u64 *) cc_alloc((sz) (n * w + 1) * 8),
+      * kill = (u64 *) cc_alloc((sz) (n * w + 1) * 8);
+  f->lw = w;
+  Fi(n,
+    block * b = &f->b.p[i];
+    u64 * g = gen + i * w, * kl = kill + i * w;
+    free(b->lin);  free(b->lout);
+    b->lin = (u64 *) cc_alloc((sz) (w + 1) * 8);
+    b->lout = (u64 *) cc_alloc((sz) (w + 1) * 8);
+    if (b->k == K_BR) {
+      if (ISVAR(b->a)) g[b->a >> 6] |= (u64) 1 << (b->a & 63);
+      if (ISVAR(b->b)) g[b->b >> 6] |= (u64) 1 << (b->b & 63);
+    }
+    if (b->k == K_RET && ISVAR(b->a)) g[b->a >> 6] |= (u64) 1 << (b->a & 63);
+    for (j = b->c.n - 1; j >= 0; j--) {
+      ins * in = &b->c.p[j];
+      m = cc_defs(in, u);
+      Fk(m,
+        kl[u[k] >> 6] |= (u64) 1 << (u[k] & 63);
+        g[u[k] >> 6] &= ~((u64) 1 << (u[k] & 63)));
+      m = cc_uses(in, u);
+      Fk(m, g[u[k] >> 6] |= (u64) 1 << (u[k] & 63));
+    });
+  do {
+    changed = 0;
+    for (i = n - 1; i >= 0; i--) {
+      block * b = &f->b.p[i];
+      int s[2], ns = b->k == K_RET ? 0 : b->k == K_JMP ? 1 : 2;
+      s[0] = b->t;  s[1] = b->f;
+      Fj(w,
+        u64 o = 0, in;
+        Fk(ns, o |= f->b.p[s[k]].lin[j]);
+        in = gen[i * w + j] | (o & ~kill[i * w + j]);
+        if (o != b->lout[j] || in != b->lin[j]) {
+          b->lout[j] = o;  b->lin[j] = in;  changed = 1;
+        });
+    }
+  } while (changed);
+  free(gen);  free(kill);
 }
