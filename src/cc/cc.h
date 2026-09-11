@@ -122,6 +122,8 @@ int cc_defs(const ins * i, int * out);
 void cc_optimise(func * f, int level);
 void cc_dump(FILE * o, func * f);
 
+typedef struct { i64 v, tag;  az_struct z; } slot;
+
 struct fnrt {
   func * f;
   void ** entry;
@@ -138,5 +140,7 @@ typedef struct {
   const char * dump_code;
 } cc_opts;
 extern cc_opts cc_o;
+
+void rt_flush(void);
 
 #endif
