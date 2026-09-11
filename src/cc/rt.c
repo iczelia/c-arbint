@@ -218,6 +218,99 @@ static void rt_not(slot * d, const slot * a) {
   fix(d);
 }
 
+static void rt_powm(slot * d, const slot * a, const slot * b, const slot * m,
+                    int strict) {
+  view x, y, z;
+  az_struct M;
+  az_srcptr B;
+  int neg;
+  if (zero(m)) fail("division by zero");
+  M = *zv(m, &z);
+  if (!m->tag) { z.z = M;  M.d = &z.l; }
+  neg = M.n < 0;
+  if (neg) M.n = -M.n;
+  B = zv(b, &y);
+  if (B->n < 0) {
+    az_t inv, e;
+    if (strict) fail("negative exponent");
+    az_init(inv);  az_init(e);
+    if (!az_invert(inv, zv(a, &x), &M))
+      fail("base is not invertible for the modulus");
+    az_neg(e, B);
+    az_powm(&d->z, inv, e, &M);
+    az_clear(inv);  az_clear(e);
+  } else az_powm(&d->z, zv(a, &x), B, &M);
+  if (neg && d->z.n) {
+    az_struct mm = M;  mm.n = -mm.n;  az_add(&d->z, &d->z, &mm);
+  }
+  fix(d);
+}
+
+static void rt_builtin(slot * d, const slot * a, const slot * b, int fn) {
+  view x, y;
+  az_srcptr A = zv(a, &x);
+  switch (fn) {
+  case B_GCD:
+    if (!a->tag && !b->tag && a->v != INT64_MIN && b->v != INT64_MIN) {
+      u64 u = (u64) (a->v < 0 ? -a->v : a->v),
+    v = (u64) (b->v < 0 ? -b->v : b->v);
+      int k;
+      if (!u || !v) { word(d, (i64) (u | v));  return; }
+      k = arb_ctz(u | v);
+      u >>= arb_ctz(u);
+      do {
+        u64 t;
+        v >>= arb_ctz(v);
+        t = v - u;
+        if (u > v) { u = v;  t = -t; }
+        v = t;
+      } while (v);
+      word(d, (i64) (u << k));
+      return;
+    }
+    az_gcd(&d->z, A, zv(b, &y));
+    break;
+  case B_LCM: az_lcm(&d->z, A, zv(b, &y));  break;
+  case B_ISQRT:
+    if (A->n < 0) fail("square root of a negative number");
+    az_sqrt(&d->z, A);
+    break;
+  case B_ABS: az_abs(&d->z, A);  break;
+  case B_MIN: rt_mov(d, rt_cmp(a, b) <= 0 ? a : b);  return;
+  case B_MAX: rt_mov(d, rt_cmp(a, b) >= 0 ? a : b);  return;
+  case B_FAC:
+    if (A->n < 0) fail("factorial of a negative number");
+    if (a->tag) fail("factorial too large");
+    az_fac_u64(&d->z, (u64) a->v);
+    break;
+  case B_BIN: {
+    az_struct n;
+    if (b->tag ? b->z.n < 0 : b->v < 0) { word(d, 0);  return; }
+    if (b->tag) fail("binomial too large");
+    n = *A;
+    if (!a->tag) { x.z = n;  n.d = &x.l; }
+    az_bin_u64(&d->z, &n, (u64) b->v);
+    break;
+  }
+  case B_FIB:
+    if (A->n < 0) fail("Fibonacci number of a negative index");
+    if (a->tag) fail("Fibonacci index too large");
+    az_fib_u64(&d->z, (u64) a->v);
+    break;
+  case B_ISPRIME: word(d, az_probab_prime_p(A, 30) > 0);  return;
+  case B_NEXTPRIME: az_nextprime(&d->z, A);  break;
+  case B_BITS: word(d, (i64) az_nbits(A));  return;
+  case B_POPCOUNT: {
+    az_struct t = *A;
+    if (t.n < 0) t.n = -t.n;
+    word(d, (i64) az_popcount(&t));
+    return;
+  }
+  case B_SGN: word(d, A->n > 0 ? 1 : A->n < 0 ? -1 : 0);  return;
+  }
+  fix(d);
+}
+
 static char obuf[1 << 16];
 static sz on;
 
@@ -225,4 +318,37 @@ void rt_flush(void) {
   if (on) fwrite(obuf, 1, on, stdout);
   on = 0;
   fflush(stdout);
+}
+
+static void out(const char * s, sz n) {
+  if (on + n > sizeof obuf) {
+    if (on) fwrite(obuf, 1, on, stdout);
+    on = 0;
+    if (n > sizeof obuf) { fwrite(s, 1, n, stdout);  return; }
+  }
+  memcpy(obuf + on, s, n);
+  on += n;
+}
+
+static void rt_print(const slot * s, int last) {
+  char buf[24], * p = buf + sizeof buf;
+  if (!s->tag) {
+    u64 m = s->v < 0 ? (u64) 0 - (u64) s->v : (u64) s->v;
+    do { *--p = (char) ('0' + m % 10);  m /= 10; } while (m);
+    if (s->v < 0) *--p = '-';
+    out(p, (sz) (buf + sizeof buf - p));
+  } else {
+    sz n = az_sizeinbase(&s->z, 10) + 2;
+    char * t = (char *) malloc(n);
+    if (!t) fail("out of memory");
+    az_get_str(t, 10, &s->z);
+    out(t, strlen(t));
+    free(t);
+  }
+  out(last ? "\n" : " ", 1);
+}
+
+static void rt_free(slot * s, int n) {
+  int i;
+  Fi(n, if (s[i].z.cap) az_clear(&s[i].z));
 }
