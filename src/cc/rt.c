@@ -153,10 +153,68 @@ static void rt_pow(slot * d, const slot * a, const slot * b) {
   fix(d);
 }
 
+static void rt_shl(slot * d, const slot * a, const slot * b) {
+  view x;
+  if ((b->tag ? b->z.n < 0 : b->v < 0)) fail("negative shift count");
+  if (zero(a)) { word(d, 0);  return; }
+  if (b->tag) fail("shift count too large");
+  az_mul_2exp(&d->z, zv(a, &x), (u64) b->v);
+  fix(d);
+}
+
+static void rt_shr(slot * d, const slot * a, const slot * b) {
+  view x;
+  az_srcptr A;
+  if ((b->tag ? b->z.n < 0 : b->v < 0)) fail("negative shift count");
+  if (!a->tag) {
+    word(d, b->tag || b->v > 63 ? (a->v < 0 ? -1 : 0) : a->v >> b->v);  return;
+  }
+  A = zv(a, &x);
+  if (b->tag || (u64) b->v >= az_nbits(A)) {
+    word(d, A->n < 0 ? -1 : 0);  return;
+  }
+  az_fdiv_q_2exp(&d->z, A, (u64) b->v);
+  fix(d);
+}
+
+static void rt_and(slot * d, const slot * a, const slot * b) {
+  view x, y;
+  if (!a->tag && !b->tag) { word(d, a->v & b->v);  return; }
+  az_and(&d->z, zv(a, &x), zv(b, &y));
+  fix(d);
+}
+
+static void rt_or(slot * d, const slot * a, const slot * b) {
+  view x, y;
+  if (!a->tag && !b->tag) { word(d, a->v | b->v);  return; }
+  az_ior(&d->z, zv(a, &x), zv(b, &y));
+  fix(d);
+}
+
+static void rt_xor(slot * d, const slot * a, const slot * b) {
+  view x, y;
+  if (!a->tag && !b->tag) { word(d, a->v ^ b->v);  return; }
+  az_xor(&d->z, zv(a, &x), zv(b, &y));
+  fix(d);
+}
+
+static int rt_cmp(const slot * a, const slot * b) {
+  view x, y;
+  if (!a->tag && !b->tag) return (a->v > b->v) - (a->v < b->v);
+  return az_cmp(zv(a, &x), zv(b, &y));
+}
+
 static void rt_neg(slot * d, const slot * a) {
   view x;
   if (!a->tag && a->v != INT64_MIN) { word(d, -a->v);  return; }
   az_neg(&d->z, zv(a, &x));
+  fix(d);
+}
+
+static void rt_not(slot * d, const slot * a) {
+  view x;
+  if (!a->tag) { word(d, ~a->v);  return; }
+  az_com(&d->z, zv(a, &x));
   fix(d);
 }
 
