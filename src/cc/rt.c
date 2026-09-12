@@ -106,6 +106,67 @@ static void rt_div(slot * d, const slot * a, const slot * b) {
   fix(d);
 }
 
+static void rt_divx(slot * d, const slot * a, const slot * b) {
+  view x, y;
+  if (zero(b)) fail("division by zero");
+  if (!a->tag && !b->tag && !(a->v == INT64_MIN && b->v == -1)) {
+    word(d, a->v / b->v);  return;
+  }
+  az_divexact(&d->z, zv(a, &x), zv(b, &y));
+  fix(d);
+}
+
+static void rt_divlin(slot * d, const slot * a, const slot * b, const slot * c,
+                      i64 k) {
+  view x, y, z;
+  az_srcptr A, B, C;
+  ptrdiff_t an, bn, cn;
+  if (zero(c)) fail("division by zero");
+  if (!a->tag && !b->tag && !c->tag) {
+    __int128 n = (__int128) a->v * k + b->v, q = n / c->v;
+    if (n % c->v && ((n % c->v < 0) != (c->v < 0))) q--;
+    if (q >= INT64_MIN && q <= INT64_MAX) { word(d, (i64) q);  return; }
+  }
+  A = zv(a, &x);  B = zv(b, &y);  C = zv(c, &z);
+  an = A->n;  bn = B->n;  cn = C->n;
+  if (an >= 0 && bn >= 0 && cn >= 5 && an <= cn && bn <= cn) {
+    const az_limb * ap = A->d, * bp = B->d, * cp = C->d;
+    limb w[5], cy = 0, hi, lo, s, d1, d0, qq, r1, r0;
+    int j;
+    for (j = 0; j < 5; j++) {
+      ptrdiff_t p = cn - 4 + j;
+      limb av = p < an ? ap[p] : 0, bv = p < bn ? bp[p] : 0;
+      UMUL(hi, lo, av, (limb) k);
+      lo += cy;  hi += lo < cy;
+      s = lo + bv;  hi += s < bv;
+      w[j] = s;  cy = hi;
+    }
+    if (w[0] <= LMAX - (limb) k && w[4] < cp[cn - 1]) {
+      unsigned sh = (unsigned) arb_clz(cp[cn - 1]);
+      limb w3 = w[4], w2 = w[3], w1 = w[2];
+      d1 = cp[cn - 1];  d0 = cp[cn - 2];
+      if (sh) {
+        d1 = d1 << sh | d0 >> (LB - sh);
+        d0 = d0 << sh | cp[cn - 3] >> (LB - sh);
+        w3 = w3 << sh | w2 >> (LB - sh);  w2 = w2 << sh | w1 >> (LB - sh);
+        w1 = w1 << sh | w[1] >> (LB - sh);
+      }
+      DIV32(qq, r1, r0, w3, w2, w1, d1, d0, arb_inv32(d1, d0));
+      if (LIKELY((r1 || r0 >= qq) && qq <= (limb) INT64_MAX)) {
+        word(d, (i64) qq);  return;
+      }
+    }
+  }
+  { az_t t;
+    az_init(t);
+    az_mul_u64(t, A, (u64) k);
+    az_add(t, t, B);
+    az_fdiv_q(&d->z, t, C);
+    az_clear(t);
+    fix(d);
+  }
+}
+
 static void rt_mod(slot * d, const slot * a, const slot * b) {
   view x, y;
   if (zero(b)) fail("division by zero");
@@ -216,6 +277,31 @@ static void rt_not(slot * d, const slot * a) {
   if (!a->tag) { word(d, ~a->v);  return; }
   az_com(&d->z, zv(a, &x));
   fix(d);
+}
+
+static void addmul(slot * d, const slot * a, const slot * b, int sub) {
+  view x, y;
+  if (!a->tag && !b->tag && !d->tag) {
+    i64 p, r;
+    if (!__builtin_mul_overflow(a->v, b->v, &p)
+        && !(sub ? __builtin_sub_overflow(d->v, p, &r) :
+             __builtin_add_overflow(d->v, p, &r))) {
+      word(d, r);
+      return;
+    }
+  }
+  if (!d->tag) az_set_i64(&d->z, d->v);
+  if (sub) az_submul(&d->z, zv(a, &x), zv(b, &y));
+  else az_addmul(&d->z, zv(a, &x), zv(b, &y));
+  fix(d);
+}
+
+static void rt_addmul(slot * d, const slot * a, const slot * b) {
+  addmul(d, a, b, 0);
+}
+
+static void rt_submul(slot * d, const slot * a, const slot * b) {
+  addmul(d, a, b, 1);
 }
 
 static void rt_powm(slot * d, const slot * a, const slot * b, const slot * m,
