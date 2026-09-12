@@ -21,7 +21,8 @@
 static void usage(void) {
   fputs("usage: arbc [options] file | -e text\n"
         "  -O0, -O1        optimisation level (1)\n"
-        "  --dump-ir       print the optimised instructions\n", stderr);
+        "  --dump-ir       print the optimised instructions\n"
+        "  --dump-code=F   append the machine code to F\n", stderr);
   exit(2);
 }
 
@@ -41,23 +42,45 @@ static char * slurp(const char * path) {
 
 static prog * P;
 
+static void * run(void * unused) {
+  slot ret;
+  void (* entry)(slot *, slot **);
+  (void) unused;
+  memset(&ret, 0, sizeof ret);
+  entry = (void (*)(slot *, slot **)) *P->main->rt->entry;
+  entry(&ret, NULL);
+  if (ret.z.cap) az_clear(&ret.z);
+  return NULL;
+}
+
 int main(int argc, char ** argv) {
   const char * path = NULL, * text = NULL;
   int i;
+  pthread_t th;
+  pthread_attr_t at;
   for (i = 1; i < argc; i++) {
     const char * a = argv[i];
     if (!strcmp(a, "-O0")) cc_o.opt = 0;
     else if (!strcmp(a, "-O1") || !strcmp(a, "-O")) cc_o.opt = 1;
     else if (!strcmp(a, "--dump-ir")) cc_o.dump_ir = 1;
+    else if (!strncmp(a, "--dump-code=", 12)) cc_o.dump_code = a + 12;
     else if (!strcmp(a, "-e") && i + 1 < argc) text = argv[++i];
     else if (a[0] == '-' && a[1]) usage();
     else path = a;
   }
   if (!path && !text) usage();
+  rt_init();
   P = cc_parse(text ? text : slurp(path));
   cc_lower(P);
   Fi(P->f.n,
     cc_optimise(P->f.p[i], cc_o.opt);
     if (cc_o.dump_ir) cc_dump(stderr, P->f.p[i]));
+  cc_gen_init(P);
+  Fi(P->f.n, cc_gen_t1(P->f.p[i]->rt));
+  pthread_attr_init(&at);
+  pthread_attr_setstacksize(&at, (sz) 1 << 30);
+  if (pthread_create(&th, &at, run, NULL)) cc_die("cannot start the program");
+  pthread_join(th, NULL);
+  rt_flush();
   return 0;
 }

@@ -22,12 +22,29 @@
 
 enum { RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI, R8, R9, R10, R11, R12, R13, R14,
   R15 };
+enum {
+  CC_O, CC_NO, CC_B, CC_AE, CC_E, CC_NE, CC_BE, CC_A, CC_S, CC_NS, CC_P, CC_NP,
+  CC_L, CC_GE, CC_LE, CC_G
+};
+enum { A_ADD = 0, A_OR = 1, A_AND = 4, A_SUB = 5, A_XOR = 6, A_CMP = 7 };
 
 enum { XR, XM, XP, XI };
 typedef struct { u8 k, r;  i32 d;  i64 i;  const void * p; } xo;
 
 static INLINE xo xr(int r) {
   xo o;  memset(&o, 0, sizeof o);  o.k = XR;  o.r = (u8) r;  return o;
+}
+
+static INLINE xo xm(int r, i32 d) {
+  xo o;  memset(&o, 0, sizeof o);  o.k = XM;  o.r = (u8) r;  o.d = d;  return o;
+}
+
+static INLINE xo xp(const void * p) {
+  xo o;  memset(&o, 0, sizeof o);  o.k = XP;  o.p = p;  return o;
+}
+
+static INLINE xo xi(i64 i) {
+  xo o;  memset(&o, 0, sizeof o);  o.k = XI;  o.i = i;  return o;
 }
 
 static INLINE int fits8(i64 v) { return v >= -128 && v <= 127; }
@@ -53,6 +70,10 @@ static void x64(xasm * a, u64 v) {
 }
 
 static int xhere(xasm * a) { return a->s[a->cs].n; }
+
+static int xnew(xasm * a) { vpush(a->lab, -1);  return a->lab.n - 1; }
+static void xbind(xasm * a, int l) { a->lab.p[l] = a->cs << 30 | xhere(a); }
+static void xsec(xasm * a, int s) { a->cs = s; }
 
 static void xend(xasm * a) {
   if (a->pend >= 0) { a->abs.p[a->pend].end = xhere(a);  a->pend = -1; }
@@ -224,6 +245,22 @@ static void xpop(xasm * a, int r) {
 
 static void xret(xasm * a) { xb(a, 0xC3); }
 static void xcqo(xasm * a) { xb(a, 0x48);  xb(a, 0x99); }
+static void xrepstosq(xasm * a) { xb(a, 0xF3);  xb(a, 0x48);  xb(a, 0xAB); }
+
+static void xorbal(xasm * a, xo m) {
+  xrex(a, 0, 0, &m, 0);  xb(a, 0x08);  xmodrm(a, 0, &m);  xend(a);
+}
+
+static void xzx0(xasm * a) { xb(a, 0x0F);  xb(a, 0x57);  xb(a, 0xC0); }
+static void xstx0(xasm * a, xo m) {
+  xrex(a, 0, 0, &m, 0);  xb(a, 0x0F);  xb(a, 0x11);  xmodrm(a, 0, &m);  xend(a);
+}
+
+static void xldx0(xasm * a, xo m) {
+  xrex(a, 0, 0, &m, 0);  xb(a, 0x0F);  xb(a, 0x10);  xmodrm(a, 0, &m);  xend(a);
+}
+
+static sz xsize(const xasm * a) { return (sz) a->s[0].n + (sz) a->s[1].n; }
 
 static void xlink(xasm * a, u8 * p) {
   int i, h = a->s[0].n;
@@ -244,6 +281,18 @@ static void xlink(xasm * a, u8 * p) {
     i32 r32 = (i32) rel;
     if (rel != (sd) r32) cc_die("internal error: an address is out of reach");
     memcpy(p + at, &r32, 4));
+}
+
+static int xlabpos(const xasm * a, int l) {
+  int v = a->lab.p[l];
+  return (v & ((1 << 30) - 1)) + ((v >> 30) ? a->s[0].n : 0);
+}
+
+static void xfree(xasm * a) {
+  free(a->s[0].p);  free(a->s[1].p);  free(a->lab.p);  free(a->fix.p);
+  free(a->abs.p);
+  memset(a, 0, sizeof *a);
+  a->pend = -1;
 }
 
 #endif

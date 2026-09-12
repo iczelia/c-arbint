@@ -438,3 +438,18 @@ static void rt_free(slot * s, int n) {
   int i;
   Fi(n, if (s[i].z.cap) az_clear(&s[i].z));
 }
+
+void * const rt_fns[R_COUNT] = {
+  (void *) rt_mov, (void *) rt_add, (void *) rt_sub, (void *) rt_mul,
+  (void *) rt_div, (void *) rt_mod,
+  (void *) rt_pow, (void *) rt_shl, (void *) rt_shr, (void *) rt_and,
+  (void *) rt_or, (void *) rt_xor,
+  (void *) rt_cmp, (void *) rt_neg, (void *) rt_not, (void *) rt_addmul,
+  (void *) rt_submul, (void *) rt_powm,
+  (void *) rt_divmod, (void *) rt_builtin, (void *) rt_print, (void *) rt_free,
+  (void *) rt_divx, (void *) rt_divlin
+};
+
+static void on_error(const char * what) { fail(what); }
+
+void rt_init(void) { az_set_error_handler(on_error); }

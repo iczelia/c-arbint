@@ -112,6 +112,7 @@ typedef struct {
   func * main;
 } prog;
 
+extern prog * cc_prog;
 prog * cc_parse(const char * text);
 void cc_lower(prog * p);
 void cc_cfg(func * f);
@@ -123,7 +124,11 @@ void cc_optimise(func * f, int level);
 void cc_dump(FILE * o, func * f);
 
 typedef struct { i64 v, tag;  az_struct z; } slot;
+#define S_V 0
+#define S_TAG 8
+#define SLOT 40
 
+enum { C_BIG, C_INT };
 struct fnrt {
   func * f;
   void ** entry;
@@ -141,6 +146,16 @@ typedef struct {
 } cc_opts;
 extern cc_opts cc_o;
 
+enum {
+  R_MOV, R_ADD, R_SUB, R_MUL, R_DIV, R_MOD, R_POW, R_SHL, R_SHR, R_AND, R_OR,
+  R_XOR, R_CMP, R_NEG, R_NOT, R_ADDMUL, R_SUBMUL, R_POWM, R_DIVMOD, R_BUILTIN,
+  R_PRINT, R_FREE, R_DIVX, R_DIVLIN, R_COUNT
+};
+extern void * const rt_fns[R_COUNT];
+
+void cc_gen_init(prog * p);
+void cc_gen_t1(fnrt * r);
+void rt_init(void);
 void rt_flush(void);
 
 #endif
