@@ -1,0 +1,16 @@
+# Functions, recursion and early returns.
+fn fibr(n) { if n < 2 { return n; } return fibr(n - 1) + fibr(n - 2); }
+fn ack(m, n) {
+  if m == 0 { return n + 1; }
+  if n == 0 { return ack(m - 1, 1); }
+  return ack(m - 1, ack(m, n - 1));
+}
+fn mygcd(a, b) { while b != 0 { t = a % b;  a = b;  b = t; } return abs(a); }
+fn pw(b, e) { r = 1;  while e > 0 { if e % 2 == 1 { r = r * b; } b = b * b;  e = e / 2; } return r; }
+fn collatz_len(n) { s = 0;  while n != 1 { if n % 2 == 0 { n = n / 2; } else { n = 3 * n + 1; } s += 1; } return s; }
+print fibr(24), ack(2, 7), ack(3, 4);
+print mygcd(2 ** 90 * 3 ** 7, 2 ** 40 * 3 ** 20 * 5), mygcd(-48, 18);
+print pw(3, 100), pw(-2, 63), pw(7, 0);
+t = 0;
+for i in 1..3000 { t += collatz_len(i); }
+print t;

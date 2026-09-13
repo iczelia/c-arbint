@@ -72,6 +72,9 @@ tests_t_n_SOURCES = tests/t_n.c tests/t_harness.h
 tests_t_n_LDADD = libarbint.a
 tests_t_z_SOURCES = tests/t_z.c tests/t_harness.h
 tests_t_z_LDADD = libarbint.a
+if ARB_CC
+TESTS += tests/t_progs.sh
+endif
 if ARB_GMP
 check_PROGRAMS += tests/t_gmp
 TESTS += tests/t_gmp
@@ -79,6 +82,8 @@ tests_t_gmp_SOURCES = tests/t_gmp.c tests/t_harness.h
 tests_t_gmp_CPPFLAGS = $(AM_CPPFLAGS) $(GMP_CPPFLAGS)
 tests_t_gmp_LDADD = libarbint.a $(GMP_LIBS)
 endif
+AM_TESTS_ENVIRONMENT = ARB_SRCDIR='$(abs_top_srcdir)'; export ARB_SRCDIR; \
+  ARBC='$(abs_top_builddir)/arbc$(EXEEXT)'; export ARBC;
 
 ##  Run the tests under each kernel tier.
 check-kernels:
@@ -99,7 +104,7 @@ CLEANFILES += $(EXTRA_PROGRAMS)
 
 EXTRA_DIST = bootstrap README.md build-aux/version.sh build-aux/genwrap.py \
   build-aux/gen-x64-mul.py build-aux/gen-x64-sqr.py build-aux/gen-x64-redc.py \
-  build-aux/gen-x64-bdiv.py
+  build-aux/gen-x64-bdiv.py tests/progs tests/t_progs.sh
 
 .PHONY: check-kernels bench
 

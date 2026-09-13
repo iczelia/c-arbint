@@ -1,0 +1,11 @@
+# Built-in functions.
+print fac(0), fac(20), fac(21), fac(100) % (10 ** 20);
+print fib(0), fib(93), fib(94), fib(300);
+print bin(10, 3), bin(67, 33), bin(68, 34), bin(200, 70) % 1000000007, bin(5, 7);
+print gcd(0, 0), gcd(2 ** 64, 2 ** 32 * 3), gcd(-12, 18), lcm(4, 6), lcm(2 ** 64, 3);
+print isqrt(0), isqrt(99), isqrt(2 ** 64), isqrt(10 ** 40 + 12345);
+print isprime(1), isprime(2), isprime(97), isprime(2 ** 61 - 1), isprime(2 ** 64 + 1), isprime(2 ** 127 - 1);
+print nextprime(0), nextprime(100), nextprime(2 ** 64), nextprime(10 ** 30);
+print popcount(0), popcount(255), popcount(-7), bits(0), bits(1), bits(2 ** 100), bits(-8);
+print powm(2, 100, 1000000007), powm(3, 2 ** 80, 10 ** 30 + 57), powm(5, 0, 7), powm(-3, 5, 11);
+print min(3, -4), max(3, -4), min(2 ** 70, 2 ** 69), sgn(0), sgn(-5), sgn(2 ** 80), abs(-(2 ** 70));

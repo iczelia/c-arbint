@@ -1,0 +1,29 @@
+# Loops, break and continue.
+c = 0;
+for i in 0..100 {
+  if i % 3 == 0 { continue; }
+  if i > 80 { break; }
+  c += i;
+}
+print c;
+for i in 5..5 { print 999; }
+for i in -3..2 { print i; }
+n = 0;
+for i in 0..40 { for j in 0..40 { if (i * j) % 7 == 3 { n += 1; } if j > i { break; } } }
+print n;
+x = 2 ** 63 - 10;  k = 0;
+while k < 20 { x += 1;  k += 1; }
+print x;
+x = -(2 ** 63) + 5;
+for i in 0..10 { x -= 1; }
+print x;
+h = 0;  i = 0;
+while 1 { i += 1;  h = h * 31 + i;  if i == 60 { break; } }
+print h;
+v0 = -1;  v2 = -9223372036854775807;
+for v1 in -3..7 {
+  v0 = v2 >> (v0 & 127);
+  for v0 in 2..3 { if 4294967296 % (v2 | 1) { break; } }
+  v2 = -v0;
+}
+print v0, v1, v2;
