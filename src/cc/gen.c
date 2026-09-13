@@ -206,10 +206,30 @@ static int tagcheck(gen * g, int x, int slow) {
 
 static void slot_op(gen * g, ins * in, int num) {
   int op = in->op, d = in->d, a = in->a, b = in->b, slow = xnew(A),
-    done = xnew(A), sec = g->a.cs;
+    done = xnew(A), fast, sec = g->a.cs;
   int k = op == O_DIV && in->fn == 1 ? R_DIVX : rtof(op);
   matall(g, in);
-  xjmp(A, slow);
+  fast = (op == O_ADD || op == O_SUB || op == O_MUL || op == O_AND ||
+          op == O_OR || op == O_XOR || O_ISCMP(op) ||
+          op == O_NEG || op == O_NOT) && ISVAR(d);
+  if (fast) fast = tagcheck(g, a, slow) && tagcheck(g, b, slow);
+  if (fast) {
+    xo B;
+    load(g, RAX, a);
+    if (b != NONE) B = iv(g, b, RCX);
+    switch (op) {
+    case O_ADD: xalu(A, A_ADD, xr(RAX), B);  xjcc(A, CC_O, slow);  break;
+    case O_SUB: xalu(A, A_SUB, xr(RAX), B);  xjcc(A, CC_O, slow);  break;
+    case O_MUL: ximul(A, RAX, B);  xjcc(A, CC_O, slow);  break;
+    case O_AND: xalu(A, A_AND, xr(RAX), B);  break;
+    case O_OR: xalu(A, A_OR, xr(RAX), B);  break;
+    case O_XOR: xalu(A, A_XOR, xr(RAX), B);  break;
+    case O_NEG: xun(A, U_NEG, xr(RAX));  xjcc(A, CC_O, slow);  break;
+    case O_NOT: xun(A, U_NOT, xr(RAX));  break;
+    default: xalu(A, A_CMP, xr(RAX), B);  xsetal(A, ccof(op));  break;
+    }
+    put(g, d);
+  } else xjmp(A, slow);
   if (sec == 0) { xbind(A, done);  xsec(A, 1); }
   else xjmp(A, done);
   xbind(A, slow);

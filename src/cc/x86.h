@@ -27,6 +27,7 @@ enum {
   CC_L, CC_GE, CC_LE, CC_G
 };
 enum { A_ADD = 0, A_OR = 1, A_AND = 4, A_SUB = 5, A_XOR = 6, A_CMP = 7 };
+enum { U_NOT = 2, U_NEG = 3, U_MUL = 4, U_IMUL1 = 5, U_DIV = 6, U_IDIV = 7 };
 
 enum { XR, XM, XP, XI };
 typedef struct { u8 k, r;  i32 d;  i64 i;  const void * p; } xo;
