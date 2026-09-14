@@ -17,6 +17,13 @@
 
 #include <stdlib.h>
 
+static void mkmov(ins * i, int d, int a) {
+  if (i->op == O_CALL || i->op == O_PRINT) free(i->args);
+  i->op = O_MOV;  i->d = d;  i->e = NONE;  i->a = a;  i->b = NONE;  i->c = NONE;
+  i->fn = -1;
+  i->na = 0;  i->args = NULL;  i->f = 0;
+}
+
 static void compact(func * f) {
   int i, j, k, num = 0;
   Fi(f->b.n,
@@ -27,6 +34,241 @@ static void compact(func * f) {
     b->first = num;
     num += k + 1);
   f->nins = num;
+}
+
+#define FOLD_BITS (1 << 16)
+
+static int eval(int op, int fn, az_ptr r, az_srcptr a, az_srcptr b,
+                az_srcptr c) {
+  switch (op) {
+  case O_MOV: az_set(r, a);  return 1;
+  case O_ADD: az_add(r, a, b);  return 1;
+  case O_SUB: az_sub(r, a, b);  return 1;
+  case O_MUL:
+    if (az_nbits(a) + az_nbits(b) > FOLD_BITS) return 0;
+    az_mul(r, a, b);  return 1;
+  case O_DIV: if (!az_cmp_i64(b, 0)) return 0;  az_fdiv_q(r, a, b);  return 1;
+  case O_DIVLIN:
+    if (!az_cmp_i64(c, 0)) return 0;
+    az_mul_i64(r, a, fn);  az_add(r, r, b);  az_fdiv_q(r, r, c);  return 1;
+  case O_MOD: if (!az_cmp_i64(b, 0)) return 0;  az_fdiv_r(r, a, b);  return 1;
+  case O_POW:
+    if (az_cmp_i64(b, 0) < 0) return 0;
+    if (az_cmpabs_u64(a, 1) <= 0) {
+      if (!az_cmp_i64(b, 0)) az_set_i64(r, 1);
+      else if (az_cmp_i64(a, -1)) az_set(r, a);
+      else az_set_i64(r, az_tstbit(b, 0) ? -1 : 1);
+      return 1;
+    }
+    if (!az_fits_u64(b) ||
+        (double) az_nbits(a) * (double) az_get_u64(b) > FOLD_BITS) return 0;
+    az_pow_u64(r, a, az_get_u64(b));  return 1;
+  case O_SHL:
+    if (az_cmp_i64(b, 0) < 0) return 0;
+    if (!az_cmp_i64(a, 0)) { az_set_i64(r, 0);  return 1; }
+    if (!az_fits_u64(b) || az_get_u64(b) + az_nbits(a) > FOLD_BITS) return 0;
+    az_mul_2exp(r, a, az_get_u64(b));  return 1;
+  case O_SHR:
+    if (az_cmp_i64(b, 0) < 0) return 0;
+    if (!az_fits_u64(b) || az_get_u64(b) > az_nbits(a)) {
+      az_set_i64(r, az_cmp_i64(a, 0) < 0 ? -1 : 0);  return 1;
+    }
+    az_fdiv_q_2exp(r, a, az_get_u64(b));  return 1;
+  case O_AND: az_and(r, a, b);  return 1;
+  case O_OR: az_ior(r, a, b);  return 1;
+  case O_XOR: az_xor(r, a, b);  return 1;
+  case O_EQ: az_set_i64(r, az_cmp(a, b) == 0);  return 1;
+  case O_NE: az_set_i64(r, az_cmp(a, b) != 0);  return 1;
+  case O_LT: az_set_i64(r, az_cmp(a, b) < 0);  return 1;
+  case O_LE: az_set_i64(r, az_cmp(a, b) <= 0);  return 1;
+  case O_GT: az_set_i64(r, az_cmp(a, b) > 0);  return 1;
+  case O_GE: az_set_i64(r, az_cmp(a, b) >= 0);  return 1;
+  case O_NEG: az_neg(r, a);  return 1;
+  case O_NOT: az_com(r, a);  return 1;
+  case O_LNOT: az_set_i64(r, az_cmp_i64(a, 0) == 0);  return 1;
+  case O_POWM:
+    if (!az_cmp_i64(c, 0) || az_cmp_i64(b, 0) < 0) return 0;
+    { az_t m;
+      az_init(m);
+      az_abs(m, c);
+      az_powm(r, a, b, m);
+      if (az_cmp_i64(c, 0) < 0 && az_cmp_i64(r, 0)) az_add(r, r, c);
+      az_clear(m);
+    }
+    return 1;
+  case O_BUILTIN:
+    switch (fn) {
+    case B_GCD: az_gcd(r, a, b);  return 1;
+    case B_LCM: az_lcm(r, a, b);  return 1;
+    case B_ISQRT: if (az_cmp_i64(a, 0) < 0) return 0;  az_sqrt(r, a);  return 1;
+    case B_ABS: az_abs(r, a);  return 1;
+    case B_MIN: az_set(r, az_cmp(a, b) <= 0 ? a : b);  return 1;
+    case B_MAX: az_set(r, az_cmp(a, b) >= 0 ? a : b);  return 1;
+    case B_FAC: if (az_cmp_i64(a, 0) < 0 || az_cmp_i64(a, 3000) > 0) return 0;
+    az_fac_u64(r, az_get_u64(a));  return 1;
+    case B_FIB: if (az_cmp_i64(a, 0) < 0 || az_cmp_i64(a, 30000) > 0) return 0;
+    az_fib_u64(r, az_get_u64(a));  return 1;
+    case B_BIN:
+      if (az_cmp_i64(b, 0) < 0) { az_set_i64(r, 0);  return 1; }
+      if (az_cmp_i64(a, 0) < 0 || az_cmp_i64(a, 3000) > 0) return 0;
+      az_bin_uu(r, az_get_u64(a), az_get_u64(b));  return 1;
+    case B_ISPRIME: if (az_nbits(a) > 256) return 0;
+    az_set_i64(r, az_probab_prime_p(a, 30) > 0);  return 1;
+    case B_NEXTPRIME: if (az_nbits(a) > 128) return 0;  az_nextprime(r, a);
+    return 1;
+    case B_BITS: az_set_u64(r, az_nbits(a));  return 1;
+    case B_POPCOUNT: { az_t t;  az_init(t);  az_abs(t, a);
+                      az_set_u64(r, az_popcount(t));  az_clear(t);  return 1; }
+    case B_SGN: az_set_i64(r, az_cmp_i64(a, 0) > 0 ? 1 : az_cmp_i64(a, 0) < 0 ?
+                           -1 : 0);  return 1;
+    }
+    return 0;
+  }
+  return 0;
+}
+
+static int cmp_holds(int cmp, int c) {
+  switch (cmp) {
+  case O_EQ: return c == 0;
+  case O_NE: return c != 0;
+  case O_LT: return c < 0;
+  case O_LE: return c <= 0;
+  case O_GT: return c > 0;
+  }
+  return c >= 0;
+}
+
+#define L_TOP (-2)
+#define L_BOT (-1)
+
+static int lval(const int * st, int x) {
+  return x == NONE ? L_BOT : ISCST(x) ? CST(x) : st[x];
+}
+
+static void transfer(int * st, ins * in, int rewrite) {
+  int u[3], k, d[4], nd, r = L_BOT, j, top;
+  if (in->op == O_NOP) return;
+  u[0] = lval(st, in->a);  u[1] = lval(st, in->b);  u[2] = lval(st, in->c);
+  top = u[0] == L_TOP || u[1] == L_TOP || u[2] == L_TOP;
+  if ((in->op == O_ADDMUL || in->op == O_SUBMUL) && st[in->d] == L_TOP) top = 1;
+  if (in->op == O_CALL || in->op == O_PRINT)
+    Fj(in->na, if (ISVAR(in->args[j]) && st[in->args[j]] == L_TOP) top = 1);
+  if (top) r = L_TOP;
+  else if (in->op == O_ADDMUL || in->op == O_SUBMUL) {
+    if (u[0] >= 0 && u[1] >= 0 && st[in->d] >= 0) {
+      az_t t, x;
+      az_init(t);  az_init(x);
+      if (eval(O_MUL, 0, t, cst_get(u[0]), cst_get(u[1]), NULL)) {
+        if (in->op == O_ADDMUL) az_add(x, cst_get(st[in->d]), t);
+        else az_sub(x, cst_get(st[in->d]), t);
+        r = cst_intern(x);
+      }
+      az_clear(t);  az_clear(x);
+    }
+  } else if (in->op != O_CALL && in->op != O_PRINT && in->op != O_DIVMOD &&
+             in->op != O_SWAP) {
+    int ok = (in->a == NONE || u[0] >= 0) && (in->b == NONE || u[1] >= 0) &&
+        (in->c == NONE || u[2] >= 0);
+    if (ok) {
+      az_t x;
+      az_init(x);
+      if (eval(in->op, in->fn, x, in->a == NONE ? NULL : cst_get(u[0]),
+               in->b == NONE ? NULL : cst_get(u[1]),
+               in->c == NONE ? NULL : cst_get(u[2]))) r = cst_intern(x);
+      az_clear(x);
+    }
+  }
+  if (rewrite) {
+    if (ISVAR(in->a) && u[0] >= 0) in->a = CST(u[0]);
+    if (ISVAR(in->b) && u[1] >= 0) in->b = CST(u[1]);
+    if (ISVAR(in->c) && u[2] >= 0) in->c = CST(u[2]);
+    if (in->op == O_CALL || in->op == O_PRINT)
+      Fj(in->na,
+        if (ISVAR(in->args[j]) && st[in->args[j]] >= 0)
+          in->args[j] = CST(st[in->args[j]]));
+    if (r >= 0 && in->op != O_MOV) mkmov(in, in->d, CST(r));
+  }
+  nd = cc_defs(in, d);
+  Fk(nd, st[d[k]] = top ? L_TOP : L_BOT);
+  if (r >= 0 && ISVAR(in->d)) st[in->d] = r;
+}
+
+static void constprop(func * f) {
+  int n = f->b.n, nv = f->nv, i, j, k, changed, zero = cst_i64(0);
+  int * out = (int *) cc_alloc((sz) (n * nv + 1) * sizeof (int)),
+      * st = (int *) cc_alloc((sz) (nv + 1) * sizeof (int));
+  u8 * reach = (u8 *) cc_alloc((sz) n), * ex = (u8 *) cc_alloc((sz) n * 2);
+  Fi(n * nv, out[i] = L_TOP);
+  reach[0] = 1;
+  do {
+    changed = 0;
+    Fi(n,
+      block * b = &f->b.p[i];
+      int t = 1, e = 1;
+      if (!reach[i]) continue;
+      if (i == 0) { Fj(nv, st[j] = j < f->np ? L_BOT : zero); }
+      else {
+        Fj(nv, st[j] = L_TOP);
+        Fk(b->npred,
+          int p = b->pred[k];
+          if (!reach[p] || (!(f->b.p[p].t == i && ex[2 * p])
+                            && !(f->b.p[p].k == K_BR && f->b.p[p].f == i &&
+                                 ex[2 * p + 1]))) continue;
+          Fj(nv,
+            int a = st[j], c = out[p * nv + j];
+            st[j] = a == L_TOP ? c : c == L_TOP ? a : a == c ? a : L_BOT));
+      }
+      Fj(b->c.n, transfer(st, &b->c.p[j], 0));
+      if (b->k == K_BR) {
+        int x = lval(st, b->a), y = lval(st, b->b);
+        if (x >= 0 && y >= 0) {
+          int h = cmp_holds(b->cmp, az_cmp(cst_get(x), cst_get(y)));  t = h;
+          e = !h;
+        }
+      }
+      if (b->k != K_RET) {
+        if (t && !ex[2 * i]) { ex[2 * i] = 1;  changed = 1; }
+        if (t && !reach[b->t]) { reach[b->t] = 1;  changed = 1; }
+        if (b->k == K_BR && e && !ex[2 * i + 1]) {
+          ex[2 * i + 1] = 1;  changed = 1;
+        }
+        if (b->k == K_BR && e && !reach[b->f]) {
+          reach[b->f] = 1;  changed = 1;
+        }
+      }
+      Fj(nv,
+        if (out[i * nv + j] != st[j]) { out[i * nv + j] = st[j];
+                                       changed = 1; }));
+  } while (changed);
+  Fi(n,
+    block * b = &f->b.p[i];
+    if (!reach[i]) continue;
+    if (i == 0) { Fj(nv, st[j] = j < f->np ? L_BOT : zero); }
+    else {
+      Fj(nv, st[j] = L_TOP);
+      Fk(b->npred,
+        int p = b->pred[k];
+        if (!reach[p] || (!(f->b.p[p].t == i && ex[2 * p])
+                          && !(f->b.p[p].k == K_BR && f->b.p[p].f == i &&
+                               ex[2 * p + 1]))) continue;
+        Fj(nv,
+          int a = st[j], c = out[p * nv + j];
+          st[j] = a == L_TOP ? c : c == L_TOP ? a : a == c ? a : L_BOT));
+    }
+    Fj(b->c.n, transfer(st, &b->c.p[j], 1));
+    if (b->k == K_BR || b->k == K_RET) {
+      int x = lval(st, b->a), y = b->k == K_BR ? lval(st, b->b) : L_BOT;
+      if (ISVAR(b->a) && x >= 0) b->a = CST(x);
+      if (b->k == K_BR && ISVAR(b->b) && y >= 0) b->b = CST(y);
+      if (b->k == K_BR && ISCST(b->a) && ISCST(b->b)) {
+        int h = cmp_holds(b->cmp,
+                          az_cmp(cst_get(CST(b->a)), cst_get(CST(b->b))));
+        b->k = K_JMP;
+        if (!h) b->t = b->f;
+        ex[2 * i] = 1;  ex[2 * i + 1] = 0;
+      }
+    });
+  free(out);  free(st);  free(reach);  free(ex);
 }
 
 static void counts(func * f, int * defs, int * uses) {
@@ -43,10 +285,15 @@ static void counts(func * f, int * defs, int * uses) {
 }
 
 void cc_optimise(func * f, int level) {
-  int i;
+  int r, i;
   int * defs = (int *) cc_alloc((sz) (f->nv + 1) * sizeof (int)),
       * uses = (int *) cc_alloc((sz) (f->nv + 1) * sizeof (int));
-  (void) level;
+  if (level > 0) {
+    for (r = 0; r < 3; r++) {
+      constprop(f);  cc_cfg(f);
+    }
+    cc_cfg(f);
+  }
   compact(f);
   counts(f, defs, uses);
   free(f->owned);
