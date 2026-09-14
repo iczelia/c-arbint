@@ -17,6 +17,9 @@
 
 #include <stdlib.h>
 
+#define ZERO CST(cst_i64(0))
+#define ONE CST(cst_i64(1))
+
 static void mkmov(ins * i, int d, int a) {
   if (i->op == O_CALL || i->op == O_PRINT) free(i->args);
   i->op = O_MOV;  i->d = d;  i->e = NONE;  i->a = a;  i->b = NONE;  i->c = NONE;
@@ -271,6 +274,100 @@ static void constprop(func * f) {
   free(out);  free(st);  free(reach);  free(ex);
 }
 
+static int pow2(int x, u64 * k) {
+  az_srcptr z;
+  if (!ISCST(x)) return 0;
+  z = cst_get(CST(x));
+  if (az_cmp_i64(z, 0) <= 0 || az_popcount(z) != 1) return 0;
+  *k = az_nbits(z) - 1;
+  return 1;
+}
+
+static int isval(int x, i64 v) {
+  i64 w;
+  return ISCST(x) && cst_small(CST(x), &w) && w == v;
+}
+
+static int mirror(int cmp) {
+  switch (cmp) {
+  case O_LT: return O_GT;
+  case O_GT: return O_LT;
+  case O_LE: return O_GE;
+  case O_GE: return O_LE;
+  }
+  return cmp;
+}
+
+static void simplify(func * f) {
+  int i, j;
+  u64 k;
+  Fi(f->b.n,
+    block * b = &f->b.p[i];
+    Fj(b->c.n,
+      ins * in = &b->c.p[j];
+      int op = in->op;
+      if ((op == O_ADD || op == O_MUL || op == O_AND || op == O_OR ||
+           op == O_XOR || op == O_EQ || op == O_NE ||
+           (op == O_BUILTIN &&
+            (in->fn == B_GCD || in->fn == B_LCM || in->fn == B_MIN ||
+             in->fn == B_MAX))) &&
+          ISCST(in->a) && !ISCST(in->b)) SWAP(int, in->a, in->b);
+      if (op >= O_LT && op <= O_GE && ISCST(in->a) && !ISCST(in->b)) {
+        SWAP(int, in->a, in->b);  in->op = (u8) (op = mirror(op));
+      }
+      switch (op) {
+      case O_ADD: case O_OR: case O_XOR: case O_SHL: case O_SHR:
+        if (isval(in->b, 0)) mkmov(in, in->d, in->a);
+        else if (op == O_XOR && in->a == in->b) mkmov(in, in->d, ZERO);
+        else if (op == O_OR && in->a == in->b) mkmov(in, in->d, in->a);
+        break;
+      case O_SUB:
+        if (isval(in->b, 0)) mkmov(in, in->d, in->a);
+        else if (isval(in->a, 0)) {
+          in->op = O_NEG;  in->a = in->b;  in->b = NONE;
+        } else if (in->a == in->b) mkmov(in, in->d, ZERO);
+        break;
+      case O_MUL:
+        if (isval(in->b, 0)) mkmov(in, in->d, ZERO);
+        else if (isval(in->b, 1)) mkmov(in, in->d, in->a);
+        else if (isval(in->b, -1)) { in->op = O_NEG;  in->b = NONE; }
+        else if (pow2(in->b, &k)) {
+          in->op = O_SHL;  in->b = CST(cst_i64((i64) k));
+        }
+        break;
+      case O_DIV:
+        if (isval(in->b, 1)) mkmov(in, in->d, in->a);
+        else if (isval(in->b, -1)) { in->op = O_NEG;  in->b = NONE; }
+        else if (pow2(in->b, &k)) {
+          in->op = O_SHR;  in->b = CST(cst_i64((i64) k));
+        }
+        break;
+      case O_MOD:
+        if (isval(in->b, 1) || isval(in->b, -1)) mkmov(in, in->d, ZERO);
+        else if (pow2(in->b, &k)) {
+          az_t m;
+          az_init(m);
+          az_set_u64(m, 1);  az_mul_2exp(m, m, k);  az_sub_u64(m, m, 1);
+          in->op = O_AND;  in->b = CST(cst_intern(m));
+          az_clear(m);
+        }
+        break;
+      case O_POW:
+        if (isval(in->b, 0)) mkmov(in, in->d, ONE);
+        else if (isval(in->b, 1)) mkmov(in, in->d, in->a);
+        else if (isval(in->b, 2)) { in->op = O_MUL;  in->b = in->a; }
+        else if (isval(in->a, 2)) { in->op = O_SHL;  in->a = ONE; }
+        break;
+      case O_AND:
+        if (isval(in->b, 0)) mkmov(in, in->d, ZERO);
+        else if (isval(in->b, -1) || in->a == in->b) mkmov(in, in->d, in->a);
+        break;
+      });
+    if (b->k == K_BR && ISCST(b->a) && !ISCST(b->b)) {
+      SWAP(int, b->a, b->b);  b->cmp = (u8) mirror(b->cmp);
+    });
+}
+
 static void counts(func * f, int * defs, int * uses) {
   int i, j, k, u[64], m;
   memset(defs, 0, (sz) f->nv * sizeof (int));
@@ -291,6 +388,7 @@ void cc_optimise(func * f, int level) {
   if (level > 0) {
     for (r = 0; r < 3; r++) {
       constprop(f);  cc_cfg(f);
+      simplify(f);
     }
     cc_cfg(f);
   }
