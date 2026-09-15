@@ -383,6 +383,73 @@ static void counts(func * f, int * defs, int * uses) {
     if (b->k == K_BR && ISVAR(b->b)) uses[b->b]++);
 }
 
+static int dominates(func * f, int a, int b) {
+  while (b != a && b != 0) b = f->b.p[b].idom;
+  return a == b;
+}
+
+static void subst(ins * in, int from, int to) {
+  int k;
+  if (in->a == from) in->a = to;
+  if (in->b == from) in->b = to;
+  if (in->c == from) in->c = to;
+  if (in->op == O_CALL || in->op == O_PRINT)
+    Fk(in->na, if (in->args[k] == from) in->args[k] = to);
+}
+
+static void copyprop(func * f) {
+  int nv = f->nv, i, j, k, m, u[64];
+  int * cp = (int *) cc_alloc((sz) (nv + 1) * sizeof (int)),
+      * defs = (int *) cc_alloc((sz) (nv + 1) * sizeof (int));
+  int * uses = (int *) cc_alloc((sz) (nv + 1) * sizeof (int)),
+      * dblk = (int *) cc_alloc((sz) (nv + 1) * sizeof (int));
+  int * dpos = (int *) cc_alloc((sz) (nv + 1) * sizeof (int));
+  Fi(f->b.n,
+    block * b = &f->b.p[i];
+    Fk(nv, cp[k] = NONE);
+    Fj(b->c.n,
+      ins * in = &b->c.p[j];
+      int v;
+      if (ISVAR(in->a) && cp[in->a] != NONE) in->a = cp[in->a];
+      if (ISVAR(in->b) && cp[in->b] != NONE) in->b = cp[in->b];
+      if (ISVAR(in->c) && cp[in->c] != NONE) in->c = cp[in->c];
+      if (in->op == O_CALL || in->op == O_PRINT)
+        Fk(in->na,
+          if (ISVAR(in->args[k]) && cp[in->args[k]] != NONE)
+            in->args[k] = cp[in->args[k]]);
+      m = cc_defs(in, u);
+      Fk(m,
+        v = u[k];
+        cp[v] = NONE;
+        { int w;  for (w = 0; w < nv; w++) if (cp[w] == v) cp[w] = NONE; });
+      if (in->op == O_MOV && ISVAR(in->d) && in->a != in->d) cp[in->d] = in->a;
+      if (in->op == O_MOV && in->a == in->d) in->op = O_NOP);
+    if (b->k != K_JMP && ISVAR(b->a) && cp[b->a] != NONE) b->a = cp[b->a];
+    if (b->k == K_BR && ISVAR(b->b) && cp[b->b] != NONE) b->b = cp[b->b]);
+  counts(f, defs, uses);
+  Fi(nv, dblk[i] = -1);
+  Fi(f->b.n, Fj(f->b.p[i].c.n,
+    m = cc_defs(&f->b.p[i].c.p[j], u);
+    Fk(m, dblk[u[k]] = i;  dpos[u[k]] = j)));
+  Fi(f->b.n, Fj(f->b.p[i].c.n,
+    ins * in = &f->b.p[i].c.p[j];
+    int d = in->d, s = in->a, x, y;
+    if (in->op != O_MOV || !ISVAR(d) || defs[d] != 1 || !ISVAR(s) || s == d)
+      continue;
+    if (defs[s] > 1) continue;
+    if (defs[s] == 0 && s >= f->np) continue;
+    if (defs[s] == 1 &&
+        !(dblk[s] == i ? dpos[s] < j : dominates(f, dblk[s], i))) continue;
+    for (x = 0; x < f->b.n; x++) {
+      block * b = &f->b.p[x];
+      if (!dominates(f, i, x)) continue;
+      for (y = x == i ? j + 1 : 0; y < b->c.n; y++) subst(&b->c.p[y], d, s);
+      if (b->k != K_JMP && b->a == d) b->a = s;
+      if (b->k == K_BR && b->b == d) b->b = s;
+    }));
+  free(cp);  free(defs);  free(uses);  free(dblk);  free(dpos);
+}
+
 static int dce(func * f) {
   int i, j, k, m, u[64], removed = 0, any;
   u64 * live;
@@ -427,6 +494,7 @@ void cc_optimise(func * f, int level) {
     for (r = 0; r < 3; r++) {
       constprop(f);  cc_cfg(f);
       simplify(f);
+      copyprop(f);
       dce(f);
     }
     cc_cfg(f);
