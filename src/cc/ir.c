@@ -312,6 +312,8 @@ int cc_defs(const ins * i, int * out) {
   return n;
 }
 
+int cc_pure(const ins * i) { return i->op != O_CALL && i->op != O_PRINT; }
+
 static void post(func * f, int b, u8 * seen, int * out, int * n) {
   int * st = (int *) cc_alloc((sz) f->b.n * sizeof (int)),
       * it = (int *) cc_alloc((sz) f->b.n * sizeof (int)), top = 0;

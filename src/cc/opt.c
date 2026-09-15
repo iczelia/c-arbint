@@ -27,6 +27,8 @@ static void mkmov(ins * i, int d, int a) {
   i->na = 0;  i->args = NULL;  i->f = 0;
 }
 
+static void mknop(ins * i) { mkmov(i, NONE, NONE);  i->op = O_NOP; }
+
 static void compact(func * f) {
   int i, j, k, num = 0;
   Fi(f->b.n,
@@ -381,6 +383,42 @@ static void counts(func * f, int * defs, int * uses) {
     if (b->k == K_BR && ISVAR(b->b)) uses[b->b]++);
 }
 
+static int dce(func * f) {
+  int i, j, k, m, u[64], removed = 0, any;
+  u64 * live;
+  do {
+    any = 0;
+    cc_live(f);
+    live = (u64 *) cc_alloc((sz) (f->lw + 1) * 8);
+    Fi(f->b.n,
+      block * b = &f->b.p[i];
+      memcpy(live, b->lout, (sz) f->lw * 8);
+      if (b->k != K_JMP && ISVAR(b->a)) live[b->a >> 6] |= (u64)
+        1 << (b->a & 63);
+      if (b->k == K_BR && ISVAR(b->b)) live[b->b >> 6] |= (u64)
+        1 << (b->b & 63);
+      for (j = b->c.n - 1; j >= 0; j--) {
+        ins * in = &b->c.p[j];
+        int dd[4], nd = cc_defs(in, dd), dead = nd > 0;
+        if (in->op == O_NOP) continue;
+        Fk(nd, if (LIVE(live, dd[k])) dead = 0);
+        if (in->op == O_MOV && in->a == in->d) dead = 1;
+        if (dead && cc_pure(in)) { mknop(in);  removed++;  any = 1;  continue; }
+        if (in->op == O_DIVMOD) {
+          if (!LIVE(live, in->d)) {
+            in->op = O_MOD;  in->d = in->e;  in->e = NONE;
+          } else if (!LIVE(live, in->e)) { in->op = O_DIV;  in->e = NONE; }
+        }
+        Fk(nd, live[dd[k] >> 6] &= ~((u64) 1 << (dd[k] & 63)));
+        m = cc_uses(in, u);
+        Fk(m, live[u[k] >> 6] |= (u64) 1 << (u[k] & 63));
+      });
+    free(live);
+    compact(f);
+  } while (any);
+  return removed;
+}
+
 void cc_optimise(func * f, int level) {
   int r, i;
   int * defs = (int *) cc_alloc((sz) (f->nv + 1) * sizeof (int)),
@@ -389,6 +427,7 @@ void cc_optimise(func * f, int level) {
     for (r = 0; r < 3; r++) {
       constprop(f);  cc_cfg(f);
       simplify(f);
+      dce(f);
     }
     cc_cfg(f);
   }

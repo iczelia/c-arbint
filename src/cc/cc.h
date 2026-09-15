@@ -120,8 +120,11 @@ void cc_loop(func * f, int h, u8 * in, int * st);
 void cc_live(func * f);
 int cc_uses(const ins * i, int * out);
 int cc_defs(const ins * i, int * out);
+int cc_pure(const ins * i);
 void cc_optimise(func * f, int level);
 void cc_dump(FILE * o, func * f);
+
+#define LIVE(set, v) (((set)[(v) >> 6] >> ((v) & 63)) & 1)
 
 typedef struct { i64 v, tag;  az_struct z; } slot;
 #define S_V 0
