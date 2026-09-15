@@ -450,6 +450,60 @@ static void copyprop(func * f) {
   free(cp);  free(defs);  free(uses);  free(dblk);  free(dpos);
 }
 
+static int commutes(const ins * i) {
+  return i->op == O_ADD || i->op == O_MUL || i->op == O_AND || i->op == O_OR ||
+      i->op == O_XOR ||
+         i->op == O_EQ || i->op == O_NE ||
+         (i->op == O_BUILTIN &&
+          (i->fn == B_GCD || i->fn == B_LCM || i->fn == B_MIN ||
+           i->fn == B_MAX));
+}
+
+static void cse(func * f) {
+  int i, j, k, m, u[64];
+  VEC(int) tab = { 0 };
+  Fi(f->b.n,
+    block * b = &f->b.p[i];
+    tab.n = 0;
+    Fj(b->c.n,
+      ins * in = &b->c.p[j];
+      int found = -1, nd, dd[4];
+      if (in->op != O_MOV && in->op != O_SWAP && in->op != O_NOP &&
+          in->op != O_CALL && in->op != O_PRINT &&
+          in->op != O_DIVMOD && in->op != O_ADDMUL && in->op != O_SUBMUL &&
+              ISVAR(in->d)) {
+        if (commutes(in) && ISVAR(in->a) && ISVAR(in->b) && in->a > in->b)
+          SWAP(int, in->a, in->b);
+        if (commutes(in) && ISCST(in->a) && !ISCST(in->b))
+          SWAP(int, in->a, in->b);
+        Fk(tab.n,
+          ins * q = &b->c.p[tab.p[k]];
+          if (q->op == in->op && q->fn == in->fn && q->a == in->a &&
+              q->b == in->b && q->c == in->c) {
+            found = tab.p[k];  break;
+          });
+      }
+      if (found >= 0) mkmov(in, in->d, b->c.p[found].d);
+      nd = cc_defs(in, dd);
+      { int w = 0;
+        Fk(tab.n,
+          ins * q = &b->c.p[tab.p[k]];
+          int x, kill = 0;
+          for (x = 0; x < nd; x++)
+            if (q->a == dd[x] || q->b == dd[x] || q->c == dd[x] ||
+                q->d == dd[x]) kill = 1;
+          if (!kill) tab.p[w++] = tab.p[k]);
+        tab.n = w;
+      }
+      if (found < 0 && in->op != O_MOV && in->op != O_SWAP && in->op != O_NOP &&
+          cc_pure(in) && in->op != O_DIVMOD &&
+          in->op != O_ADDMUL && in->op != O_SUBMUL && ISVAR(in->d) &&
+              in->a != in->d && in->b != in->d && in->c != in->d)
+        vpush(tab, j);
+      (void) m;  (void) u));
+  free(tab.p);
+}
+
 static int dce(func * f) {
   int i, j, k, m, u[64], removed = 0, any;
   u64 * live;
@@ -494,6 +548,7 @@ void cc_optimise(func * f, int level) {
     for (r = 0; r < 3; r++) {
       constprop(f);  cc_cfg(f);
       simplify(f);
+      cse(f);
       copyprop(f);
       dce(f);
     }
