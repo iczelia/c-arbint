@@ -450,6 +450,40 @@ static void copyprop(func * f) {
   free(cp);  free(defs);  free(uses);  free(dblk);  free(dpos);
 }
 
+static void coalesce(func * f) {
+  int nv = f->nv, i, j, k, m, u[64];
+  int * defs = (int *) cc_alloc((sz) (nv + 1) * sizeof (int)),
+      * uses = (int *) cc_alloc((sz) (nv + 1) * sizeof (int));
+  counts(f, defs, uses);
+  Fi(f->b.n,
+    block * b = &f->b.p[i];
+    Fj(b->c.n,
+      ins * mv = &b->c.p[j];
+      int t = mv->a, x = mv->d, p, ok = 1;
+      if (mv->op != O_MOV || !ISVAR(t) || !ISVAR(x) || t == x ||
+          f->vsym.p[t] >= 0 || t < f->np) continue;
+      if (defs[t] != 1 || uses[t] != 1) continue;
+      for (p = j - 1; p >= 0; p--) {
+        ins * q = &b->c.p[p];
+        int dd[4], nd = cc_defs(q, dd), hit = 0;
+        Fk(nd, if (dd[k] == t) hit = 1);
+        if (hit) break;
+        Fk(nd, if (dd[k] == x) ok = 0);
+        m = cc_uses(q, u);
+        Fk(m, if (u[k] == x) ok = 0);
+        if (!ok) break;
+      }
+      if (p < 0 || !ok) continue;
+      { ins * q = &b->c.p[p];
+        if (q->op == O_SWAP || q->op == O_DIVMOD || q->op == O_ADDMUL ||
+            q->op == O_SUBMUL || q->d != t) continue;
+        q->d = x;
+        mv->op = O_NOP;
+      }));
+  free(defs);  free(uses);
+  compact(f);
+}
+
 static int commutes(const ins * i) {
   return i->op == O_ADD || i->op == O_MUL || i->op == O_AND || i->op == O_OR ||
       i->op == O_XOR ||
@@ -550,6 +584,7 @@ void cc_optimise(func * f, int level) {
       simplify(f);
       cse(f);
       copyprop(f);
+      coalesce(f);
       dce(f);
     }
     cc_cfg(f);
