@@ -719,6 +719,93 @@ static void fuse(func * f) {
   compact(f);
 }
 
+static int traps(const ins * i) {
+  switch (i->op) {
+  case O_DIVLIN: return !ISCST(i->c) || isval(i->c, 0);
+  case O_DIV: case O_MOD: case O_DIVMOD: case O_POWM:
+    return !ISCST(i->op == O_POWM ? i->c : i->b) ||
+        isval(i->op == O_POWM ? i->c : i->b, 0) || i->op == O_POWM;
+  case O_POW: case O_SHL: case O_SHR: return !ISCST(i->b) ||
+      az_cmp_i64(cst_get(CST(i->b)), 0) < 0;
+  case O_BUILTIN: return i->fn == B_ISQRT || i->fn == B_FAC || i->fn == B_FIB ||
+      i->fn == B_BIN;
+  }
+  return 0;
+}
+
+static int licm(func * f) {
+  int n = f->b.n, nv = f->nv, h, i, j, k, m, u[64], moved = 0, changed;
+  u8 * in = (u8 *) cc_alloc((sz) n);
+  int * st = (int *) cc_alloc((sz) n * sizeof (int)),
+      * ldefs = (int *) cc_alloc((sz) (nv + 1) * sizeof (int));
+  cc_live(f);
+  for (h = n - 1; h >= 0; h--) {
+    block * hb = &f->b.p[h];
+    int pre = -1;
+    if (!hb->header) continue;
+    cc_loop(f, h, in, st);
+    Fi(hb->npred,
+      int p = hb->pred[i];
+      if (in[p]) continue;
+      if (pre >= 0) { pre = -2;  break; }
+      pre = p);
+    if (pre < 0 || f->b.p[pre].k != K_JMP) continue;
+    do {
+      changed = 0;
+      memset(ldefs, 0, (sz) nv * sizeof (int));
+      Fi(n,
+        if (in[i])
+          Fj(f->b.p[i].c.n, m = cc_defs(&f->b.p[i].c.p[j], u);  Fk(m, ldefs[u[k]]++)));
+      Fi(n,
+        block * b = &f->b.p[i];
+        int all = 1;
+        if (!in[i]) continue;
+        Fk(n,
+          block * e = &f->b.p[k];
+          if (!in[k]) continue;
+          if ((e->k == K_BR &&
+               (!in[e->t] || !in[e->f] || e->t == h || e->f == h))
+              || (e->k == K_JMP && (!in[e->t] || e->t == h)) || e->k == K_RET)
+            if (!dominates(f, i, k)) all = 0);
+        Fj(b->c.n,
+          ins * q = &b->c.p[j];
+          int ok = 1, x, d;
+          if (!cc_pure(q) || q->op == O_NOP || q->op == O_SWAP ||
+              q->op == O_ADDMUL || q->op == O_SUBMUL
+              || q->op == O_DIVMOD) continue;
+          if (q->op == O_MOV && ISVAR(q->a)) continue;
+          d = q->d;
+          if (!ISVAR(d) || ldefs[d] != 1 || LIVE(hb->lin, d)) continue;
+          m = cc_uses(q, u);
+          Fk(m, if (ldefs[u[k]]) ok = 0);
+          if (!ok) continue;
+          if (traps(q) && !all) continue;
+          if (!all) {
+            Fk(n,
+              block * e = &f->b.p[k];
+              if (!in[k]) continue;
+              if (e->k != K_RET && !in[e->t] && LIVE(f->b.p[e->t].lin, d))
+                ok = 0;
+              if (e->k == K_BR && !in[e->f] && LIVE(f->b.p[e->f].lin, d))
+                ok = 0);
+            if (!ok) continue;
+          }
+          { ins c = *q;
+            block * pb = &f->b.p[pre];
+            q->op = O_NOP;  q->args = NULL;
+            vpush(pb->c, c);
+            b = &f->b.p[i];
+            ldefs[d] = 0;
+            moved++;  changed = 1;
+            (void) x;
+          }));
+    } while (changed);
+  }
+  free(in);  free(st);  free(ldefs);
+  compact(f);
+  return moved;
+}
+
 void cc_optimise(func * f, int level) {
   int r, i;
   int * defs = (int *) cc_alloc((sz) (f->nv + 1) * sizeof (int)),
@@ -734,6 +821,7 @@ void cc_optimise(func * f, int level) {
     }
     fuse(f);
     dce(f);
+    if (licm(f)) { cc_cfg(f);  copyprop(f);  dce(f); }
     cc_cfg(f);
   }
   compact(f);
