@@ -806,6 +806,27 @@ static int licm(func * f) {
   return moved;
 }
 
+static void swaps(func * f) {
+  int i, j, k, m, u[64];
+  u64 * live = (u64 *) cc_alloc((sz) (f->lw + 1) * 8);
+  Fi(f->b.n,
+    block * b = &f->b.p[i];
+    memcpy(live, b->lout, (sz) f->lw * 8);
+    if (b->k != K_JMP && ISVAR(b->a)) live[b->a >> 6] |= (u64) 1 << (b->a & 63);
+    if (b->k == K_BR && ISVAR(b->b)) live[b->b >> 6] |= (u64) 1 << (b->b & 63);
+    for (j = b->c.n - 1; j >= 0; j--) {
+      ins * in = &b->c.p[j];
+      int dd[4], nd = cc_defs(in, dd);
+      if (in->op == O_MOV && ISVAR(in->a) && ISVAR(in->d) && in->a != in->d &&
+          !LIVE(live, in->a) &&
+          (in->a >= f->np || f->owned[in->a])) in->op = O_SWAP;
+      Fk(nd, live[dd[k] >> 6] &= ~((u64) 1 << (dd[k] & 63)));
+      m = cc_uses(in, u);
+      Fk(m, live[u[k] >> 6] |= (u64) 1 << (u[k] & 63));
+    });
+  free(live);
+}
+
 void cc_optimise(func * f, int level) {
   int r, i;
   int * defs = (int *) cc_alloc((sz) (f->nv + 1) * sizeof (int)),
@@ -830,5 +851,6 @@ void cc_optimise(func * f, int level) {
   f->owned = (u8 *) cc_alloc((sz) f->nv + 1);
   Fi(f->np, f->owned[i] = defs[i] > 0);
   cc_live(f);
+  if (level > 0) { swaps(f);  cc_live(f); }
   free(defs);  free(uses);
 }
