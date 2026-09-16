@@ -1,0 +1,33 @@
+# Products of words in loops.
+r = 1;
+for i in 1..2000 { r *= i; }
+print bits(r), r % 1000000007;
+r = 1;
+for i in 1..5000 { r *= i;  if i == 3001 { break; }  r *= i + 1; }
+print r % 998244353, bits(r);
+r = 7;
+for i in 0..900 { if i % 3 == 0 { r *= i + 2; } else { r *= 3; } }
+print r % 1000000009;
+r = 1;  c = 0;
+for i in 1..300 { r *= i % 5;  c += 1; }
+print r, c;
+r = 1;
+for i in 0..500 { r *= 3; }
+print r == 3 ** 500;
+s = 0;
+for j in 1..40 { r = 1;  for i in 1..j * 10 { r *= i; }  s += r % (j + 1000); }
+print s;
+fn facto(n) { r = 1;  i = 1;  while 1 { if i > n { return r; }  r *= i;  i += 1; } }
+print facto(30), facto(400) % 1000003;
+r = 1;
+for i in 0..300 { r *= i - 5; }
+print r;
+r = 1;
+for i in 3000000000..3000000400 { r *= i; }
+print r % 1000000007, bits(r);
+r = 1;  k = 1;
+while k < 2 ** 40 { r *= k;  k *= 2; }
+print bits(r), r % 65537;
+r = 5;
+for i in 1..10 { r *= i; }
+print r;

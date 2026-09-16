@@ -574,6 +574,151 @@ static int dce(func * f) {
   return removed;
 }
 
+static int untouched(block * b, int from, int to, int v) {
+  int p, k, dd[4], nd;
+  for (p = from; p < to; p++) {
+    nd = cc_defs(&b->c.p[p], dd);
+    Fk(nd, if (dd[k] == v) return 0);
+  }
+  return 1;
+}
+
+static int unread(block * b, int from, int to, int v) {
+  int p, k, u[64], m;
+  for (p = from; p < to; p++) {
+    m = cc_uses(&b->c.p[p], u);
+    Fk(m, if (u[k] == v) return 0);
+  }
+  return 1;
+}
+
+static void fuse(func * f) {
+  int nv = f->nv, i, j, p;
+  int * defs = (int *) cc_alloc((sz) (nv + 1) * sizeof (int)),
+      * uses = (int *) cc_alloc((sz) (nv + 1) * sizeof (int));
+  counts(f, defs, uses);
+  Fi(f->b.n,
+    block * b = &f->b.p[i];
+    Fj(b->c.n,
+      ins * in = &b->c.p[j];
+      int x = in->d, t = NONE, sub = 0;
+      if ((in->op == O_ADD || in->op == O_SUB) && ISVAR(x)) {
+        if (in->a == x && ISVAR(in->b)) { t = in->b;  sub = in->op == O_SUB; }
+        else if (in->op == O_ADD && in->b == x && ISVAR(in->a)) t = in->a;
+        if (t != NONE && t != x && defs[t] == 1 && uses[t] == 1 &&
+            f->vsym.p[t] < 0)
+          for (p = j - 1; p >= 0; p--) {
+            ins * q = &b->c.p[p];
+            i64 sh;
+            if (q->d == t && q->op == O_SHL && ISVAR(q->a) && ISCST(q->b) &&
+                cst_small(CST(q->b), &sh) && sh >= 0 && sh < 62 &&
+                untouched(b, p + 1, j, q->a) && q->a != x) {
+              in->op = (u8) (sub ? O_SUBMUL : O_ADDMUL);
+              in->a = q->a;  in->b = CST(cst_i64((i64) 1 << sh));
+              mknop(q);
+              break;
+            }
+            if (q->d == t && q->op == O_MUL) {
+              if (untouched(b, p + 1, j, q->a) &&
+                  untouched(b, p + 1, j, q->b) && q->a != x && q->b != x) {
+                in->op = (u8) (sub ? O_SUBMUL : O_ADDMUL);
+                in->a = q->a;  in->b = q->b;
+                mknop(q);
+              }
+              break;
+            }
+            if (q->d == t || q->e == t) break;
+          }
+      }
+      if (in->op == O_DIV && in->fn != 1 && ISVAR(in->a) && defs[in->a] == 1 &&
+          uses[in->a] == 1 && f->vsym.p[in->a] < 0)
+        for (p = j - 1; p >= 0; p--) {
+          ins * q = &b->c.p[p];
+          if (q->d == in->a) {
+            int sa = q->a, sb = q->b, m = -1, s, pm;
+            i64 kk = 1, c;
+            if (q->op != O_ADD || !untouched(b, p + 1, j, sa) ||
+                !untouched(b, p + 1, j, sb)) break;
+            for (s = 0; s < 2 && m < 0; s++) {
+              int u = s ? sb : sa;
+              if (!ISVAR(u) || defs[u] != 1 || uses[u] != 1 ||
+                  f->vsym.p[u] >= 0) continue;
+              for (pm = p - 1; pm >= 0; pm--) {
+                ins * r = &b->c.p[pm];
+                int v = NONE;
+                if (r->d != u && r->e != u) continue;
+                if (r->op == O_MUL && ISVAR(r->a) && ISCST(r->b) &&
+                    cst_small(CST(r->b), &c) && c >= 0 && c < 1 << 30) v = r->a;
+                else if (r->op == O_MUL && ISVAR(r->b) && ISCST(r->a) &&
+                         cst_small(CST(r->a), &c)
+                         && c >= 0 && c < 1 << 30) v = r->b;
+                else if (r->op == O_SHL && ISVAR(r->a) && ISCST(r->b) &&
+                         cst_small(CST(r->b), &c)
+                         && c >= 0 && c < 30) { v = r->a;  c = (i64) 1 << c; }
+                if (v != NONE && untouched(b, pm + 1, j, v)) {
+                  m = pm;  kk = c;  sa = v;  sb = s ? q->a : q->b;
+                }
+                break;
+              }
+            }
+            in->op = O_DIVLIN;  in->c = in->b;  in->a = sa;  in->b = sb;
+            in->fn = (int) kk;
+            mknop(q);
+            if (m >= 0) mknop(&b->c.p[m]);
+            break;
+          }
+          if (q->e == in->a) break;
+        }
+      if (in->op == O_MOD && ISVAR(in->a) && defs[in->a] == 1 &&
+          uses[in->a] == 1 && f->vsym.p[in->a] < 0)
+        for (p = j - 1; p >= 0; p--) {
+          ins * q = &b->c.p[p];
+          if (q->d == in->a && q->op == O_POW) {
+            if (untouched(b, p + 1, j, q->a) && untouched(b, p + 1, j, q->b)) {
+              in->op = O_POWM;  in->c = in->b;  in->a = q->a;  in->b = q->b;
+              in->fn = 1;
+              mknop(q);
+            }
+            break;
+          }
+          if (q->d == in->a) break;
+        }
+      if (in->op == O_DIV && ISVAR(in->b))
+        for (p = j - 1; p >= 0; p--) {
+          ins * q = &b->c.p[p];
+          if (q->d == in->b) {
+            if (q->op == O_BUILTIN && q->fn == B_GCD &&
+                (q->a == in->a || q->b == in->a) &&
+                untouched(b, p + 1, j, in->a))
+              in->fn = 1;
+            break;
+          }
+          if (q->e == in->b) break;
+        }
+      if ((in->op == O_DIV || in->op == O_MOD) && ISVAR(in->d) &&
+          in->d != in->a && in->d != in->b)
+        for (p = j + 1; p < b->c.n; p++) {
+          ins * q = &b->c.p[p];
+          if (q->op == (in->op == O_DIV ? O_MOD : O_DIV) && q->a == in->a &&
+              q->b == in->b && ISVAR(q->d) &&
+              q->d != in->d && untouched(b, j + 1, p, in->a) &&
+                  untouched(b, j + 1, p, in->b) &&
+              untouched(b, j + 1, p, q->d) && unread(b, j + 1, p, q->d) &&
+                  untouched(b, j + 1, p, in->d)) {
+            int quo = in->op == O_DIV ? in->d : q->d,
+    rem = in->op == O_DIV ? q->d : in->d;
+            in->op = O_DIVMOD;  in->d = quo;  in->e = rem;
+            mknop(q);
+            break;
+          }
+          if (!untouched(b, p, p + 1, in->a) ||
+              !untouched(b, p, p + 1, in->b) ||
+                  !untouched(b, p, p + 1, in->d)) break;
+        }));
+  free(defs);  free(uses);
+  compact(f);
+}
+
 void cc_optimise(func * f, int level) {
   int r, i;
   int * defs = (int *) cc_alloc((sz) (f->nv + 1) * sizeof (int)),
@@ -587,6 +732,8 @@ void cc_optimise(func * f, int level) {
       coalesce(f);
       dce(f);
     }
+    fuse(f);
+    dce(f);
     cc_cfg(f);
   }
   compact(f);
