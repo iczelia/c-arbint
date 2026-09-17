@@ -61,7 +61,8 @@ libarbint_a_DEPENDENCIES = $(ARB_ISA_OBJS)
 ##  The compiler generates x86-64 code.
 if ARB_CC
 bin_PROGRAMS = arbc
-arbc_SOURCES = src/cc/main.c src/cc/parse.c src/cc/ir.c src/cc/opt.c src/cc/gen.c src/cc/rt.c
+arbc_SOURCES = src/cc/main.c src/cc/parse.c src/cc/ir.c src/cc/opt.c src/cc/range.c \
+  src/cc/gen.c src/cc/rt.c
 arbc_LDADD = libarbint.a -lpthread
 endif
 

@@ -852,5 +852,6 @@ void cc_optimise(func * f, int level) {
   Fi(f->np, f->owned[i] = defs[i] > 0);
   cc_live(f);
   if (level > 0) { swaps(f);  cc_live(f); }
+  cc_ranges(f);
   free(defs);  free(uses);
 }

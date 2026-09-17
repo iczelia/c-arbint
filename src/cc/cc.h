@@ -122,6 +122,7 @@ int cc_uses(const ins * i, int * out);
 int cc_defs(const ins * i, int * out);
 int cc_pure(const ins * i);
 void cc_optimise(func * f, int level);
+void cc_ranges(func * f);
 void cc_dump(FILE * o, func * f);
 
 #define LIVE(set, v) (((set)[(v) >> 6] >> ((v) & 63)) & 1)
