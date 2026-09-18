@@ -806,6 +806,104 @@ static int licm(func * f) {
   return moved;
 }
 
+static int addblock(func * f, int t) {
+  block b;
+  memset(&b, 0, sizeof b);
+  b.k = K_JMP;  b.a = NONE;  b.b = NONE;  b.t = t;  b.f = -1;
+  vpush(f->b, b);
+  return f->b.n - 1;
+}
+
+static ins mkins(int op, int d, int a, int b) {
+  ins i;
+  memset(&i, 0, sizeof i);
+  i.op = (u8) op;  i.d = d;  i.e = NONE;  i.a = a;  i.b = b;  i.c = NONE;
+  i.fn = -1;
+  return i;
+}
+
+static int site(const ins * q, int r, i64 * lim) {
+  i64 x;
+  if (q->op != O_MUL || q->d != r || (q->a == r) == (q->b == r)) return 0;
+  x = q->a == r ? q->ub : q->ua;
+  if (x < 2 || x > 3037000499LL) return 0;
+  *lim = INT64_MAX / x;
+  return 1;
+}
+
+static int gathers(func * f, const u8 * in, int r) {
+  int i, j, k, m, u[64];
+  i64 lim;
+  Fi(f->b.n,
+    block * b = &f->b.p[i];
+    if (!in[i]) continue;
+    if ((b->k != K_JMP && b->a == r) || (b->k == K_BR && b->b == r)) return 0;
+    Fj(b->c.n,
+      ins * q = &b->c.p[j];
+      int hit = 0;
+      m = cc_defs(q, u);  Fk(m, hit |= u[k] == r);
+      m = cc_uses(q, u);  Fk(m, hit |= u[k] == r);
+      if (hit && !site(q, r, &lim)) return 0));
+  return 1;
+}
+
+static void split(func * f, int bi, int j, int r, int w, i64 lim) {
+  int fb = addblock(f, -1), rb = addblock(f, -1), k;
+  block * b = &f->b.p[bi], * F = &f->b.p[fb], * R = &f->b.p[rb];
+  ins q = b->c.p[j];
+  F->t = rb;
+  vpush(F->c, mkins(O_MUL, r, r, w));
+  vpush(F->c, mkins(O_MOV, w, ONE, NONE));
+  R->k = b->k;  R->cmp = b->cmp;  R->a = b->a;  R->b = b->b;  R->t = b->t;
+  R->f = b->f;
+  vpush(R->c, mkins(O_MUL, w, w, q.a == r ? q.b : q.a));
+  for (k = j + 1; k < b->c.n; k++) vpush(R->c, b->c.p[k]);
+  b->c.n = j;
+  b->k = K_BR;  b->cmp = O_GT;  b->a = w;  b->b = CST(cst_i64(lim));  b->t = fb;
+  b->f = rb;
+}
+
+static int gather(func * f) {
+  int h, i, j, s, done = 0;
+  for (h = 1; h < f->b.n; h++) {
+    int n = f->b.n, r = -1, w, outside = 0;
+    u8 * in;
+    int * st;
+    i64 lim;
+    if (!f->b.p[h].header) continue;
+    in = (u8 *) cc_alloc((sz) n);
+    st = (int *) cc_alloc((sz) n * sizeof (int));
+    cc_loop(f, h, in, st);
+    Fi(n, if (in[i]) Fj(f->b.p[i].c.n,
+      ins * q = &f->b.p[i].c.p[j];
+      if (r < 0 && ISVAR(q->d) && !f->proven[q->d] && site(q, q->d, &lim) &&
+          gathers(f, in, q->d)) r = q->d));
+    Fi(f->b.p[h].npred, outside |= !in[f->b.p[h].pred[i]]);
+    if (r < 0 || !outside) { free(in);  free(st);  continue; }
+    vpush(f->vsym, -1);
+    w = f->nv++;
+    Fi(f->b.p[h].npred,
+      int p = f->b.p[h].pred[i];
+      if (!in[p]) vpush(f->b.p[p].c, mkins(O_MOV, w, ONE, NONE)));
+    Fi(n, if (in[i]) {
+      int ns = f->b.p[i].k == K_BR ? 2 : f->b.p[i].k == K_JMP ? 1 : 0;
+      for (s = 0; s < ns; s++) {
+        int t = s ? f->b.p[i].f : f->b.p[i].t, e;
+        if (in[t] || !LIVE(f->b.p[t].lin, r)) continue;
+        e = addblock(f, t);
+        vpush(f->b.p[e].c, mkins(O_MUL, r, r, w));
+        if (s) f->b.p[i].f = e;  else f->b.p[i].t = e;
+      }
+    });
+    Fi(n,
+      if (in[i]) for (j = f->b.p[i].c.n - 1; j >= 0; j--)
+        if (site(&f->b.p[i].c.p[j], r, &lim)) split(f, i, j, r, w, lim));
+    free(in);  free(st);
+    done++;
+  }
+  return done;
+}
+
 static void swaps(func * f) {
   int i, j, k, m, u[64];
   u64 * live = (u64 *) cc_alloc((sz) (f->lw + 1) * 8);
@@ -853,5 +951,10 @@ void cc_optimise(func * f, int level) {
   cc_live(f);
   if (level > 0) { swaps(f);  cc_live(f); }
   cc_ranges(f);
+  if (level > 0 && gather(f)) {
+    cc_cfg(f);
+    cc_live(f);  swaps(f);  cc_live(f);
+    cc_ranges(f);
+  }
   free(defs);  free(uses);
 }
