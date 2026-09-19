@@ -153,12 +153,14 @@ extern cc_opts cc_o;
 enum {
   R_MOV, R_ADD, R_SUB, R_MUL, R_DIV, R_MOD, R_POW, R_SHL, R_SHR, R_AND, R_OR,
   R_XOR, R_CMP, R_NEG, R_NOT, R_ADDMUL, R_SUBMUL, R_POWM, R_DIVMOD, R_BUILTIN,
-  R_PRINT, R_FREE, R_DIVX, R_DIVLIN, R_COUNT
+  R_PRINT, R_FREE, R_OSR, R_TIERUP, R_DEOPT, R_DIVX, R_DIVLIN, R_COUNT
 };
 extern void * const rt_fns[R_COUNT];
 
 void cc_gen_init(prog * p);
 void cc_gen_t1(fnrt * r);
+void cc_gen_t2(fnrt * r);
+void cc_run(prog * p);
 void rt_init(void);
 void rt_flush(void);
 

@@ -21,6 +21,10 @@
 static void usage(void) {
   fputs("usage: arbc [options] file | -e text\n"
         "  -O0, -O1        optimisation level (1)\n"
+        "  --tiers=N       1: the first tier only; 2: tier up hot code (2)\n"
+        "  --hot=N         iterations before a loop tiers up (1000)\n"
+        "  --no-spec       never speculate that a variable fits a word\n"
+        "  --stats         report tier changes on exit\n"
         "  --dump-ir       print the optimised instructions\n"
         "  --dump-code=F   append the machine code to F\n", stderr);
   exit(2);
@@ -62,6 +66,12 @@ int main(int argc, char ** argv) {
     const char * a = argv[i];
     if (!strcmp(a, "-O0")) cc_o.opt = 0;
     else if (!strcmp(a, "-O1") || !strcmp(a, "-O")) cc_o.opt = 1;
+    else if (!strncmp(a, "--tiers=", 8)) cc_o.tiers = atoi(a + 8);
+    else if (!strncmp(a, "--hot=", 6)) cc_o.hot = atoi(a + 6) > 0 ? atoi(a + 6)
+      : 1;
+    else if (!strcmp(a, "--no-spec")) cc_o.spec = 0;
+    else if (!strcmp(a, "--stats")) cc_o.stats = 1;
+    else if (!strcmp(a, "--trace")) cc_o.stats = 2;
     else if (!strcmp(a, "--dump-ir")) cc_o.dump_ir = 1;
     else if (!strncmp(a, "--dump-code=", 12)) cc_o.dump_code = a + 12;
     else if (!strcmp(a, "-e") && i + 1 < argc) text = argv[++i];
@@ -82,5 +92,10 @@ int main(int argc, char ** argv) {
   if (pthread_create(&th, &at, run, NULL)) cc_die("cannot start the program");
   pthread_join(th, NULL);
   rt_flush();
+  if (cc_o.stats)
+    Fi(P->f.n,
+      fnrt * r = P->f.p[i]->rt;
+      fprintf(stderr, "%s: %d tier-ups, %d recompiles, %d deopts\n",
+              sym_name(P->f.p[i]->sym), r->tierups, r->recompiles, r->deopts));
   return 0;
 }

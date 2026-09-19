@@ -24,7 +24,7 @@ TMP=${TMPDIR:-/tmp}/arbc-check.$$
 trap 'rm -f "$TMP"' EXIT
 n=0;  bad=0
 for p in "$DIR"/*.arb; do
-  for m in "" "-O0"; do
+  for m in "" "-O0" "--tiers=1" "--hot=1" "--hot=3 --no-spec" "--hot=2 -O0"; do
     n=$((n + 1))
     # shellcheck disable=SC2086
     if ! "$ARBC" $m "$p" > "$TMP" 2>&1 || ! cmp -s "$TMP" "${p%.arb}.out"; then

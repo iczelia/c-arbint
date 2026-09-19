@@ -439,6 +439,58 @@ static void rt_free(slot * s, int n) {
   Fi(n, if (s[i].z.cap) az_clear(&s[i].z));
 }
 
+static void compile2(fnrt * r) {
+  cc_gen_t2(r);
+  r->tierups++;
+  if (r->tierups > 1) r->recompiles++;
+}
+
+static void * rt_osr(fnrt * r, slot * fr, int b) {
+  func * f = r->f;
+  int v;
+  if (cc_o.stats > 1)
+    fprintf(stderr, "osr %s b%d%s\n", sym_name(f->sym), b,
+            r->t2 ? "" : " (compiling)");
+  if (cc_o.tiers < 2) { r->ctr[b] = INT32_MAX;  return NULL; }
+  if (!r->t2) compile2(r);
+  for (v = 0; v < f->nv; v++) {
+    if (r->cls[v] != C_INT) continue;
+    if (LIVE(f->b.p[b].lin, v)) {
+      if (fr[v].tag) {
+        r->prof[v] = 1;
+        r->t2 = NULL;
+        *r->entry = r->t1;
+        r->ctr[b] = cc_o.hot;
+        return NULL;
+      }
+    } else fr[v].tag = 0;
+  }
+  *r->entry = r->t2;
+  *r->calls = INT32_MAX;
+  r->ctr[b] = INT32_MAX;
+  return r->osr2[b];
+}
+
+static void rt_tierup(fnrt * r) {
+  if (cc_o.stats > 1) fprintf(stderr, "tierup %s\n", sym_name(r->f->sym));
+  if (cc_o.tiers < 2) { *r->calls = INT32_MAX;  return; }
+  if (!r->t2) compile2(r);
+  *r->entry = r->t2;
+  *r->calls = INT32_MAX;
+}
+
+static void rt_deopt(fnrt * r, int var) {
+  int b;
+  if (cc_o.stats > 1)
+    fprintf(stderr, "deopt %s var %d\n", sym_name(r->f->sym), var);
+  if (var >= 0) r->prof[var] = 1;
+  r->deopts++;
+  r->t2 = NULL;
+  *r->entry = r->t1;
+  *r->calls = cc_o.hot / 4 + 1;
+  for (b = 0; b < r->f->b.n; b++) r->ctr[b] = cc_o.hot;
+}
+
 void * const rt_fns[R_COUNT] = {
   (void *) rt_mov, (void *) rt_add, (void *) rt_sub, (void *) rt_mul,
   (void *) rt_div, (void *) rt_mod,
@@ -447,7 +499,8 @@ void * const rt_fns[R_COUNT] = {
   (void *) rt_cmp, (void *) rt_neg, (void *) rt_not, (void *) rt_addmul,
   (void *) rt_submul, (void *) rt_powm,
   (void *) rt_divmod, (void *) rt_builtin, (void *) rt_print, (void *) rt_free,
-  (void *) rt_divx, (void *) rt_divlin
+  (void *) rt_osr,
+  (void *) rt_tierup, (void *) rt_deopt, (void *) rt_divx, (void *) rt_divlin
 };
 
 static void on_error(const char * what) { fail(what); }

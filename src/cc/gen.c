@@ -366,6 +366,109 @@ static void mov_op(gen * g, ins * in, int num) {
   (void) num;
 }
 
+static void int_op(gen * g, ins * in, int num) {
+  int op = in->op, d = in->d, a = in->a, b = in->b, safe = in->f & F_NOOVF,
+    di = g->cls[d] == C_INT;
+  int slow = -1, done = xnew(A);
+  i64 c;
+  xo B;
+#define OVF() \
+  do { if (!safe) { if (di) xjcc(A, CC_O, deopt(g, num, d, NONE, NONE)); \
+  else { if (slow < 0) slow = xnew(A);  xjcc(A, CC_O, slow); } } } while (0)
+  switch (op) {
+  case O_ADD: case O_SUB: case O_MUL: case O_AND: case O_OR: case O_XOR:
+    load(g, RAX, a);
+    B = iv(g, b, RCX);
+    if (op == O_MUL) ximul(A, RAX, B);
+    else xalu(A, op == O_ADD ? A_ADD : op == O_SUB ? A_SUB : op == O_AND ?
+              A_AND : op == O_OR ? A_OR : A_XOR, xr(RAX), B);
+    if (op == O_ADD || op == O_SUB || op == O_MUL) OVF();
+    put(g, d);
+    break;
+  case O_EQ: case O_NE: case O_LT: case O_LE: case O_GT: case O_GE:
+    load(g, RAX, a);
+    B = iv(g, b, RCX);
+    xalu(A, A_CMP, xr(RAX), B);
+    xsetal(A, ccof(op));
+    put(g, d);
+    break;
+  case O_NEG: load(g, RAX, a);  xun(A, U_NEG, xr(RAX));  OVF();  put(g, d);
+  break;
+  case O_NOT: load(g, RAX, a);  xun(A, U_NOT, xr(RAX));  put(g, d);  break;
+  case O_LNOT: load(g, RAX, a);  xtest(A, xr(RAX), xr(RAX));  xsetal(A, CC_E);
+  put(g, d);  break;
+  case O_ADDMUL: case O_SUBMUL:
+    load(g, RAX, a);
+    ximul(A, RAX, iv(g, b, RCX));
+    OVF();
+    load(g, RDX, d);
+    xalu(A, op == O_ADDMUL ? A_ADD : A_SUB, xr(RDX), xr(RAX));
+    OVF();
+    xmov(A, xr(RAX), xr(RDX));
+    put(g, d);
+    break;
+  case O_SHL:
+    csmall(b, &c);
+    load(g, RAX, a);
+    if (safe) xshift(A, SH_SHL, xr(RAX), (int) c);
+    else {
+      xmov(A, xr(RCX), xr(RAX));
+      xshift(A, SH_SHL, xr(RAX), (int) c);
+      xmov(A, xr(RDX), xr(RAX));
+      xshift(A, SH_SAR, xr(RDX), (int) c);
+      xalu(A, A_CMP, xr(RDX), xr(RCX));
+      if (di) xjcc(A, CC_NE, deopt(g, num, d, NONE, NONE));
+      else { slow = xnew(A);  xjcc(A, CC_NE, slow); }
+    }
+    put(g, d);
+    break;
+  case O_SHR:
+    if (csmall(b, &c)) {
+      load(g, RAX, a);
+      xshift(A, SH_SAR, xr(RAX), c > 63 ? 63 : (int) c);
+    } else {
+      int ok = xnew(A);
+      slow = xnew(A);
+      load(g, RCX, b);
+      xtest(A, xr(RCX), xr(RCX));
+      xjcc(A, CC_S, slow);
+      xalu(A, A_CMP, xr(RCX), xi(63));
+      xjcc(A, CC_BE, ok);
+      xmov(A, xr(RCX), xi(63));
+      xbind(A, ok);
+      load(g, RAX, a);
+      xshift(A, SH_SAR, xr(RAX), -1);
+    }
+    put(g, d);
+    break;
+  }
+#undef OVF
+  xbind(A, done);
+  if (slow >= 0) {
+    xsec(A, 1);
+    xbind(A, slow);
+    matall(g, in);
+    slot_op(g, in, num);
+    xjmp(A, done);
+    xsec(A, 0);
+  }
+}
+
+static int wordable(gen * g, ins * in) {
+  i64 c;
+  switch (in->op) {
+  case O_ADD: case O_SUB: case O_MUL: case O_AND: case O_OR: case O_XOR:
+  case O_EQ: case O_NE: case O_LT: case O_LE: case O_GT: case O_GE:
+    return isint(g, in->a) && isint(g, in->b);
+  case O_NEG: case O_NOT: case O_LNOT: return isint(g, in->a);
+  case O_ADDMUL: case O_SUBMUL: return isint(g, in->a) && isint(g, in->b) &&
+      g->cls[in->d] == C_INT;
+  case O_SHL: return isint(g, in->a) && csmall(in->b, &c) && c >= 0 && c < 63;
+  case O_SHR: return isint(g, in->a) && isint(g, in->b);
+  }
+  return 0;
+}
+
 static void call_op(gen * g, ins * in, int num) {
   int k;
   Fk(in->na,
@@ -394,7 +497,8 @@ static void ins_op(gen * g, ins * in, int num) {
   case O_CALL: call_op(g, in, num);  return;
   case O_PRINT: print_op(g, in);  return;
   }
-  slot_op(g, in, num);
+  if (g->t2 && wordable(g, in)) int_op(g, in, num);
+  else slot_op(g, in, num);
 }
 
 static void branch(gen * g, int cc, int t, int f, int next) {
@@ -546,26 +650,140 @@ static void cleanup(gen * g) {
 void cc_gen_t1(fnrt * r) {
   gen G, * g = &G;
   func * f = r->f;
-  int i, j;
+  int i, j, tier, back = -1;
   setup(g, r, 0);
+  tier = xnew(A);
   Fi(f->b.n, g->blab[i] = xnew(A));
   Fi(f->nins, g->ilab[i] = xnew(A));
   g->exitl = xnew(A);
+  if (cc_o.tiers > 1) {
+    xaluw(A, A_SUB, 0, xp(r->calls), xi(1));
+    xjcc(A, CC_E, tier);
+    back = xnew(A);
+    xbind(A, back);
+  }
   prologue(g);
   Fi(f->b.n,
     block * b = &f->b.p[i];
     xbind(A, g->blab[i]);
+    if (b->header && cc_o.tiers > 1) {
+      int osr = xnew(A), resume = xnew(A), stay = xnew(A);
+      xaluw(A, A_SUB, 0, xp(&r->ctr[i]), xi(1));
+      xjcc(A, CC_E, osr);
+      xbind(A, resume);
+      xsec(A, 1);
+      xbind(A, osr);
+      xmov(A, xr(RDI), xi((i64) (uintptr_t) r));
+      xmov(A, xr(RSI), xr(RBX));
+      xmov(A, xr(RDX), xi(i));
+      rtcall(g, R_OSR);
+      xtest(A, xr(RAX), xr(RAX));
+      xjcc(A, CC_E, stay);
+      xjmpm(A, xr(RAX));
+      xbind(A, stay);
+      xjmp(A, resume);
+      xsec(A, 0);
+    }
     Fj(b->c.n,
       xbind(A, g->ilab[b->first + j]);
       ins_op(g, &b->c.p[j], b->first + j));
     xbind(A, g->ilab[b->first + b->c.n]);
     term(g, b, i, b->first + b->c.n));
   epilogue(g);
+  if (cc_o.tiers > 1) {
+    xsec(A, 1);
+    xbind(A, tier);
+    xpush(A, RDI);  xpush(A, RSI);
+    xalu(A, A_SUB, xr(RSP), xi(8));
+    xmov(A, xr(RDI), xi((i64) (uintptr_t) r));
+    rtcall(g, R_TIERUP);
+    xalu(A, A_ADD, xr(RSP), xi(8));
+    xpop(A, RSI);  xpop(A, RDI);
+    xjmpm(A, xp(r->entry));
+    xsec(A, 0);
+  }
   { void ** out = (void **) cc_alloc((sz) (f->nins + 1) * sizeof (void *));
     r->t1 = finish(g, g->ilab, f->nins, out);
     free(r->lab1);
     r->lab1 = out;
   }
   *r->entry = r->t1;
+  cleanup(g);
+  (void) back;
+}
+
+void cc_gen_t2(fnrt * r) {
+  gen G, * g = &G;
+  func * f = r->f;
+  int i, j, k, nreg = 0;
+  static const int regs[] = { R12, R13, R14, R15, RBP };
+  u64 * w;
+  int * osrl;
+  setup(g, r, 1);
+  Fi(f->nv,
+    g->cls[i] =
+        (u8) ((f->proven && f->proven[i]) ||
+              (cc_o.spec && r->recompiles < 8 && !r->prof[i]) ? C_INT : C_BIG));
+  w = (u64 *) cc_alloc((sz) (f->nv + 1) * sizeof (u64));
+  Fi(f->b.n,
+    block * b = &f->b.p[i];
+    u64 wt = (u64) 1 << (3 * MIN(b->depth, 6));
+    int u[64], m;
+    Fj(b->c.n,
+      m = cc_uses(&b->c.p[j], u);  Fk(m, w[u[k]] += wt);
+      m = cc_defs(&b->c.p[j], u);  Fk(m, w[u[k]] += wt));
+    if (b->k != K_JMP && ISVAR(b->a)) w[b->a] += wt;
+    if (b->k == K_BR && ISVAR(b->b)) w[b->b] += wt);
+  while (nreg < (int) ARRAY_LEN(regs)) {
+    int best = -1;
+    Fi(f->nv,
+      if (g->cls[i] == C_INT && g->rg[i] < 0 && w[i] &&
+          (best < 0 || w[i] > w[best])) best = i);
+    if (best < 0) break;
+    g->rg[best] = (i8) regs[nreg++];
+  }
+  free(w);
+  memcpy(r->cls, g->cls, (sz) f->nv);
+  Fi(f->b.n, g->blab[i] = xnew(A));
+  g->exitl = xnew(A);
+  osrl = (int *) cc_alloc((sz) (f->b.n + 1) * sizeof (int));
+  prologue(g);
+  Fi(f->nv, if (g->rg[i] >= 0) {
+    if (i < f->np) xmov(A, xr(g->rg[i]), xm(RBX, i * SLOT + S_V));
+    else xzero(A, g->rg[i]);
+  });
+  Fi(f->np, if (g->cls[i] == C_INT) {
+    xalu(A, A_CMP, xm(RBX, i * SLOT + S_TAG), xi(0));
+    xjcc(A, CC_NE, deopt(g, 0, i, NONE, NONE));
+  });
+  Fi(f->b.n,
+    block * b = &f->b.p[i];
+    xbind(A, g->blab[i]);
+    Fj(b->c.n, ins_op(g, &b->c.p[j], b->first + j));
+    term(g, b, i, b->first + b->c.n));
+  epilogue(g);
+  xsec(A, 1);
+  Fi(f->b.n,
+    osrl[i] = -1;
+    if (!f->b.p[i].header) continue;
+    osrl[i] = xnew(A);
+    xbind(A, osrl[i]);
+    Fj(f->nv,
+      if (g->cls[j] == C_INT && g->rg[j] >= 0)
+        xmov(A, xr(g->rg[j]), xm(RBX, j * SLOT + S_V)));
+    xjmp(A, g->blab[i]));
+  Fi(g->stubs.n,
+    stub * s = &g->stubs.p[i];
+    xbind(A, s->lab);
+    Fj(f->nv,
+       if (g->cls[j] == C_INT && g->rg[j] >= 0 && j != s->ex1 && j != s->ex2)
+                xmov(A, xm(RBX, j * SLOT + S_V), xr(g->rg[j])));
+    xmov(A, xr(RDI), xi((i64) (uintptr_t) r));
+    xmov(A, xr(RSI), xi(s->var));
+    rtcall(g, R_DEOPT);
+    xjmpabs(A, r->lab1[s->num], 0));
+  xsec(A, 0);
+  r->t2 = finish(g, osrl, f->b.n, r->osr2);
+  free(osrl);
   cleanup(g);
 }
