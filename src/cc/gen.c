@@ -366,6 +366,15 @@ static void mov_op(gen * g, ins * in, int num) {
   (void) num;
 }
 
+static void magic(u64 c, u64 * m, int * l) {
+  int k = 0;
+  unsigned __int128 t;
+  while (((u64) 1 << k) < c) k++;
+  t = ((unsigned __int128) 1 << (63 + k)) / c + 1;
+  *m = (u64) t;
+  *l = k;
+}
+
 static void int_op(gen * g, ins * in, int num) {
   int op = in->op, d = in->d, a = in->a, b = in->b, safe = in->f & F_NOOVF,
     di = g->cls[d] == C_INT;
@@ -441,6 +450,78 @@ static void int_op(gen * g, ins * in, int num) {
     }
     put(g, d);
     break;
+  case O_DIV: case O_MOD: case O_DIVMOD: {
+    int e = in->e, wantq = op != O_MOD, wantr = op != O_DIV;
+    if (csmall(b, &c) && c > 0) {
+      u64 uc = (u64) c;
+      if (!(uc & (uc - 1))) {
+        int k = 0;
+        while (((u64) 1 << k) < uc) k++;
+        if (wantq) {
+          load(g, RAX, a);  if (k) xshift(A, SH_SAR, xr(RAX), k);  put(g, d);
+        }
+        if (wantr) {
+          load(g, RAX, a);
+          if (fits32(c - 1)) xalu(A, A_AND, xr(RAX), xi(c - 1));
+          else {
+            xmov(A, xr(RCX), xi(c - 1));  xalu(A, A_AND, xr(RAX), xr(RCX));
+          }
+          put(g, op == O_DIVMOD ? e : d);
+        }
+        break;
+      }
+      { u64 m;
+        int l;
+        magic(uc, &m, &l);
+        load(g, RAX, a);
+        xmov(A, xr(RCX), xr(RAX));
+        xshift(A, SH_SAR, xr(RCX), 63);
+        xalu(A, A_XOR, xr(RAX), xr(RCX));
+        xmov(A, xr(R8), xi((i64) m));
+        xun(A, U_MUL, xr(R8));
+        if (l > 1) xshift(A, SH_SHR, xr(RDX), l - 1);
+        xalu(A, A_XOR, xr(RDX), xr(RCX));
+        if (wantq) { xmov(A, xr(RAX), xr(RDX));  put(g, d); }
+        if (wantr) {
+          if (fits32(c)) ximul(A, RDX, xi(c));
+          else { xmov(A, xr(RCX), xi(c));  ximul(A, RDX, xr(RCX)); }
+          load(g, RAX, a);
+          xalu(A, A_SUB, xr(RAX), xr(RDX));
+          put(g, op == O_DIVMOD ? e : d);
+        }
+      }
+      break;
+    }
+    { int fixed = xnew(A), joined = xnew(A);
+      slow = xnew(A);
+      load(g, RCX, b);
+      load(g, RAX, a);
+      if (!(in->f & F_NZ)) { xtest(A, xr(RCX), xr(RCX));  xjcc(A, CC_E, slow); }
+      if (!(in->f & F_NOMIN)) {
+        int idiv = xnew(A);
+        xalu(A, A_CMP, xr(RCX), xi(-1));
+        xjcc(A, CC_NE, idiv);
+        if (wantq) { xun(A, U_NEG, xr(RAX));  xjcc(A, CC_O, slow); }
+        xzero(A, RDX);
+        xjmp(A, joined);
+        xbind(A, idiv);
+      }
+      xcqo(A);
+      xun(A, U_IDIV, xr(RCX));
+      xtest(A, xr(RDX), xr(RDX));
+      xjcc(A, CC_E, fixed);
+      xmov(A, xr(R8), xr(RDX));
+      xalu(A, A_XOR, xr(R8), xr(RCX));
+      xjcc(A, CC_NS, fixed);
+      xalu(A, A_SUB, xr(RAX), xi(1));
+      xalu(A, A_ADD, xr(RDX), xr(RCX));
+      xbind(A, fixed);
+      xbind(A, joined);
+      if (wantq) put(g, d);
+      if (wantr) { xmov(A, xr(RAX), xr(RDX));  put(g, op == O_DIVMOD ? e : d); }
+    }
+    break;
+  }
   }
 #undef OVF
   xbind(A, done);
@@ -459,7 +540,11 @@ static int wordable(gen * g, ins * in) {
   switch (in->op) {
   case O_ADD: case O_SUB: case O_MUL: case O_AND: case O_OR: case O_XOR:
   case O_EQ: case O_NE: case O_LT: case O_LE: case O_GT: case O_GE:
+  case O_DIV: case O_MOD:
     return isint(g, in->a) && isint(g, in->b);
+  case O_DIVMOD:
+    return isint(g, in->a) && isint(g, in->b) && g->cls[in->d] == C_INT &&
+        g->cls[in->e] == C_INT;
   case O_NEG: case O_NOT: case O_LNOT: return isint(g, in->a);
   case O_ADDMUL: case O_SUBMUL: return isint(g, in->a) && isint(g, in->b) &&
       g->cls[in->d] == C_INT;
