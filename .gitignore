@@ -41,6 +41,7 @@
 /test-suite.log
 /tests/*.log
 /tests/*.trs
+/tests/__pycache__/
 perf.*
 
 # Release artifacts
