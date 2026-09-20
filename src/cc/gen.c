@@ -522,6 +522,68 @@ static void int_op(gen * g, ins * in, int num) {
     }
     break;
   }
+  case O_BUILTIN:
+    switch (in->fn) {
+    case B_ABS:
+      load(g, RAX, a);
+      xmov(A, xr(RCX), xr(RAX));
+      xun(A, U_NEG, xr(RCX));
+      xcmov(A, CC_NS, RAX, xr(RCX));
+      xtest(A, xr(RAX), xr(RAX));
+      if (di && !safe) xjcc(A, CC_S, deopt(g, num, d, NONE, NONE));
+      else if (!safe) { slow = xnew(A);  xjcc(A, CC_S, slow); }
+      put(g, d);
+      break;
+    case B_MIN: case B_MAX:
+      load(g, RAX, a);
+      load(g, RCX, b);
+      xalu(A, A_CMP, xr(RCX), xr(RAX));
+      xcmov(A, in->fn == B_MIN ? CC_L : CC_G, RAX, xr(RCX));
+      put(g, d);
+      break;
+    case B_SGN:
+      load(g, RAX, a);
+      xmov(A, xr(RCX), xr(RAX));
+      xshift(A, SH_SAR, xr(RCX), 63);
+      xtest(A, xr(RAX), xr(RAX));
+      xsetal(A, CC_G);
+      xalu(A, A_OR, xr(RAX), xr(RCX));
+      put(g, d);
+      break;
+    case B_GCD: {
+      int z = xnew(A), loop = xnew(A), fin = xnew(A);
+      load(g, RAX, a);
+      load(g, RDX, b);
+      xmov(A, xr(RCX), xr(RAX));  xun(A, U_NEG, xr(RCX));
+      xcmov(A, CC_NS, RAX, xr(RCX));
+      xmov(A, xr(RCX), xr(RDX));  xun(A, U_NEG, xr(RCX));
+      xcmov(A, CC_NS, RDX, xr(RCX));
+      xtest(A, xr(RAX), xr(RAX));  xcmov(A, CC_E, RAX, xr(RDX));
+      xjcc(A, CC_E, fin);
+      xtest(A, xr(RDX), xr(RDX));  xjcc(A, CC_E, fin);
+      xmov(A, xr(R8), xr(RAX));  xalu(A, A_OR, xr(R8), xr(RDX));
+      xtzcnt(A, R8, xr(R8));
+      xtzcnt(A, RCX, xr(RAX));  xshift(A, SH_SHR, xr(RAX), -1);
+      xbind(A, loop);
+      xtzcnt(A, RCX, xr(RDX));  xshift(A, SH_SHR, xr(RDX), -1);
+      xmov(A, xr(R9), xr(RDX));  xalu(A, A_SUB, xr(R9), xr(RAX));
+      xmov(A, xr(R10), xr(RAX));  xalu(A, A_SUB, xr(R10), xr(RDX));
+      xcmov(A, CC_AE, RAX, xr(RDX));
+      xcmov(A, CC_B, R10, xr(R9));
+      xmov(A, xr(RDX), xr(R10));
+      xtest(A, xr(RDX), xr(RDX));
+      xjcc(A, CC_NE, loop);
+      xmov(A, xr(RCX), xr(R8));  xshift(A, SH_SHL, xr(RAX), -1);
+      xbind(A, fin);
+      (void) z;
+      xtest(A, xr(RAX), xr(RAX));
+      if (di && !safe) xjcc(A, CC_S, deopt(g, num, d, NONE, NONE));
+      else if (!safe) { slow = xnew(A);  xjcc(A, CC_S, slow); }
+      put(g, d);
+      break;
+    }
+    }
+    break;
   }
 #undef OVF
   xbind(A, done);
@@ -537,6 +599,7 @@ static void int_op(gen * g, ins * in, int num) {
 
 static int wordable(gen * g, ins * in) {
   i64 c;
+  int i;
   switch (in->op) {
   case O_ADD: case O_SUB: case O_MUL: case O_AND: case O_OR: case O_XOR:
   case O_EQ: case O_NE: case O_LT: case O_LE: case O_GT: case O_GE:
@@ -550,6 +613,12 @@ static int wordable(gen * g, ins * in) {
       g->cls[in->d] == C_INT;
   case O_SHL: return isint(g, in->a) && csmall(in->b, &c) && c >= 0 && c < 63;
   case O_SHR: return isint(g, in->a) && isint(g, in->b);
+  case O_BUILTIN:
+    i = in->fn;
+    if (i == B_ABS || i == B_SGN) return isint(g, in->a);
+    if (i == B_MIN || i == B_MAX || i == B_GCD) return isint(g, in->a) &&
+        isint(g, in->b);
+    return 0;
   }
   return 0;
 }
