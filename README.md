@@ -1,6 +1,7 @@
 # c-arbint
 
-c-arbint is an arbitrary-precision integer library for C.
+c-arbint is an arbitrary-precision integer library for C. It includes arbc, a
+compiler for small numerical programs that generates x86-64 machine code.
 
 c-arbint is licensed under GNU AGPL version 3 or later. See [COPYING](COPYING).
 Report issues to Kamila Szewczyk <k@iczelia.net>. The project is hosted at
@@ -36,6 +37,24 @@ Link with `pkg-config`:
 cc file.c $(pkg-config --cflags --libs c-arbint)
 ```
 
+## Compiler
+
+arbc compiles a program and runs it. All values are integers of any size.
+
+```sh
+arbc bench/progs/pidigits.arb
+arbc -e 'print fac(30), 2 ** 100 % 1000000007;'
+arbc --help
+```
+
+| | |
+| --- | --- |
+| Statements | assignment, `op=`, `if`, `else`, `while`, `for x in a..b`, `break`, `continue`, `fn`, `return`, `print` |
+| Operators | `+ - * / % ** << >> & \| ^ ~ == != < <= > >= && \|\| !` |
+| Functions | `gcd lcm isqrt abs min max fac bin fib isprime nextprime bits popcount sgn powm` |
+
+Division rounds down. `#` starts a comment.
+
 ## Installation
 
 ```sh
@@ -45,7 +64,7 @@ make check
 sudo make install
 ```
 
-The library uses C99.
+The library uses C99. arbc is built on x86-64 systems with `mmap`.
 
 | Configure option | Effect |
 | --- | --- |
