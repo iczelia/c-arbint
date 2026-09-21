@@ -53,6 +53,7 @@ enum {
   O_COUNT
 };
 #define O_ISCMP(o) ((o) >= O_EQ && (o) <= O_GE)
+#define O_ISBIN(o) ((o) >= O_ADD && (o) <= O_GE)
 
 enum {
   B_GCD, B_LCM, B_ISQRT, B_ABS, B_MIN, B_MAX, B_FAC, B_BIN, B_FIB, B_ISPRIME,
@@ -130,6 +131,8 @@ void cc_dump(FILE * o, func * f);
 typedef struct { i64 v, tag;  az_struct z; } slot;
 #define S_V 0
 #define S_TAG 8
+#define S_Z 16
+#define S_CAP 32
 #define SLOT 40
 
 enum { C_BIG, C_INT };

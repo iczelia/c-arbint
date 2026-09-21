@@ -49,6 +49,12 @@ static INLINE xo xi(i64 i) {
   xo o;  memset(&o, 0, sizeof o);  o.k = XI;  o.i = i;  return o;
 }
 
+static INLINE xo xoff(xo o, i32 d) {
+  if (o.k == XM) o.d += d;
+  else if (o.k == XP) o.p = (const u8 *) o.p + d;
+  return o;
+}
+
 static INLINE int fits8(i64 v) { return v >= -128 && v <= 127; }
 static INLINE int fits32(i64 v) { return v >= INT32_MIN && v <= INT32_MAX; }
 
