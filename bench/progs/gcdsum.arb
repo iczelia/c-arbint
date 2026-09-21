@@ -1,0 +1,4 @@
+# Sum of greatest common divisors.
+s = 0;
+for i in 1..2000 { for j in 1..2000 { s += gcd(i, j); } }
+print s;

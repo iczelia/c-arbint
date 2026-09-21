@@ -104,8 +104,8 @@ bench: bench/b_ops$(EXEEXT) bench/b_tune$(EXEEXT)
 CLEANFILES += $(EXTRA_PROGRAMS)
 
 EXTRA_DIST = bootstrap README.md build-aux/version.sh build-aux/genwrap.py \
-  build-aux/gen-x64-mul.py build-aux/gen-x64-sqr.py build-aux/gen-x64-redc.py \
-  build-aux/gen-x64-bdiv.py tests/progs tests/t_progs.sh tests/fuzz_cc.py
+  build-aux/gen-x64-mul.py build-aux/gen-x64-sqr.py build-aux/gen-x64-redc.py build-aux/gen-x64-bdiv.py \
+  bench/run.sh bench/progs tests/progs tests/t_progs.sh tests/fuzz_cc.py
 
 .PHONY: check-kernels bench
 

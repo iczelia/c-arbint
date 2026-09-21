@@ -1,0 +1,9 @@
+# Harmonic sum as a fraction.
+p = 0;  q = 1;
+for k in 1..5001 {
+  p = p * k + q;
+  q = q * k;
+  g = gcd(p, q);
+  p /= g;  q /= g;
+}
+print bits(p), bits(q), p % 1000000007;

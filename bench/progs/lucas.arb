@@ -1,0 +1,11 @@
+# Lucas-Lehmer test for odd primes p below 4000.
+c = 0;
+for p in 3..4000 {
+  if isprime(p) {
+    m = (1 << p) - 1;
+    s = 4;
+    for i in 0..p - 2 { s = (s * s - 2) % m; }
+    if s == 0 { c += 1; }
+  }
+}
+print c;

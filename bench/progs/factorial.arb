@@ -1,0 +1,4 @@
+# Factorial by a running product.
+r = 1;
+for i in 1..60001 { r *= i; }
+print bits(r), r % 1000000007;

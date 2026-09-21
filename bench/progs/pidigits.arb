@@ -1,0 +1,20 @@
+# Digits of pi by Gibbons' spigot.
+n = 10000;
+acc = 0;  den = 1;  num = 1;  k = 0;  i = 0;  line = 0;
+while i < n {
+  k += 1;
+  k2 = k * 2 + 1;
+  acc += num * 2;
+  acc *= k2;
+  den *= k2;
+  num *= k;
+  if num > acc { continue; }
+  d = (num * 3 + acc) / den;
+  if d != (num * 4 + acc) / den { continue; }
+  line = line * 10 + d;
+  i += 1;
+  if i % 10 == 0 { print line, i;  line = 0; }
+  acc -= den * d;
+  acc *= 10;
+  num *= 10;
+}

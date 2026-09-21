@@ -1,0 +1,4 @@
+# Fibonacci numbers by addition.
+a = 0;  b = 1;
+for i in 0..300000 { t = a + b;  a = b;  b = t; }
+print bits(a), a % 1000000007;
