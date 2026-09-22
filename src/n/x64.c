@@ -2155,6 +2155,7 @@ void an_kern_x64(an_kern * k) {
   k->lshift = lshift_x64;  k->rshift = rshift_x64;
   k->mul2 = 18;  k->sqr2 = 30;  k->mul3 = 110;  k->sqr3 = 130;  k->mul4 = 240;
   k->mulfft = 2700;  k->sqrfft = 2400;
+  k->mul8 = 650;  k->sqr8 = 800;
   { sz i;  for (i = 2; i <= SMALL_MAX; i++) k->mul_tab[i] = mul_small[i];
            for (i = 2; i <= AN_SQR_TAB; i++) k->sqr_tab[i] = sqr_small[i]; }
   k->redc_n = 72;  k->div_dc = 24;  k->div_mu = 2000;  k->div_muh = 5000;

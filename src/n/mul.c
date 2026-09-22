@@ -293,6 +293,204 @@ static void toom4(lp r, clp a, sz an, clp b, sz bn, int sqr) {
   TMP_FREE;
 }
 
+#if LB == 64
+static const struct { i64 c[4];  unsigned z;  limb o; } T8[13] = {
+  { { 365568, -1360, 1, 0 }, 5, 722925 },
+  { { -1344768, 4420, -1, 0 }, 7, 34425 },
+  { { 4296768, -5140, 1, 0 }, 7, 42525 },
+  { { -349184, 1360, -2, 0 }, 7, 739552275 },
+  { { 1328384, -4420, 2, 0 }, 11, 2168775 },
+  { { -4280384, 5140, -2, 0 }, 13, 127575 },
+  { { -379912192, 1833216, -2856, 1 }, 4, 46591793325 },
+  { { 1435844608, -6743616, 8994, -1 }, 8, 130509225 },
+  { { -4657057792, 19520016, -10506, 1 }, 10, 6506325 },
+  { { 9518391808, -22472016, 10794, -1 }, 10, 8037225 },
+  { { -1134848, 2600, -1, 0 }, 4, 48070897875 },
+  { { 4473920, -8738, 1, 0 }, 8, 147910455 },
+  { { -16863248, 10250, -1, 0 }, 10, 10843875 }
+};
+
+static INLINE void horner(lp r, sz n, unsigned s, clp x, sz xn) {
+  an_lshift(r, r, n, s);  an_add(r, r, n, x, xn);
+}
+
+static unsigned eval8(lp v, lp t, clp x, sz xn, sz m) {
+  sz n = m + 1, k[8], i, j;
+  lp e = t, o = t + n;
+  unsigned sg = 0;
+  Fi(8, k[i] = i < 7 ? m : xn - 7 * m);
+  Fj(6,
+    unsigned h = j < 4 ? (unsigned) j : (unsigned) j - 3, s2 = 2 * h;
+    if (!j) {
+      e[m] = an_add_n(e, x, x + 2 * m, m);  an_add(e, e, n, x + 4 * m, m);
+      an_add(e, e, n, x + 6 * m, m);
+      o[m] = an_add_n(o, x + m, x + 3 * m, m);  an_add(o, o, n, x + 5 * m, m);
+      an_add(o, o, n, x + 7 * m, k[7]);
+    } else if (j < 4) {
+      zext(e, x + 6 * m, m, n);  horner(e, n, s2, x + 4 * m, m);
+      horner(e, n, s2, x + 2 * m, m);  horner(e, n, s2, x, m);
+      zext(o, x + 7 * m, k[7], n);  horner(o, n, s2, x + 5 * m, m);
+      horner(o, n, s2, x + 3 * m, m);  horner(o, n, s2, x + m, m);
+      an_lshift(o, o, n, h);
+    } else {
+      zext(e, x + m, m, n);  horner(e, n, s2, x + 3 * m, m);
+      horner(e, n, s2, x + 5 * m, m);  horner(e, n, s2, x + 7 * m, k[7]);
+      zext(o, x, m, n);  horner(o, n, s2, x + 2 * m, m);
+      horner(o, n, s2, x + 4 * m, m);  horner(o, n, s2, x + 6 * m, m);
+      an_lshift(o, o, n, h);
+    }
+    if (an_cmp(e, o, n) >= 0)
+      an_k.sumdiff_n(v + 2 * j * n, v + (2 * j + 1) * n, e, o, n);
+    else { an_k.sumdiff_n(v + 2 * j * n, v + (2 * j + 1) * n, o, e, n);
+          sg |= 1u << j; });
+  e = v + 12 * n;
+  zext(e, x, m, n);
+  for (i = 1; i < 8; i++) horner(e, n, 3, x + i * m, k[i]);
+  return sg;
+}
+
+static INLINE void subsh(lp r, sz n, clp x, sz xn, unsigned s, lp t) {
+  limb h = an_lshift(t, x, xn, s);
+  if (xn < n) { t[xn] = h;  an_sub(r, r, n, t, xn + 1); }
+  else an_sub_n(r, r, t, n);
+}
+
+static INLINE void pair8(lp * a, lp * b, lp * t, sz w, int neg) {
+  lp u = *t;
+  an_k.sumdiff_n(u, *a, *a, *b, w);
+  *t = *b;
+  if (neg) *b = u;  else { *b = *a;  *a = u; }
+}
+
+static INLINE void sd8(lp * a, lp * b, lp * t, sz w) {
+  lp u = *t;
+  an_k.sumdiff_n(u, *a, *a, *b, w);
+  *t = *b;  *b = *a;  *a = u;
+}
+
+static void bdiv8(lp * q, const limb * d, unsigned k, sz w) {
+  limb h0 = 0, h1 = 0, h2 = 0, h3 = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0, x, l, t;
+  limb i0 = arb_binv(d[0]), i1 = arb_binv(d[1]), i2 = arb_binv(d[2]),
+     i3 = k > 3 ? arb_binv(d[3]) : 0;
+  limb d0 = d[0], d1 = d[1], d2 = d[2], d3 = k > 3 ? d[3] : 0;
+  lp q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[k > 3 ? 3 : 2];
+  sz i;
+#define BD(j) \
+  x = q##j[i];  l = x - b##j;  b##j = x < b##j;  b##j += l < h##j;  l -= h##j; \
+    l *= i##j;  q##j[i] = l;  UMUL(h##j, t, l, d##j);  (void) t
+  if (k > 3) for (i = 0; i < w; i++) { BD(0);  BD(1);  BD(2);  BD(3); }
+  else for (i = 0; i < w; i++) { BD(0);  BD(1);  BD(2); }
+#undef BD
+}
+
+static void comb8(lp q, lp * row, int k, sz w) {
+  const i64 * c = T8[k].c;
+  unsigned i, f = 0;
+  while (c[f] <= 0) f++;
+  an_mul_1(q, row[f], w, (limb) c[f]);
+  for (i = 0; i < 4 && c[i]; i++)
+    if (i == f) continue;
+    else if (c[i] == 1) an_add_n(q, q, row[i], w);
+    else if (c[i] == -1) an_sub_n(q, q, row[i], w);
+    else if (c[i] > 0) an_k.addmul_1(q, row[i], w, (limb) c[i]);
+    else an_k.submul_1(q, row[i], w, (limb) -c[i]);
+}
+
+static void solve8(lp q, lp * row, int k0, unsigned nr, sz w, int sh) {
+  lp qs[4];
+  limb ds[4], sg;
+  unsigned i, z;
+  Fi(nr,
+    qs[i] = q + i * w;  ds[i] = T8[k0 + i].o;
+    comb8(qs[i], row, k0 + (int) i, w));
+  bdiv8(qs, ds, nr, w);
+  for (i = 0; i < nr && sh; i++) {
+    z = T8[k0 + i].z;  sg = qs[i][w - 1] >> (LB - 1);
+    an_rshift(qs[i], qs[i], w, z);
+    qs[i][w - 1] |= -sg << (LB - z);
+  }
+}
+
+static void toom8(lp r, clp a, sz an, clp b, sz bn, int sqr) {
+  sz m = (an + 7) / 8, n = m + 1, w = 2 * n, rn = an + bn, i, j;
+  sz s = an - 7 * m, t = sqr ? s : bn - 7 * m, e = s + t;
+  lp ea, eb, pv[13], o, tmp, sc, c0 = r, c14 = r + 14 * m, rw[4];
+  unsigned sa, sb;
+  limb top;
+  TMP_DECL;
+  TMP_MARK;
+  ea = TMP_LIMBS(15 * n);  eb = sqr ? ea : TMP_LIMBS(15 * n);
+  o = TMP_LIMBS(15 * w + 1);  tmp = o + 13 * w;  sc = tmp + w;
+  Fi(13, pv[i] = TMP_LIMBS(w));
+  sa = eval8(ea, ea + 13 * n, a, an, m);
+  if (sqr) {
+    Fi(13, sqr_rec(pv[i], ea + i * n, n));
+    sqr_rec(c0, a, m);  sqr_rec(c14, a + 7 * m, s);
+  } else {
+    sb = eval8(eb, eb + 13 * n, b, bn, m);
+    sa ^= sb;
+    Fi(13, mul_rec(pv[i], ea + i * n, n, eb + i * n, n));
+    mul_rec(c0, a, m, b, m);
+    if (s >= t) mul_rec(c14, a + 7 * m, s, b + 7 * m, t);
+    else mul_rec(c14, b + 7 * m, t, a + 7 * m, s);
+  }
+  if (sqr) sa = 0;
+  Fj(6, pair8(&pv[2 * j], &pv[2 * j + 1], &tmp, w, (sa >> j) & 1));
+  Fj(4,
+    subsh(pv[2 * j], w, c0, 2 * m, 1, sc);
+    subsh(pv[2 * j], w, c14, e, 1 + 14 * (unsigned) j, sc));
+  for (j = 1; j < 3; j++) {
+    subsh(pv[6 + 2 * j], w, c14, e, 1, sc);
+    subsh(pv[6 + 2 * j], w, c0, 2 * m, 1 + 14 * (unsigned) j, sc);
+  }
+  for (j = 1; j < 3; j++) sd8(&pv[2 * j], &pv[6 + 2 * j], &tmp, w);
+  rw[0] = pv[0];  rw[1] = pv[2];  rw[2] = pv[4];
+  solve8(o, rw, 0, 3, w, 0);
+  Fi(3,
+    an_k.submul_1(pv[6], o + i * w, w,
+                  (((limb) 1 << 6 * (i + 1)) + ((limb) 1 << (36 - 6 * i))) >>
+                      T8[i].z));
+  rw[0] = pv[8];  rw[1] = pv[10];  rw[2] = pv[6];
+  solve8(o + 3 * w, rw, 3, 3, w, 0);
+  Fi(3,
+    unsigned z = T8[3 + i].z;
+    an_lshift(o + i * w, o + i * w, w, z - T8[i].z);
+    an_k.sumdiff_n(tmp, o + i * w, o + i * w, o + (3 + i) * w, w);
+    an_rshift(o + (3 + i) * w, o + i * w, w, z + 1);
+    an_rshift(o + i * w, tmp, w, z + 1));
+  an_lshift(pv[12], pv[12], w, 1);
+  subsh(pv[12], w, c0, 2 * m, 43, sc);
+  Fi(3, subsh(pv[12], w, o + i * w, w, 37 - 6 * (unsigned) i, sc));
+  Fi(3, subsh(pv[12], w, o + (3 + i) * w, w, 7 + 6 * (unsigned) i, sc));
+  subsh(pv[12], w, c14, e, 1, sc);
+  for (j = 1; j < 4; j++) {
+    sd8(&pv[2 * j + 1], j < 3 ? &pv[8 + 2 * j - 1] : &pv[12], &tmp, w);
+  }
+  rw[0] = pv[1];  rw[1] = pv[3];  rw[2] = pv[5];  rw[3] = pv[7];
+  solve8(o + 6 * w, rw, 6, 4, w, 0);
+  rw[0] = pv[9];  rw[1] = pv[11];  rw[2] = pv[12];
+  solve8(o + 10 * w, rw, 10, 3, w, 0);
+  an_rshift(o + 9 * w, o + 9 * w, w, T8[9].z);
+  Fi(3,
+    unsigned z = T8[6 + i].z;
+    an_k.sumdiff_n(tmp, o + (6 + i) * w, o + (6 + i) * w, o + (10 + i) * w, w);
+    an_rshift(o + (10 + i) * w, o + (6 + i) * w, w, z + 1);
+    an_rshift(o + (6 + i) * w, tmp, w, z + 1));
+  { static const unsigned ix[13] = { 6, 0, 7, 1, 8, 2, 9, 5, 12, 4, 11, 3, 10 };
+    for (j = 2; j <= 12; j += 2) an_copy(r + j * m, o + ix[j - 1] * w, 2 * m);
+    for (j = 2; j <= 12; j += 2) {
+      top = o[ix[j - 1] * w + 2 * m];
+      if (top)
+        an_add_1(r + (j + 2) * m, r + (j + 2) * m, rn - (j + 2) * m, top);
+    }
+    for (j = 1; j <= 13; j += 2)
+      an_add(r + j * m, r + j * m, rn - j * m, o + ix[j - 1] * w,
+             MIN(2 * m + 1, rn - j * m));
+  }
+  TMP_FREE;
+}
+#endif
+
 static double tcost(double n) { return n * log2(n); }
 
 int an_mul_trunc(lp r, clp a, sz an, clp b, sz bn, sz n) {
@@ -369,6 +567,10 @@ static void mul_rec(lp r, clp a, sz an, clp b, sz bn) {
   if (bn >= an_k.mulfft) { an_k.mul_big(r, a, an, b, bn);  return; }
   if (bn < an_k.mul3) toom2(r, a, an, b, bn, 0);
   else if (bn < an_k.mul4 || an < 4) toom3(r, a, an, b, bn, 0);
+#if LB == 64
+  else if (bn >= an_k.mul8 && bn > 7 * ((an + 7) / 8))
+    toom8(r, a, an, b, bn, 0);
+#endif
   else toom4(r, a, an, b, bn, 0);
 }
 
@@ -377,6 +579,9 @@ static void sqr_rec(lp r, clp a, sz n) {
   if (n >= an_k.sqrfft) { an_k.sqr_big(r, a, n);  return; }
   if (n < an_k.sqr3) toom2(r, a, n, a, n, 1);
   else if (n < an_k.sqr4) toom3(r, a, n, a, n, 1);
+#if LB == 64
+  else if (n >= an_k.sqr8) toom8(r, a, n, a, n, 1);
+#endif
   else toom4(r, a, n, a, n, 1);
 }
 

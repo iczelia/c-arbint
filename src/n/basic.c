@@ -399,6 +399,7 @@ an_kern an_k = {
   st_powm_odd, st_mmul, st_mat22, st_mat22a, st_popcount, st_hamdist,
   st_logic, st_copy, st_cmp, st_sumdiff_n, 24, 80, 200, 1800, 32, 100, 300,
   1400, 14, 3000, 6000, 50, 150, 100, 90, 200, 5, 8, 3, 32, 100, 48, 120, 4,
+  600, 1000,
   -1,
   { ST4(ST4(st_mul_tab)), st_mul_tab },
   { ST4(ST4(st_sqr_tab)), ST4(st_sqr_tab), ST4(st_sqr_tab), ST4(st_sqr_tab),
@@ -431,6 +432,7 @@ void an_kern_generic(an_kern * k) {
   k->divq_appr = 3;  k->str_dc = 32;
   k->redc_n = 100;  k->redc_wrap = 48;  k->bdiv_dc = 120;
   k->sb_comp = 4;
+  k->mul8 = 600;  k->sqr8 = 1000;
   k->tier = CPU_GENERIC;
 }
 

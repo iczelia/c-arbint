@@ -74,6 +74,7 @@ typedef struct {
   sz redc_n, redc_wrap;
   sz bdiv_dc;
   sz sb_comp;
+  sz mul8, sqr8;
   int tier;
   an_mulbc_fn mul_tab[AN_MUL_TAB + 1];
   an_sqrbc_fn sqr_tab[AN_SQR_TAB + 1];
