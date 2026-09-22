@@ -142,6 +142,9 @@ static INLINE const an_mod1 * an_mod1_peek(limb d) {
 
 /*  Needs (k + 1) d < B.  */
 void an_mod1_fold(const an_mod1 * m, clp a, sz k, limb * rh, limb * rl);
+#define AN_MOD1_PAR 64
+limb an_mod_1_par(clp a, sz n, const an_mod1 * m);
+limb an_mod1_join(const an_mod1 * m, sz len, const limb * r);
 
 static INLINE limb an_mod1_reduce(const an_mod1 * m, limb rh, limb rl) {
   limb h, l, q, r;

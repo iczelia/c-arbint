@@ -225,10 +225,54 @@ static void fold4(const an_mod1 * m, clp a, sz n, limb * rh, limb * rl) {
   *rh = h;  *rl = l;
 }
 
+static INLINE limb mulmod1(const an_mod1 * m, limb x, limb y, limb c) {
+  limb h, l, q, r;
+  int s = m->s;
+  UMUL(h, l, x, y);
+  l += c;  h += l < c;
+  if (s) { h = (h << s) | (l >> (LB - s));  l <<= s; }
+  DIV21(q, r, h, l, m->dn, m->di);
+  (void) q;
+  return r >> s;
+}
+
+limb an_mod1_join(const an_mod1 * m, sz len, const limb * r) {
+  limb p = m->b[1], x;
+  sz i, e;
+  for (e = len, i = 0; e >> 1; e >>= 1) i++;
+  while (i--) {
+    p = mulmod1(m, p, p, 0);
+    if (len >> i & 1) p = mulmod1(m, p, m->b[1], 0);
+  }
+  x = mulmod1(m, 0, 0, r[3]);
+  x = mulmod1(m, x, p, r[2]);
+  x = mulmod1(m, x, p, r[1]);
+  return mulmod1(m, x, p, r[0]);
+}
+
+limb an_mod_1_par(clp a, sz n, const an_mod1 * m) {
+  limb dn = m->dn, di = m->di, r[4] = { 0, 0, 0, 0 }, q;
+  sz len = n / 4, i;
+  clp a3 = a + 3 * len;
+  for (i = n - 3 * len; i > len; i--) DIV21(q, r[3], r[3], a3[i - 1], dn, di);
+  for (i = len; i--; ) {
+    DIV21(q, r[0], r[0], a[i], dn, di);
+    DIV21(q, r[1], r[1], a[len + i], dn, di);
+    DIV21(q, r[2], r[2], a[2 * len + i], dn, di);
+    DIV21(q, r[3], r[3], a3[i], dn, di);
+  }
+  (void) q;
+  return an_mod1_join(m, len, r);
+}
+
 limb an_mod_1_c(clp a, sz n, limb d) {
   an_mod1 m;
   limb rh = 0, rl = 0;
   sz k;
+  if (d > LMAX / 8 && n >= AN_MOD1_PAR) {
+    an_mod1_init(&m, d, 1);
+    return an_mod_1_par(a, n, &m);
+  }
   if (n < 8 || d > LMAX / 8) return divrem_1_chain(NULL, a, n, d);
   an_mod1_init(&m, d, 5);
   k = n & 3;
