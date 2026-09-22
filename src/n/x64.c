@@ -1212,6 +1212,29 @@ static limb mod_1_x64(clp a, sz n, limb d) {
   return mod_1_long(a, n, d, an_mod1_peek(d));
 }
 
+#define PSTEP(rr, xx) \
+  __asm__("mov %[r], %%rax\n\t" "mul %[di]\n\t" "add %[x], %%rax\n\t" \
+          "lea 1(%[r]), %[r]\n\t" "adc %[r], %%rdx\n\t" \
+          "imul %[dn], %%rdx\n\t" "mov %[x], %[r]\n\t" \
+          "sub %%rdx, %[r]\n\t" "lea (%[r], %[dn]), %%rdx\n\t" \
+          "cmp %[r], %%rax\n\t" "cmovb %%rdx, %[r]\n\t" \
+          "cmp %[dn], %[r]\n\t" "jb 1f\n\t" "sub %[dn], %[r]\n" "1:" \
+          : [r] "+&r" (rr) : [x] "r" (xx), [di] "r" (di), [dn] "r" (dn) \
+          : "rax", "rdx", "cc")
+
+static NOINLINE limb mod1_par_x64(clp a, sz n, const an_mod1 * m) {
+  limb dn = m->dn, di = m->di, r0 = 0, r1 = 0, r2 = 0, r3 = 0, r[4];
+  sz len = n / 4, i;
+  clp a1 = a + len, a2 = a1 + len, a3 = a2 + len;
+  for (i = n - 3 * len; i > len; i--) PSTEP(r3, a3[i - 1]);
+  for (i = len; i--; ) {
+    PSTEP(r0, a[i]);  PSTEP(r1, a1[i]);  PSTEP(r2, a2[i]);  PSTEP(r3, a3[i]);
+  }
+  r[0] = r0;  r[1] = r1;  r[2] = r2;  r[3] = r3;
+  return an_mod1_join(m, len, r);
+}
+#undef PSTEP
+
 static NOINLINE limb mod_1_long(clp a, sz n, limb d, const an_mod1 * m) {
   limb r;
   int k;
@@ -1221,6 +1244,7 @@ static NOINLINE limb mod_1_long(clp a, sz n, limb d, const an_mod1 * m) {
   k = d > LMAX >> 3 ? 0 : d <= LMAX >> 4 && n >= FOLD8_MIN ? 8 : 4;
   if (k && n >= (m ? FOLDK_MIN : FOLD4_MIN))
     return mod1_from(an_mod1_get(d, k + 1), a, n, 0, k);
+  if (n >= AN_MOD1_PAR) return mod1_par_x64(a, n, an_mod1_get(d, 1));
   if (!m) m = an_mod1_get(d, 0);
   if (!m->s) {
     r = a[n - 1];  r -= (-(limb) (r >= d)) & d;
