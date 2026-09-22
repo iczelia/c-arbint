@@ -1041,6 +1041,10 @@ static INLINE limb div_hw(lp q, clp a, sz n, limb d) {
 #define DIV1N_DIV_MAX 6
 #define DIV1U_DIV_MAX 10
 
+static NOINLINE limb div1_h4(lp q, clp a, sz n, limb d);
+
+#define DIV1_H4_MIN 96
+
 static limb divrem_1_x64(lp q, clp a, sz n, limb d) {
   const an_mod1 * m;
   int s;
@@ -1049,6 +1053,8 @@ static limb divrem_1_x64(lp q, clp a, sz n, limb d) {
   TMP_DECL;
   if (!q) return an_k.mod_1(a, n, d);
   if (n == 1) { r = a[0];  q[0] = r / d;  return r % d; }
+  if (n >= DIV1_H4_MIN && d <= LMAX >> 3 &&
+      (q == a || q + n <= a || a + n <= q)) return div1_h4(q, a, n, d);
   s = arb_clz(d);
   if (n <= (s ? DIV1U_DIV_MIN : DIV1N_DIV_MIN)) return div_hw(q, a, n, d);
   m = an_mod1_peek(d);
@@ -1252,6 +1258,42 @@ static NOINLINE limb mod_1_long(clp a, sz n, limb d, const an_mod1 * m) {
   }
   return mod1u_x64(a, n, m);
 }
+
+#define H4X(i, h) (z ? (a[i] >> z) | ((h) << (LB - z)) : a[i])
+#define H4STEP(c, i, h) \
+  do { limb x_ = H4X(i, h), t_ = x_ - (c), b_ = x_ < (c), q_ = t_ * di, l_; \
+    q[i] = q_;  UMUL(c, l_, q_, dd);  (void) l_;  c += b_; } while (0)
+
+static NOINLINE limb div1_h4(lp q, clp a, sz n, limb d) {
+  int k = d <= LMAX >> 4 ? 8 : 4;
+  const an_mod1 * m = an_mod1_get(d, k + 1);
+  unsigned z = (unsigned) arb_ctz(d);
+  limb dd = d >> z, di = arb_binv(dd), mask = ((limb) 1 << z) - 1, r, c[4],
+     e[4], top[4];
+  sz len = n / 4, i, j;
+  c[3] = mod1_from(m, a + 3 * len, n - 3 * len, 0, k);
+  c[2] = mod1_from(m, a + 2 * len, len, c[3], k);
+  c[1] = mod1_from(m, a + len, len, c[2], k);
+  c[0] = r = mod1_from(m, a, len, c[1], k);
+  Fj(4,
+    c[j] = e[j] = (c[j] - (a[j * len] & mask)) >> z;
+    top[j] = j < 3 ? a[(j + 1) * len] : 0);
+  for (i = 0; i + 1 < len; i++)
+    Fj(4, H4STEP(c[j], i + j * len, a[i + j * len + 1]));
+  Fj(3, H4STEP(c[j], (j + 1) * len - 1, top[j]));
+  for (i = 4 * len - 1; i + 1 < n; i++) H4STEP(c[3], i, a[i + 1]);
+  H4STEP(c[3], n - 1, 0);
+  for (j = 1; j < 4; j++)
+    if (UNLIKELY(c[j - 1] != e[j])) {
+      sz end = j < 3 ? (j + 1) * len : n;
+      c[j] = c[j - 1];
+      for (i = j * len; i + 1 < end; i++) H4STEP(c[j], i, a[i + 1]);
+      H4STEP(c[j], end - 1, j < 3 ? top[j] : 0);
+    }
+  return r;
+}
+#undef H4X
+#undef H4STEP
 
 #define POPCNT(x) __asm__("popcnt %0, %0" : "+r" (x))
 
