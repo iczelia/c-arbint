@@ -932,6 +932,64 @@ static void divexact_bidi(lp q, clp n, sz nn, clp d, sz dn) {
   TMP_FREE;
 }
 
+static NOINLINE void dx_hensel2(lp q, clp n, sz nn, clp d) {
+  limb d0 = d[0], d1 = d[1], di = arb_binv(d0), w0 = n[0], w1 = n[1], b = 0;
+  sz qn = nn - 1, i;
+#if ARB_X64 && ARB_GNU && LB == 64
+  if (qn > 1) {
+    limb t, h, qi, ca, cd;
+    sd k = -(qn - 1);
+    clp np = n + 2 + (qn - 1);
+    lp qp = q + (qn - 1);
+    __asm__("1:\n\t"
+            "movq (%[np],%[k],8), %[t]\n\t"
+            "movq %[w0], %%rax\n\t"
+            "imulq %[di], %%rax\n\t"
+            "movq %%rax, %[qi]\n\t"
+            "mulq %[d1]\n\t"
+            "movq %%rdx, %[h]\n\t"
+            "movq %[w1], %[w0]\n\t"
+            "subq %%rax, %[w0]\n\t"
+            "movq %[qi], %%rax\n\t"
+            "adcq %[b], %[h]\n\t"
+            "movl $0, %k[b]\n\t"
+            "adcq $0, %[b]\n\t"
+            "mulq %[d0]\n\t"
+            "movq %[qi], (%[qp],%[k],8)\n\t"
+            "subq %%rdx, %[w0]\n\t"
+            "adcq $0, %[h]\n\t"
+            "adcq $0, %[b]\n\t"
+            "subq %[h], %[t]\n\t"
+            "adcq $0, %[b]\n\t"
+            "movq %[t], %[w1]\n\t"
+            "incq %[k]\n\t"
+            "jnz 1b"
+            : [w0] "+&r" (w0), [w1] "+&r" (w1), [b] "+&r" (b), [k] "+&r" (k),
+              [t] "=&r" (t), [h] "=&r" (h), [qi] "=&r" (qi), "=&a" (ca),
+              "=&d" (cd), "=m" (*(limb (*)[]) q)
+            : [np] "r" (np), [qp] "r" (qp), [di] "m" (di), [d0] "m" (d0),
+              [d1] "m" (d1), "m" (*(const limb (*)[]) n)
+            : "cc");
+  }
+#else
+  for (i = 0; i + 1 < qn; i++) {
+    limb t = n[i + 2], qi = w0 * di, h0, l0, h1, l1, s, x, y, u, c, bb;
+    UMUL(h0, l0, qi, d0);  UMUL(h1, l1, qi, d1);
+    (void) l0;
+    s = h0 + l1;  c = s < h0;
+    x = w1 - s;  bb = w1 < s;
+    u = h1 + c;
+    y = t - b;  b = t < b;
+    b += y < u;  y -= u;
+    b += y < bb;  y -= bb;
+    q[i] = qi;
+    w0 = x;  w1 = y;
+  }
+#endif
+  (void) i;
+  q[qn - 1] = w0 * di;
+}
+
 void an_divexact(lp q, clp n, sz nn, clp d, sz dn) {
   sz qn;
   clp n0 = n;
@@ -943,6 +1001,7 @@ void an_divexact(lp q, clp n, sz nn, clp d, sz dn) {
     else dx_hensel(q, n, nn, d[0], 0);
     return;
   }
+  if (dn == 2 && (d[0] & 1)) { dx_hensel2(q, n, nn, d);  return; }
   qn = nn - dn + 1;
   if ((4 * dn >= 3 * qn && qn >= DIVEXACT_BIDI &&
        qn < 2 * an_k.mulfft + 1000) ||
