@@ -1593,11 +1593,81 @@ static limb sumdiff_n_x64(lp s, lp d, clp a, clp b, sz n) {
   "addq " o "(%[r]), %[l0]\n\t" "movq %[l0], " o "(%[r])\n\t" \
     "movq %[h0], %[c]\n\t"
 
+#define ST_MULB(off, X, Y) \
+  "mulx " off "(%[a]), %[l], %[" Y "]\n\t" "adc %[" X "], %[l]\n\t" \
+    "mov %[l], " off "(%[r])\n\t"
+#define MID_MULB(STN, HI) \
+  __asm__ volatile(INIT_0 STN(ST_MULB) "adc %[z], %[" HI "]\n" : MID_OUT \
+                   : MID_IN : "cc", "memory")
+#define ST9(ST) ST8(ST) ST("64", "c", "h")
+#define ST10(ST) ST9(ST) ST("72", "h", "c")
+#define ST11(ST) ST10(ST) ST("80", "c", "h")
+#define ST12(ST) ST11(ST) ST("88", "h", "c")
+#define ST13(ST) ST12(ST) ST("96", "c", "h")
+#define ST14(ST) ST13(ST) ST("104", "h", "c")
+#define ST15(ST) ST14(ST) ST("112", "c", "h")
+#define ST16(ST) ST15(ST) ST("120", "h", "c")
+static NOINLINE limb mul_1_midb(lp r, clp a, sz n, limb b) {
+  limb c, h, l, z;
+  switch (n) {
+  case 5: MID_MULB(ST5, "h");  return h;
+  case 6: MID_MULB(ST6, "c");  return c;
+  case 7: MID_MULB(ST7, "h");  return h;
+  case 8: MID_MULB(ST8, "c");  return c;
+  case 9: MID_MULB(ST9, "h");  return h;
+  case 10: MID_MULB(ST10, "c");  return c;
+  case 11: MID_MULB(ST11, "h");  return h;
+  case 12: MID_MULB(ST12, "c");  return c;
+  case 13: MID_MULB(ST13, "h");  return h;
+  case 14: MID_MULB(ST14, "c");  return c;
+  case 15: MID_MULB(ST15, "h");  return h;
+  default: MID_MULB(ST16, "c");  return c;
+  }
+}
+#undef MID_MULB
+#undef ST_MULB
+
+#define MUL1_PIPE 512
+static NOINLINE limb mul_1_bmi_long(lp r, clp a, sz n, limb b) {
+  limb c = 0, l0, h0, l1, h1, l2, h2, l3;
+  sz k = n >> 2, m = n & 3;
+  __asm__ volatile(
+    "testq %[m], %[m]\n\t" "jz 4f\n\t"
+    BOT3(MUL_L)
+    "mulxq (%[a]), %[l0], %[h0]\n\t" "mulxq 8(%[a]), %[l1], %[h1]\n\t"
+    "mulxq 16(%[a]), %[l2], %[h2]\n\t" "adcq %[c], %[l0]\n\t"
+    "leaq -32(%[r]), %[r]\n\t" "jmp 3f\n"
+    ".p2align 5\n"
+    "2:\n\t"
+    "leaq 32(%[r]), %[r]\n\t" "movq %[l0], (%[r])\n\t" "adcq %[h0], %[l1]\n\t"
+    "mulxq (%[a]), %[l0], %[h0]\n\t" "movq %[l1], 8(%[r])\n\t"
+      "adcq %[h1], %[l2]\n\t"
+    "movq %[l2], 16(%[r])\n\t" "adcq %[h2], %[l3]\n\t"
+    "mulxq 8(%[a]), %[l1], %[h1]\n\t" "adcq %[c], %[l0]\n\t"
+    "mulxq 16(%[a]), %[l2], %[h2]\n\t" "movq %[l3], 24(%[r])\n"
+    "3:\n\t"
+    "mulxq 24(%[a]), %[l3], %[c]\n\t" "leaq 32(%[a]), %[a]\n\t"
+    "decq %[k]\n\t" "jnz 2b\n\t"
+    "leaq 32(%[r]), %[r]\n\t" "movq %[l0], (%[r])\n\t" "adcq %[h0], %[l1]\n\t"
+    "movq %[l1], 8(%[r])\n\t" "adcq %[h1], %[l2]\n\t"
+    "movq %[l2], 16(%[r])\n\t" "adcq %[h2], %[l3]\n\t"
+    "movq %[l3], 24(%[r])\n\t" "adcq $0, %[c]"
+    : [c] "+&r" (c), [l0] "=&r" (l0), [h0] "=&r" (h0), [l1] "=&r" (l1),
+    [h1] "=&r" (h1),
+      [l2] "=&r" (l2), [h2] "=&r" (h2), [l3] "=&r" (l3), [m] "+&r" (m),
+      [a] "+&r" (a), [r] "+&r" (r), [k] "+&r" (k)
+    : "d" (b)
+    : "cc", "memory");
+  return c;
+}
+
 static limb mul_1_bmi(lp r, clp a, sz n, limb b) {
   limb c = 0, l0, h0, l1;
   sz k = n >> 2, m = n & 3;
   if (n < 4) return aorsmul_1_short(r, a, n, b, 0);
   if (n == 4) return mul_1_4(r, a, b);
+  if (n <= 16) return mul_1_midb(r, a, n, b);
+  if (n >= MUL1_PIPE) return mul_1_bmi_long(r, a, n, b);
   __asm__ volatile(
     "testq %[m], %[m]\n\t" "jz 4f\n\t"
     BOT3(MUL_L)
