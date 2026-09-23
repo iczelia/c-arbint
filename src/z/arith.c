@@ -15,6 +15,23 @@
 
 #include "z/z.h"
 
+static INLINE limb add_few(lp r, clp a, sz an, clp b, sz bn) {
+  limb c = an_add_n_few(r, a, b, bn);
+  sz i;
+  for (i = bn; c && i < an; i++) { limb s = a[i] + 1;  c = !s;  r[i] = s; }
+  if (r != a && i < an) z_copy_few(r + i, a + i, an - i);
+  return c;
+}
+
+static INLINE void sub_few(lp r, clp a, sz an, clp b, sz bn) {
+  limb c = an_sub_n_few(r, a, b, bn);
+  sz i;
+  for (i = bn; c && i < an; i++) { limb x = a[i];  r[i] = x - 1;  c = !x; }
+  if (r != a && i < an) z_copy_few(r + i, a + i, an - i);
+}
+
+#define FEW 8
+
 static NOINLINE void copy_out(lp r, clp a, sz n) { z_copy(r, a, n); }
 
 static void aors(az_ptr r, az_srcptr a, az_srcptr b, int flip) {
@@ -23,6 +40,17 @@ static void aors(az_ptr r, az_srcptr a, az_srcptr b, int flip) {
   clp ap = a->d, bp = b->d;
   lp rp;
   an = ZN(a);  bn = ZN(b);
+  if (an == 1 && bn == 1) {
+    limb x = ap[0], y = bp[0], v;
+    rp = z_need(r, 2);
+    if ((as ^ bs) >= 0) {
+      v = x + y;  rp[0] = v;  rp[1] = 1;
+      n = 1 + (v < x);
+      r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
+    } else if (x >= y) { rp[0] = x - y;  r->n = x == y ? 0 : as < 0 ? -1 : 1; }
+    else { rp[0] = y - x;  r->n = bs < 0 ? -1 : 1; }
+    return;
+  }
   if (an < bn) {
     SWAP(clp, ap, bp);  SWAP(ptrdiff_t, as, bs);  SWAP(sz, an, bn);
   }
@@ -38,13 +66,25 @@ static void aors(az_ptr r, az_srcptr a, az_srcptr b, int flip) {
     if (bp == o) bp = rp;
   } else rp = r->d;
   if ((as ^ bs) >= 0) {
-    limb c = an_add(rp, ap, an, bp, bn);
+    limb c = an <= FEW ? add_few(rp, ap, an, bp, bn) :
+                 an_add(rp, ap, an, bp, bn);
     rp[an] = c;
     n = an + (sz) c;
     r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
   } else {
-    if (an > bn || an_cmp(ap, bp, an) >= 0) an_sub(rp, ap, an, bp, bn);
-    else { an_sub(rp, bp, an, ap, an);  as = bs; }
+    if (bn == 1 && an <= FEW) {
+      limb x = ap[0], y = bp[0];
+      sz i;
+      rp[an - 1] = ap[an - 1];  rp[0] = x - y;
+      for (i = 1; x < y && i < an; i++) { x = ap[i];  rp[i] = x - 1;  y = 1; }
+      if (rp != ap && i + 1 < an) z_copy_few(rp + i, ap + i, an - 1 - i);
+      n = an - !rp[an - 1];
+      r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
+      return;
+    }
+    if (an == bn && an_cmp(ap, bp, an) < 0) { SWAP(clp, ap, bp);  as = bs; }
+    if (an <= FEW) sub_few(rp, ap, an, bp, bn);
+    else an_sub(rp, ap, an, bp, bn);
     n = an_norm(rp, an);
     r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
   }
