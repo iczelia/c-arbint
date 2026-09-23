@@ -100,6 +100,8 @@ void an_gcd_22(lp g, limb u1, limb u0, limb v1, limb v0) {
   g[0] = an_gcd_11(u0, v0);  g[1] = 0;
 }
 
+#define GCD1_HENSEL_MAX 5
+
 limb an_gcd_1(clp a, sz n, limb b) {
   int tb = arb_ctz(b), s;
   limb r;
@@ -107,7 +109,10 @@ limb an_gcd_1(clp a, sz n, limb b) {
   if (!n) return b;
   s = a[0] ? MIN(arb_ctz(a[0]), tb) : tb;
   b >>= tb;
-  r = (n > 1 || a[0] >= b) ? an_mod_1(a, n, b) : a[0];
+  if (n > 1 && n <= GCD1_HENSEL_MAX) {
+    r = an_bmod_1(a, n, b, arb_binv(b));
+    r = r == b ? 0 : r;
+  } else r = (n > 1 || a[0] >= b) ? an_mod_1(a, n, b) : a[0];
   if (!r) return b << s;
   r >>= arb_ctz(r);
   return an_gcd_11(r, b) << s;
