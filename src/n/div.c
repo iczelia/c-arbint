@@ -705,6 +705,33 @@ int an_divisible(clp n, sz nn, clp d, sz dn) {
     b += l_ < h;  l_ -= h; \
     l_ *= hi;  q[i] = l_; \
     UMUL(h, t_, l_, dd);  (void) t_; } while (0)
+#define DX_TOP(j, aj1) do { limb aj_ = a[j], y_, qq_; \
+    y_ = (aj_ << sh) | ((aj1) >> 1 >> (LB - 1 - sh)); \
+    DIV21(qq_, r, r, y_, dn, ni); \
+    q[j] = qq_; } while (0)
+
+#define DIVEXACT_SPLIT 40
+static INLINE void dx_split(lp q, clp a, sz n, limb d, unsigned z) {
+  sz nt = n / 3, kt = n - nt, i, j;
+  unsigned sh = (unsigned) arb_clz(d);
+  limb dd = d >> z, hi = arb_binv(dd), dn = d << sh, ni = arb_inv(dn), b = 0,
+     h = 0, r;
+  limb bot = a[kt], top = a[kt - 1];
+  r = a[n - 1] >> 1 >> (LB - 1 - sh);
+  for (i = 0, j = n - 1; j > kt; i += 2, j--) {
+    DX_TOP(j, a[j - 1]);
+    DX_BOT(i, a[i + 1]);
+    DX_BOT(i + 1, a[i + 2]);
+  }
+  DX_TOP(j, top);
+  for (; i < kt; i++) DX_BOT(i, i + 1 == kt ? bot : a[i + 1]);
+}
+
+static NOINLINE void divexact_1_split(lp q, clp a, sz n, limb d) {
+  unsigned z = (unsigned) arb_ctz(d);
+  if (z) dx_split(q, a, n, d, z);
+  else dx_split(q, a, n, d, 0);
+}
 
 #if ARB_X64 && ARB_GNU
 static INLINE void dx_hensel(lp q, clp a, sz n, limb d, unsigned z) {
@@ -757,11 +784,13 @@ static INLINE void dx_hensel(lp q, clp a, sz n, limb d, unsigned z) {
   DX_BOT(i, 0);
 }
 #endif
+#undef DX_TOP
 #undef DX_BOT
 
 void an_divexact_1(lp q, clp a, sz n, limb d) {
   unsigned z;
   if (n == 1) { q[0] = a[0] / d;  return; }
+  if (n >= DIVEXACT_SPLIT) { divexact_1_split(q, a, n, d);  return; }
   z = (unsigned) arb_ctz(d);
   if (z) dx_hensel(q, a, n, d, z);
   else dx_hensel(q, a, n, d, 0);
