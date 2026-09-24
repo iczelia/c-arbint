@@ -333,8 +333,101 @@ void az_abs(az_ptr r, az_srcptr a) {
 }
 
 static NOINLINE void mul_rest(az_ptr r, az_srcptr a, az_srcptr b);
+#if LB == 64
+static NOINLINE void mul_word(az_ptr r, az_srcptr a, u64 b, int neg);
+#endif
 
-void az_mul(az_ptr r, az_srcptr a, az_srcptr b) { mul_rest(r, a, b); }
+static NOINLINE void mul_small(az_ptr r, az_srcptr a, az_srcptr b) {
+#if LB == 64
+  ptrdiff_t as = a->n, bs = b->n;
+  sz an = (sz) (as < 0 ? -as : as), bn = (sz) (bs < 0 ? -bs : bs), rn;
+  if (an == 1 && bn == 1) {
+    limb h, l;
+    lp rp;
+    UMUL(h, l, a->d[0], b->d[0]);
+    rp = z_need(r, 2);
+    rp[0] = l;  rp[1] = h;
+    rn = 1 + (h != 0);
+    r->n = (as ^ bs) < 0 ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+    return;
+  }
+  if (an < bn) {
+    az_srcptr t = a;  a = b;  b = t;  SWAP(sz, an, bn);
+    SWAP(ptrdiff_t, as, bs);
+  }
+  if (bn == 1) {
+    limb y = b->d[0], x0 = a->d[0], h0, l0;
+    lp rp;
+    int neg = (as ^ bs) < 0;
+    UMUL(h0, l0, x0, y);
+    if (an == 2) {
+      limb h1, l1;
+      UMUL(h1, l1, a->d[1], y);
+      l1 += h0;  h1 += l1 < h0;
+      rp = z_need(r, 3);
+      rp[0] = l0;  rp[1] = l1;  rp[2] = h1;
+      rn = 2 + (h1 != 0);
+    } else { mul_word(r, a, y, bs < 0);  return; }
+    r->n = neg ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+    return;
+  }
+#endif
+  mul_rest(r, a, b);
+}
+
+static NOINLINE void mul_tab(az_ptr r, az_srcptr a, az_srcptr b, sz an, sz bn,
+                             ptrdiff_t sn) {
+  clp ap = a->d, bp = b->d;
+  int z;
+  r->n = sn;
+  z = arb_clz(ap[an - 1]) + arb_clz(bp[bn - 1]);
+  if (z == LB - 1) { mul_rest(r, a, b);  return; }
+  if (z >= LB) r->n += sn < 0 ? 1 : -1;
+  if (an <= AN_MUL_TAB) an_k.mul_tab[an](r->d, ap, an, bp, bn);
+  else an_k.mul_bc(r->d, ap, an, bp, bn);
+}
+
+#if LB == 64
+static NOINLINE void mul_21(az_ptr r, az_srcptr x, az_srcptr y, int neg) {
+  limb x0 = x->d[0], x1 = x->d[1], v = y->d[0], h0, l0, h1, l1;
+  lp rp = r->d;
+  sz rn;
+  UMUL(h0, l0, x0, v);  UMUL(h1, l1, x1, v);
+  l1 += h0;  h1 += l1 < h0;
+  rp[0] = l0;  rp[1] = l1;  rp[2] = h1;
+  rn = 2 + (h1 != 0);
+  r->n = neg ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+}
+#endif
+
+void az_mul(az_ptr r, az_srcptr a, az_srcptr b) {
+  ptrdiff_t as = a->n, bs = b->n;
+  sz an = (sz) (as < 0 ? -as : as), bn = (sz) (bs < 0 ? -bs : bs), rn = an + bn;
+#if LB == 64
+  if (bn == 1 && an > 2) { mul_word(r, a, b->d[0], bs < 0);  return; }
+  if (an == 1 && bn > 2) { mul_word(r, b, a->d[0], as < 0);  return; }
+  if (rn == 2 && an == 1 && r->cap >= 2) {
+    limb h, l;
+    lp rp = r->d;
+    UMUL(h, l, a->d[0], b->d[0]);
+    rp[0] = l;  rp[1] = h;
+    rn = 1 + (h != 0);
+    r->n = (as ^ bs) < 0 ? -(ptrdiff_t) rn : (ptrdiff_t) rn;
+    return;
+  }
+  if (rn == 3 && an - 1 < 2 && r->cap >= 3) {
+    if (an == 2) mul_21(r, a, b, (as ^ bs) < 0);
+    else mul_21(r, b, a, (as ^ bs) < 0);
+    return;
+  }
+#endif
+  if (an >= bn && bn >= 2 && (an <= AN_MUL_TAB || bn < an_k.mul2) &&
+      r != a && r != b && a != b && r->cap >= (size_t) rn) {
+    mul_tab(r, a, b, an, bn, (as ^ bs) < 0 ? -(ptrdiff_t) rn : (ptrdiff_t) rn);
+    return;
+  }
+  mul_small(r, a, b);
+}
 
 static NOINLINE void mul_rest(az_ptr r, az_srcptr a, az_srcptr b) {
   sz an = ZN(a), bn = ZN(b), rn;
@@ -478,6 +571,10 @@ static INLINE void mul_u64(az_ptr r, az_srcptr a, u64 b, int neg) {
   c = an_mul_1(rp - an, a->d, an, b);
   *rp = c;
   if (UNLIKELY(!c)) r->n += r->n < 0 ? 1 : -1;
+}
+
+static NOINLINE void mul_word(az_ptr r, az_srcptr a, u64 b, int neg) {
+  mul_u64(r, a, b, neg);
 }
 
 void az_mul_u64(az_ptr r, az_srcptr a, u64 b) { mul_u64(r, a, b, 0); }
