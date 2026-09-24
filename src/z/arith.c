@@ -32,13 +32,145 @@ static INLINE void sub_few(lp r, clp a, sz an, clp b, sz bn) {
 
 #define FEW 8
 
+#define MID an_k.aors_mid
+static NOINLINE void aors_long(az_ptr r, clp ap, ptrdiff_t as, clp bp,
+                               ptrdiff_t bs);
+
 static NOINLINE void copy_out(lp r, clp a, sz n) { z_copy(r, a, n); }
+
+static INLINE void tail_copy(lp rp, clp ap, sz i, sz an) {
+  if (an - i <= 8) z_copy_few(rp + i, ap + i, an - i);
+  else copy_out(rp + i, ap + i, an - i);
+}
+
+static NOINLINE void aors_odd(az_ptr r, clp ap, ptrdiff_t as, clp bp,
+                              ptrdiff_t bs) {
+  sz an = (sz) (as < 0 ? -as : as);
+  lp o = r->d, rp;
+  if (!bs) {
+    if (o != ap) an_copy(z_room(r, an), ap, an);
+    r->n = as;
+    return;
+  }
+  rp = z_need(r, an + 1);
+  if (ap == o) ap = rp;
+  if (bp == o) bp = rp;
+  aors_long(r, ap, as, bp, bs);
+}
+
+static NOINLINE void sub_long(az_ptr r, clp ap, ptrdiff_t as, clp bp,
+                              ptrdiff_t bs) {
+  sz an = (sz) (as < 0 ? -as : as), bn = (sz) (bs < 0 ? -bs : bs);
+  lp rp = r->d;
+  if (an > bn || an_cmp(ap, bp, an) >= 0) an_sub(rp, ap, an, bp, bn);
+  else { an_sub_n(rp, bp, ap, an);  as = bs; }
+  an = an_norm(rp, an);
+  r->n = as < 0 ? -(ptrdiff_t) an : (ptrdiff_t) an;
+}
+
+static NOINLINE void add_long(az_ptr r, clp ap, ptrdiff_t as, clp bp,
+                              ptrdiff_t bs) {
+  sz an = (sz) (as < 0 ? -as : as), bn = (sz) (bs < 0 ? -bs : bs), n;
+  lp rp = r->d;
+  limb c = an_add(rp, ap, an, bp, bn);
+  rp[an] = c;
+  n = an + (sz) c;
+  r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
+}
+
+static NOINLINE void aors_long(az_ptr r, clp ap, ptrdiff_t as, clp bp,
+                               ptrdiff_t bs) {
+  sz an = (sz) (as < 0 ? -as : as), bn = (sz) (bs < 0 ? -bs : bs), n, i;
+  lp rp;
+  limb c;
+  if (an < bn) { aors_long(r, bp, bs, ap, as);  return; }
+  if (UNLIKELY(r->cap <= (size_t) an || !bn)) {
+    aors_odd(r, ap, as, bp, bs);  return;
+  }
+  rp = r->d;
+  if ((as ^ bs) < 0) {
+    if (an > MID || (an == bn && ap[an - 1] == bp[an - 1])) {
+      sub_long(r, ap, as, bp, bs);  return;
+    }
+    if (an > bn || ap[an - 1] > bp[an - 1]) {
+      c = an_sub_n_mid(rp, ap, bp, bn);
+      for (i = bn; c && i < an; i++) {
+        limb x = ap[i];  rp[i] = x - 1;  c = !x;
+      }
+      if (rp != ap) tail_copy(rp, ap, i, an);
+    } else { an_sub_n_mid(rp, bp, ap, an);  as = bs; }
+    n = an_norm(rp, an);
+    r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
+    return;
+  }
+  if (an > MID) { add_long(r, ap, as, bp, bs);  return; }
+  c = an_add_n_mid(rp, ap, bp, bn);
+  for (i = bn; c && i < an; i++) { limb x = ap[i] + 1;  c = !x;  rp[i] = x; }
+  if (rp != ap) tail_copy(rp, ap, i, an);
+  rp[an] = c;
+  n = an + (sz) c;
+  r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
+}
+
+static NOINLINE void add_eq(az_ptr r, clp ap, clp bp, ptrdiff_t as) {
+  sz n = (sz) (as < 0 ? -as : as);
+  lp rp = r->d;
+  limb c = an_add_n_mid(rp, ap, bp, n);
+  rp[n] = c;
+  n += (sz) c;
+  r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
+}
+
+static NOINLINE void sub_eq(az_ptr r, clp ap, clp bp, ptrdiff_t as) {
+  sz n = (sz) (as < 0 ? -as : as);
+  lp rp = r->d;
+  an_sub_n_mid(rp, ap, bp, n);
+  n = an_norm(rp, n);
+  r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
+}
+
+static NOINLINE void aors_l1(az_ptr r, clp ap, ptrdiff_t as, limb b,
+                             ptrdiff_t bs) {
+  sz an = (sz) (as < 0 ? -as : as), i, n;
+  lp o = r->d, rp = z_need(r, an + 1);
+  limb x, c;
+  if (ap == o) ap = rp;
+  if ((as ^ bs) >= 0) {
+    x = ap[0] + b;  rp[0] = x;  c = x < b;
+    for (i = 1; c && i < an; i++) { x = ap[i] + 1;  rp[i] = x;  c = !x; }
+    if (rp != ap) tail_copy(rp, ap, i, an);
+    rp[an] = c;
+    n = an + (sz) c;
+  } else {
+    x = ap[0];  rp[0] = x - b;  c = x < b;
+    for (i = 1; c && i < an; i++) { x = ap[i];  rp[i] = x - 1;  c = !x; }
+    if (rp != ap) tail_copy(rp, ap, i, an);
+    n = an - !rp[an - 1];
+  }
+  r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
+}
+
+static NOINLINE void aors_big(az_ptr r, clp ap, ptrdiff_t as, clp bp,
+                              ptrdiff_t bs) {
+  sz m = (sz) (as < 0 ? -as : as);
+  if (bs == 1 || bs == -1) { aors_l1(r, ap, as, bp[0], bs);  return; }
+  if (as == 1 || as == -1) { aors_l1(r, bp, bs, ap[0], as);  return; }
+  if ((as == bs || as == -bs) && m <= MID && r->cap > (size_t) m) {
+    if (as == bs) { add_eq(r, ap, bp, as);  return; }
+    if (ap[m - 1] > bp[m - 1]) { sub_eq(r, ap, bp, as);  return; }
+    if (ap[m - 1] < bp[m - 1]) { sub_eq(r, bp, ap, bs);  return; }
+  }
+  aors_long(r, ap, as, bp, bs);
+}
 
 static void aors(az_ptr r, az_srcptr a, az_srcptr b, int flip) {
   ptrdiff_t as = a->n, bs = flip ? -b->n : b->n;
   sz an, bn, n;
   clp ap = a->d, bp = b->d;
   lp rp;
+  if ((size_t) (as + FEW) > 2 * FEW || (size_t) (bs + FEW) > 2 * FEW) {
+    aors_big(r, ap, as, bp, bs);  return;
+  }
   an = ZN(a);  bn = ZN(b);
   if (an == 1 && bn == 1) {
     limb x = ap[0], y = bp[0], v;
@@ -66,13 +198,12 @@ static void aors(az_ptr r, az_srcptr a, az_srcptr b, int flip) {
     if (bp == o) bp = rp;
   } else rp = r->d;
   if ((as ^ bs) >= 0) {
-    limb c = an <= FEW ? add_few(rp, ap, an, bp, bn) :
-                 an_add(rp, ap, an, bp, bn);
+    limb c = add_few(rp, ap, an, bp, bn);
     rp[an] = c;
     n = an + (sz) c;
     r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
   } else {
-    if (bn == 1 && an <= FEW) {
+    if (bn == 1) {
       limb x = ap[0], y = bp[0];
       sz i;
       rp[an - 1] = ap[an - 1];  rp[0] = x - y;
@@ -82,9 +213,8 @@ static void aors(az_ptr r, az_srcptr a, az_srcptr b, int flip) {
       r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
       return;
     }
-    if (an == bn && an_cmp(ap, bp, an) < 0) { SWAP(clp, ap, bp);  as = bs; }
-    if (an <= FEW) sub_few(rp, ap, an, bp, bn);
-    else an_sub(rp, ap, an, bp, bn);
+    if (an > bn || an_cmp_s(ap, bp, an) >= 0) sub_few(rp, ap, an, bp, bn);
+    else { sub_few(rp, bp, an, ap, an);  as = bs; }
     n = an_norm(rp, an);
     r->n = as < 0 ? -(ptrdiff_t) n : (ptrdiff_t) n;
   }

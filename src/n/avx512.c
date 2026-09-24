@@ -389,6 +389,7 @@ void an_kern_avx512(an_kern * k) {
   k->sqr2 = 240;  k->sqr3 = 300;  k->sqr4 = 600;
   k->div_dc = 22;  k->div_mu = 2000;  k->div_muh = 1500;  k->divq_sb = 60;
   k->redc_n = 36;  k->redc_wrap = 48;
+  k->aors_mid = 24;
   k->bdiv_dc = 60;
   k->powm_odd = an_powm_odd_ifma;
 }

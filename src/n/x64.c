@@ -2296,6 +2296,7 @@ void an_kern_x64(an_kern * k) {
            for (i = 2; i <= AN_SQR_TAB; i++) k->sqr_tab[i] = sqr_small[i]; }
   k->redc_n = 72;  k->div_dc = 24;  k->div_mu = 2000;  k->div_muh = 5000;
   k->divq_sb = 100;  k->bdiv_dc = 160;
+  k->aors_mid = (sz) 1 << 40;
   k->sb_comp = (sz) 1 << 40;
   if (arb_cpu_tier() >= CPU_AVX2) {
     k->mul_1 = mul_1_bmi;  k->addmul_1 = addmul_1_bmi;

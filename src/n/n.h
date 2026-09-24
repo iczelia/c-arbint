@@ -72,6 +72,7 @@ typedef struct {
   sz div_dc, div_mu, div_muh, divq_sb, inv_newton;
   sz gcd_dc, gcdext_dc, sqrt_dc, sqrt_root, sqrt_appr, divq_appr, str_dc;
   sz redc_n, redc_wrap;
+  sz aors_mid;
   sz bdiv_dc;
   sz sb_comp;
   sz mul8, sqr8;
@@ -308,7 +309,21 @@ AORS_FEWC(an_sub_nc_few, "sbb")
     : \
     : "cc", "memory"); \
   return k & 1;
+static INLINE limb an_add_n_mid(lp r, clp a, clp b, sz n) {
+  limb t0 = 0;  AORS_N_X64_BODY("adc")
+}
 
+static INLINE limb an_sub_n_mid(lp r, clp a, clp b, sz n) {
+  limb t0 = 0;  AORS_N_X64_BODY("sbb")
+}
+#else
+static INLINE limb an_add_n_mid(lp r, clp a, clp b, sz n) {
+  return an_add_n(r, a, b, n);
+}
+
+static INLINE limb an_sub_n_mid(lp r, clp a, clp b, sz n) {
+  return an_sub_n(r, a, b, n);
+}
 #endif
 void an_mul_bc_adx(lp r, clp a, sz an, clp b, sz bn);
 limb an_add_n_x64(lp r, clp a, clp b, sz n);

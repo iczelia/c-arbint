@@ -437,13 +437,12 @@ static void st_sqr_tab(lp r, clp a, sz n) { an_init();  an_sqr(r, a, n); }
 
 #define ST4(f) f, f, f, f
 an_kern an_k = {
-  st_add_n, st_sub_n, st_mul_1, st_addmul_1, st_submul_1, st_lshift,
-  st_rshift, st_mul_bc, st_sqr_bc, st_divrem_1, st_mod_1, st_mul_big,
-  st_sqr_big, st_mul_wrap, st_wrap_size, st_bdiv_rows, st_redc, st_redcl,
-  st_powm_odd, st_mmul, st_mat22, st_mat22a, st_popcount, st_hamdist,
-  st_logic, st_copy, st_cmp, st_sumdiff_n, 24, 80, 200, 1800, 32, 100, 300,
-  1400, 14, 3000, 6000, 50, 150, 100, 90, 200, 5, 8, 3, 32, 100, 48, 120, 4,
-  600, 1000,
+  st_add_n, st_sub_n, st_mul_1, st_addmul_1, st_submul_1, st_lshift, st_rshift,
+  st_mul_bc, st_sqr_bc, st_divrem_1, st_mod_1, st_mul_big, st_sqr_big,
+  st_mul_wrap, st_wrap_size, st_bdiv_rows, st_redc, st_redcl, st_powm_odd,
+  st_mmul, st_mat22, st_mat22a, st_popcount, st_hamdist, st_logic, st_copy,
+  st_cmp, st_sumdiff_n, 24, 80, 200, 1800, 32, 100, 300, 1400, 14, 3000, 6000,
+  50, 150, 100, 90, 200, 5, 8, 3, 32, 100, 48, 24, 120, 4, 600, 1000,
   -1,
   { ST4(ST4(st_mul_tab)), st_mul_tab },
   { ST4(ST4(st_sqr_tab)), ST4(st_sqr_tab), ST4(st_sqr_tab), ST4(st_sqr_tab),
@@ -474,7 +473,7 @@ void an_kern_generic(an_kern * k) {
   k->gcd_dc = 100;  k->gcdext_dc = 90;  k->sqrt_dc = 200;  k->sqrt_root = 5;
   k->sqrt_appr = 8;
   k->divq_appr = 3;  k->str_dc = 32;
-  k->redc_n = 100;  k->redc_wrap = 48;  k->bdiv_dc = 120;
+  k->redc_n = 100;  k->redc_wrap = 48;  k->aors_mid = 0;  k->bdiv_dc = 120;
   k->sb_comp = 4;
   k->mul8 = 600;  k->sqr8 = 1000;
   k->tier = CPU_GENERIC;
