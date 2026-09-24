@@ -508,6 +508,23 @@ int an_div_q(lp q, clp n, sz nn, clp d, sz dn) {
   lp r;
   int nz;
   TMP_DECL;
+  if (dn >= 3 && (qn == 1 || (qn == 2 && n[nn - 1] < d[dn - 1]))) {
+    unsigned s = (unsigned) arb_clz(d[dn - 1]);
+    limb w3 = qn == 2 ? n[dn] : 0, w2 = n[dn - 1], w1 = n[dn - 2],
+     w0 = n[dn - 3];
+    limb d1 = d[dn - 1], d0 = d[dn - 2], qq, r1, r0;
+    if (s) {
+      d1 = d1 << s | d0 >> (LB - s);  d0 = d0 << s | d[dn - 3] >> (LB - s);
+      w3 = w3 << s | w2 >> (LB - s);  w2 = w2 << s | w1 >> (LB - s);
+      w1 = w1 << s | w0 >> (LB - s);
+    }
+    DIV32(qq, r1, r0, w3, w2, w1, d1, d0, arb_inv32(d1, d0));
+    if (LIKELY(r1 || r0 >= qq)) {
+      q[0] = qq;
+      if (qn == 2) q[1] = 0;
+      return 1;
+    }
+  }
   TMP_MARK;
   if (dn >= 2 * qn + 4) {
     lp t = TMP_LIMBS(qn + 1);
@@ -519,6 +536,36 @@ int an_div_q(lp q, clp n, sz nn, clp d, sz dn) {
       TMP_FREE;
       return 1;
     }
+  } else if (qn >= an_k.divq_appr && dn >= an_k.divq_appr &&
+             qn < an_k.divq_sb) {
+    int s = arb_clz(d[dn - 1]);
+    sz nnt = nn + (s != 0), kk = nnt - dn;
+    lp nt = TMP_LIMBS(nnt), qt = q, lo, qq;
+    clp dt = d;
+    if (s) {
+      lp u = TMP_LIMBS(dn);
+      an_lshift(u, d, dn, (unsigned) s);
+      dt = u;
+      nt[nn] = an_lshift(nt, n, nn, (unsigned) s);
+    } else an_copy(nt, n, nn);
+    qt[kk] =
+        sb_div_appr(qt, nt, nnt, dt, dn, arb_inv32(dt[dn - 1], dt[dn - 2]));
+    if (LIKELY(nt[dn - 1] > kk && !(s && qt[kk]))) { TMP_FREE;  return 1; }
+    lo = TMP_LIMBS(3 * (dn + 1));
+    qq = lo + dn + 1;
+    an_zero(qq, 2 * (dn + 1));
+    an_copy(qq, qt, MIN(kk + 1, dn + 1));
+    an_copy(qq + dn + 1, d, dn);
+    an_mullo(lo, qq, qq + dn + 1, dn + 1);
+    an_zero(qq, dn + 1);
+    an_copy(qq, n, MIN(nn, dn + 1));
+    an_sub_n(lo, qq, lo, dn + 1);
+    if (lo[dn] >> (LB - 1)) {
+      an_sub_1(qt, qt, kk + 1, 1);
+      nz = 1;
+    } else nz = !an_zero_p(lo, dn + 1);
+    TMP_FREE;
+    return nz;
   } else if (qn >= an_k.divq_appr && dn >= an_k.divq_appr) {
     int s = arb_clz(d[dn - 1]);
     lp nt = TMP_LIMBS(nn + 2), qt = TMP_LIMBS(qn + 1);
