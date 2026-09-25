@@ -89,5 +89,32 @@ tier. `make check-kernels` runs the tests under each of them.
 | `avx512` | AVX-512 IFMA, VBMI2 |
 
 `make bench` builds `bench/b_ops`, which compares each operation with GNU MP.
+The table shows the speed relative to GNU MP 6.3.0 on a Zen 4 processor, over
+1611 cases from 1 to 30000 limbs. Values above 1 are faster than GNU MP.
+
+| Tier | GNU MP built for | Geometric mean | Cases below 1 | Cases below 0.95 |
+| --- | --- | --- | --- | --- |
+| `avx512` | Zen 4 | 1.48 | 24 | 2 |
+| `avx2` | Zen 4 | 1.36 | 33 | 5 |
+| `avx2-noadx` | Haswell | 1.36 | 90 | 27 |
+| `x64` | generic x86-64 | 1.38 | 111 | 62 |
+
+The lower tiers were measured on the same processor, not on older ones. The
+measurements predate the last changes to products by two limbs, powers and
+bitwise operations.
+
+These cases are slower than GNU MP when measured alone. Many others are within
+5% of it either way.
+
+- AVX2 with and without ADX: popcounts of 12 to 48 limbs (0.75 to 0.97).
+- AVX2 without ADX: perfect square tests of 12 and 1000 limbs, divisibility
+  tests of 12 limbs and remainders by powers of two of 3000 limbs (0.95).
+- x86-64: popcounts of 1 limb (0.89), products of 12 to 16 limbs by 2 limbs
+  (0.9), right shifts of 3 to 4 limbs (0.93), modular powers of 3 limbs with a
+  one-word exponent (0.92), divisibility tests of 64 and 3000 limbs (0.91 to
+  0.95) and sums of 2 limbs and 1 limb (0.96).
+
+`bench/run.sh arbc PREFIX` compares the programs in `bench/progs` with the same
+programs in C with GNU MP.
 
 Limbs have 32 bits on 32-bit targets.
