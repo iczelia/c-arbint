@@ -1,5 +1,20 @@
 Release notes for c-arbint. See the git log for source-level changes.
 
+v1.0 (unreleased)
+- Rewrite of the library. Programs written for 0.0.x need porting.
+- New API in arbint.h. Integers have type az_t and most functions follow the
+  mpz functions of GNU MP.
+- Errors call a handler, which aborts by default. No function returns an error
+  code for a lack of memory or a division by zero.
+- Add az_set_memory_functions. Temporary memory is per thread and reused.
+- Kernels for x86-64, AVX2 with and without ADX, and AVX-512 IFMA, selected at
+  startup. ARB_KERNELS selects a lower tier.
+- Performance improvements for all operations. See README.md for a comparison
+  with GNU MP.
+- Add arbc, a compiler for small numerical programs on x86-64.
+- Add tests and benchmarks against GNU MP (--with-gmp, make bench).
+- Add make check-kernels.
+
 v0.0.4 (13-02-2026)
 - String conversion in bases 2 to 62.
 - Extended GCD and modular inverses.
