@@ -1,6 +1,6 @@
 Release notes for c-arbint. See the git log for source-level changes.
 
-v1.0 (unreleased)
+v0.1 (unreleased)
 - Rewrite of the library. Programs written for 0.0.x need porting.
 - New API in arbint.h. Integers have type az_t and most functions follow the
   mpz functions of GNU MP.

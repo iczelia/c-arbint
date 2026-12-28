@@ -31,5 +31,5 @@ if test -e .git && v=`git describe --tags --match 'v[0-9]*' --abbrev=7 --dirty 2
 elif test -f .tarball-version; then
   tr -d '\n' < .tarball-version
 else
-  printf 1.0
+  printf 0.1
 fi

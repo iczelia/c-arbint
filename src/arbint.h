@@ -24,8 +24,8 @@
 extern "C" {
 #endif
 
-#define AZ_VERSION_MAJOR 1
-#define AZ_VERSION_MINOR 0
+#define AZ_VERSION_MAJOR 0
+#define AZ_VERSION_MINOR 1
 
 #if defined(ARBINT_SHARED) && defined(_WIN32)
 #define AZ_API __declspec(dllexport)
