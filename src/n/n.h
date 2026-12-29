@@ -567,7 +567,33 @@ static INLINE limb an_bmod_1(clp a, sz n, limb d, limb di) {
 /*  b odd.  */
 int an_jacobi(clp a, sz an, clp b, sz bn);
 limb an_gcd_11(limb a, limb b);
+/*  g[0] = gcd(a, b), g[1] = gcd(c, d), all odd.  */
+void an_gcd_11x2(lp g, limb a, limb b, limb c, limb d);
+/*  g[0..1] = gcd(x[0..1], x[2..3]), g[2..3] = gcd(x[4..5], x[6..7]), all odd.  */
+void an_gcd_22x2(lp g, const limb * x);
 void an_gcd_22(lp g, limb u1, limb u0, limb v1, limb v0);
+/*  a >= b > 0 of n limbs, b zero-padded, n - p > 2.  Runs Euclid on the top
+    n - p limbs and updates the cofactor magnitudes sa, sb of *cn limbs,
+    which have room for n + 1 limbs.  a and b may change order.  Returns
+    their new size, at least p + (n - p) / 2 + 1, or 0 if there was no
+    progress.  */
+sz an_hgcd_cof(lp a, lp b, sz n, sz p, lp sa, lp sb, sz * cn);
+/*  The same with one matrix from the top two limbs, n >= 2.  a and b may
+    change order.  Returns 0 if the top limbs gave no matrix.  */
+sz an_lehmer_cof(lp a, lp b, sz n, lp sa, lp sb, sz * cn);
+/*  a/b and c/d positive, unequal, of *xn and *yn limbs, with room for one
+    more.  Divides out the partial quotients they share, leaving both
+    positive, and sets m[0..3] = m00, m01, m10, m11 of *mn limbs, room for
+    *xn + *yn + 2, with (a; b) = m (a'; b') and the same for c, d.  */
+/*  Half-gcd of the top n - p limbs of a and b, n limbs with room for one
+    more, reducing them as an_hgcd_cof does.  Sets m[0..3] = m00, m01, m10,
+    m11 of *mn limbs, room for (n - p + 1) / 2 + 1, with (a; b) = m (a'; b').
+    Returns the new size or 0.  */
+sz an_hgcd_mat(lp a, lp b, sz n, sz p, lp * m, sz * mn);
+/*  One half-gcd step on a, b of n limbs, 0 if none; adds the quotients that
+    reduce a to sp and those that reduce b to sm, each of room n + 1.  */
+sz an_hgcd_sum(lp a, lp b, sz n, lp sp, sz * spn, lp sm, sz * smn);
+void an_cf_common(lp a, lp b, sz * xn, lp c, lp d, sz * yn, lp * m, sz * mn);
 /*  a s = g mod b.  g and s have max(an, bn) + 2 limbs.  *sn < 0 if s < 0.  */
 void an_gcdext(lp g, sz * gn, lp s, sd * sn, clp a, sz an, clp b, sz bn);
 

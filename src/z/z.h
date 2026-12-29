@@ -24,6 +24,7 @@
 #define ZN(x) ((sz) ((x)->n < 0 ? -(x)->n : (x)->n))
 #define ZNEG(x) ((x)->n < 0)
 #define Z_MAXN ((sz) INT32_MAX)
+#define Z_COPY 48
 
 void z_realloc(az_ptr x, sz n);
 lp z_fresh(az_ptr x, sz n);
@@ -68,7 +69,7 @@ static INLINE void z_copyb(void * rv, const void * av, sz n) {
 #undef ZC_ST
 #undef ZC_LD
 static INLINE void z_copy(lp r, clp a, sz n) {
-  if (n >= 48) an_copy(r, a, n);
+  if (n >= Z_COPY) an_copy(r, a, n);
   else z_copyb(r, a, n);
 }
 

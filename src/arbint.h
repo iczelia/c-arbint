@@ -239,6 +239,107 @@ AZ_API void az_urandomb(az_ptr r, az_rand_t * g, size_t bits);
 AZ_API void az_urandomm(az_ptr r, az_rand_t * g, az_srcptr n);
 AZ_API void az_rrandomb(az_ptr r, az_rand_t * g, size_t bits);
 
+/*  num / den with den > 0 and no common factor.  Zero is 0 / 1.
+    An output may be the same object as an input.  */
+typedef struct {
+  az_struct num, den;
+} aq_struct;
+
+typedef aq_struct aq_t[1];
+typedef aq_struct * aq_ptr;
+typedef const aq_struct * aq_srcptr;
+
+#define aq_numref(q) (&(q)->num)
+#define aq_denref(q) (&(q)->den)
+#define aq_sgn(q) az_sgn(&(q)->num)
+
+AZ_API void aq_init(aq_ptr q);
+AZ_API void aq_inits(aq_ptr q, ...);
+AZ_API void aq_clear(aq_ptr q);
+AZ_API void aq_clears(aq_ptr q, ...);
+AZ_API void aq_swap(aq_ptr a, aq_ptr b);
+/*  Reduces num / den after they were set by hand.  den is not 0.  */
+AZ_API void aq_canonicalize(aq_ptr q);
+
+AZ_API void aq_set(aq_ptr r, aq_srcptr a);
+AZ_API void aq_set_z(aq_ptr r, az_srcptr a);
+/*  The _set functions with a denominator reduce.  d is not 0.  */
+AZ_API void aq_set_zz(aq_ptr r, az_srcptr n, az_srcptr d);
+AZ_API void aq_set_u64(aq_ptr r, uint64_t n, uint64_t d);
+AZ_API void aq_set_i64(aq_ptr r, int64_t n, uint64_t d);
+/*  Exact.  */
+AZ_API void aq_set_d(aq_ptr r, double v);
+/*  "n" or "n/d".  Returns 0, or -1 on bad input or a zero denominator.  */
+AZ_API int aq_set_str(aq_ptr r, const char * s, int base);
+/*  Truncates.  */
+AZ_API double aq_get_d(aq_srcptr a);
+/*  s has az_sizeinbase of num and den + 3 bytes, or is NULL.  */
+AZ_API char * aq_get_str(char * s, int base, aq_srcptr a);
+AZ_API size_t aq_out_str(FILE * f, int base, aq_srcptr a);
+
+AZ_API void aq_add(aq_ptr r, aq_srcptr a, aq_srcptr b);
+AZ_API void aq_sub(aq_ptr r, aq_srcptr a, aq_srcptr b);
+AZ_API void aq_mul(aq_ptr r, aq_srcptr a, aq_srcptr b);
+AZ_API void aq_div(aq_ptr r, aq_srcptr a, aq_srcptr b);
+AZ_API void aq_sqr(aq_ptr r, aq_srcptr a);
+AZ_API void aq_inv(aq_ptr r, aq_srcptr a);
+AZ_API void aq_neg(aq_ptr r, aq_srcptr a);
+AZ_API void aq_abs(aq_ptr r, aq_srcptr a);
+AZ_API void aq_add_z(aq_ptr r, aq_srcptr a, az_srcptr b);
+AZ_API void aq_sub_z(aq_ptr r, aq_srcptr a, az_srcptr b);
+AZ_API void aq_mul_z(aq_ptr r, aq_srcptr a, az_srcptr b);
+AZ_API void aq_div_z(aq_ptr r, aq_srcptr a, az_srcptr b);
+AZ_API void aq_mul_i64(aq_ptr r, aq_srcptr a, int64_t b);
+/*  r += a b and r -= a b.  */
+AZ_API void aq_addmul(aq_ptr r, aq_srcptr a, aq_srcptr b);
+AZ_API void aq_submul(aq_ptr r, aq_srcptr a, aq_srcptr b);
+AZ_API void aq_mul_2exp(aq_ptr r, aq_srcptr a, uint64_t k);
+AZ_API void aq_div_2exp(aq_ptr r, aq_srcptr a, uint64_t k);
+/*  If e is negative, a is not 0.  */
+AZ_API void aq_pow_i64(aq_ptr r, aq_srcptr a, int64_t e);
+
+AZ_API int aq_cmp(aq_srcptr a, aq_srcptr b);
+AZ_API int aq_cmp_z(aq_srcptr a, az_srcptr b);
+/*  Compare with n / d, d not 0.  */
+AZ_API int aq_cmp_u64(aq_srcptr a, uint64_t n, uint64_t d);
+AZ_API int aq_cmp_i64(aq_srcptr a, int64_t n, uint64_t d);
+AZ_API int aq_cmpabs(aq_srcptr a, aq_srcptr b);
+AZ_API int aq_equal(aq_srcptr a, aq_srcptr b);
+AZ_API void aq_floor(az_ptr r, aq_srcptr a);
+AZ_API void aq_ceil(az_ptr r, aq_srcptr a);
+AZ_API void aq_trunc(az_ptr r, aq_srcptr a);
+
+/*  max(|num|, den).  */
+AZ_API void aq_height(az_ptr r, aq_srcptr a);
+AZ_API size_t aq_height_bits(aq_srcptr a);
+/*  The largest g with a / g and b / g integers.  */
+AZ_API void aq_gcd(aq_ptr r, aq_srcptr a, aq_srcptr b);
+/*  num / den mod |m| in [0, |m|).  Returns 0 if den is not invertible.  */
+AZ_API int aq_mod_z(az_ptr r, aq_srcptr a, az_srcptr m);
+/*  n / d with n = a d mod m, |n| <= N, 0 < d <= D.  m > 0.
+    Returns 0 if there is none.  */
+AZ_API int aq_reconstruct2(aq_ptr r, az_srcptr a, az_srcptr m, az_srcptr N,
+                           az_srcptr D);
+/*  N = D = floor(sqrt((m - 1) / 2)).  */
+AZ_API int aq_reconstruct(aq_ptr r, az_srcptr a, az_srcptr m);
+/*  Up to n terms of the continued fraction of a, with
+    a = c[0] + 1 / (c[1] + ... + 1 / (c[k - 1] + rem)).  rem may be NULL.
+    Returns k.  rem is 0 if the expansion ended.  */
+AZ_API size_t aq_get_cfrac(az_struct * c, size_t n, aq_ptr rem, aq_srcptr a);
+/*  n >= 1.  */
+AZ_API void aq_set_cfrac(aq_ptr r, const az_struct * c, size_t n);
+/*  The fraction in [a, b] with the least denominator and numerator.  */
+AZ_API void aq_simplest_between(aq_ptr r, aq_srcptr a, aq_srcptr b);
+/*  The neighbours of a in the Farey sequence of order Q >= den.  */
+AZ_API void aq_farey_neighbors(aq_ptr l, aq_ptr r, aq_srcptr a, az_srcptr Q);
+/*  Enumerations of the rationals from 0.  a >= 0 for the unsigned ones.  */
+AZ_API void aq_next_calkin_wilf(aq_ptr r, aq_srcptr a);
+AZ_API void aq_next_signed_calkin_wilf(aq_ptr r, aq_srcptr a);
+AZ_API void aq_next_minimal(aq_ptr r, aq_srcptr a);
+AZ_API void aq_next_signed_minimal(aq_ptr r, aq_srcptr a);
+/*  The Dedekind sum s(h, k); 0 when k <= 0.  */
+AZ_API void aq_dedekind_sum(aq_ptr r, az_srcptr h, az_srcptr k);
+
 static inline uint64_t az_low64_i(az_srcptr a) {
   ptrdiff_t n = a->n;
   uint64_t v;

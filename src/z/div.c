@@ -372,8 +372,9 @@ static void q2_t(az_ptr q, az_srcptr n, u64 k) {
   top = np[qn - 1] >> s;
   qs = (ptrdiff_t) (qn - !top);
   q->n = n->n < 0 ? -qs : qs;
-  if (qn <= 2) {
-    if (qn == 2) qp[0] = s ? np[0] >> s | np[1] << (LB - s) : np[0];
+  if (qn <= 4) {
+    sz i;
+    Fi(qn - 1, qp[i] = s ? np[i] >> s | np[i + 1] << (LB - s) : np[i]);
     qp[qn - 1] = top;
   } else if (s) an_rshift(qp, np, qn, s);
   else an_copy(qp, np, qn);

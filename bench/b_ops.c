@@ -46,7 +46,15 @@ static void report(const char * op, long n, double ta, double tg) {
   geo_n++;
 }
 
-#define OP(name, arb, gmp) do { if (!only || !strcmp(only, name)) { \
+static int want(const char * name) {
+  size_t k;
+  if (!only) return 1;
+  k = strlen(only);
+  if (k && only[k - 1] == '*') return !strncmp(only, name, k - 1);
+  return !strcmp(only, name);
+}
+
+#define OP(name, arb, gmp) do { if (want(name)) { \
   double ta_ = 1e300, tg_ = 1e300;  long it_;  int rep_; \
   CALIB(it_, arb); \
   for (rep_ = 0; rep_ < 7; rep_++) { TIMEN(ta_, it_, arb);  TIMEN(tg_, it_, gmp); } \
@@ -63,7 +71,68 @@ volatile uint64_t sink;
 #define Fj(n, ...) for (j = 0; j < (n); j++) { __VA_ARGS__; }
 static az_t ra[ROTMAX], rb[ROTMAX];
 static mpz_t RA[ROTMAX], RB[ROTMAX];
+static aq_t qa[ROTMAX], qb[ROTMAX];
+static mpq_t QA[ROTMAX], QB[ROTMAX];
 static int ROT;
+
+static void to_mpq(mpq_ptr m, aq_srcptr a) {
+  to_mpz(mpq_numref(m), aq_numref(a));  to_mpz(mpq_denref(m), aq_denref(a));
+}
+
+static void rand_q(aq_ptr q, az_rand_t * g, long n, long d) {
+  az_urandomb(aq_numref(q), g, (size_t) n * 64);  az_setbit(aq_numref(q), (size_t) n * 64 - 1);
+  az_urandomb(aq_denref(q), g, (size_t) d * 64);  az_setbit(aq_denref(q), (size_t) d * 64 - 1);
+  aq_canonicalize(q);
+}
+
+static void bench_q(long n, az_rand_t * g) {
+  int j, rot = (int) (n >= 4096 ? 16 : n >= 256 ? 64 : n >= 16 ? 1024 : ROTMAX);
+  aq_t r, s;
+  mpq_t R, S;
+  char * str = malloc((size_t) n * 50 + 10);
+  aq_inits(r, s, NULL);  mpq_inits(R, S, NULL);
+  ROT = rot;
+  Fj(rot,
+    aq_init(qa[j]);  aq_init(qb[j]);  mpq_init(QA[j]);  mpq_init(QB[j]);
+    rand_q(qa[j], g, n, n);  rand_q(qb[j], g, n, n);
+    to_mpq(QA[j], qa[j]);  to_mpq(QB[j], qb[j]));
+#define QA_ qa[k_ % ROT]
+#define QB_ qb[k_ % ROT]
+#define GQA_ QA[k_ % ROT]
+#define GQB_ QB[k_ % ROT]
+  OP("q_add", aq_add(r, QA_, QB_), mpq_add(R, GQA_, GQB_));
+  OP("q_sub", aq_sub(r, QA_, QB_), mpq_sub(R, GQA_, GQB_));
+  OP("q_mul", aq_mul(r, QA_, QB_), mpq_mul(R, GQA_, GQB_));
+  OP("q_div", aq_div(r, QA_, QB_), mpq_div(R, GQA_, GQB_));
+  OP("q_sqr", aq_mul(r, QA_, QA_), mpq_mul(R, GQA_, GQA_));
+  OP("q_cmp", sink += (uint64_t) aq_cmp(QA_, QB_), sink += (uint64_t) mpq_cmp(GQA_, GQB_));
+  OP("q_equal", sink += (uint64_t) aq_equal(QA_, QB_), sink += (uint64_t) mpq_equal(GQA_, GQB_));
+  OP("q_cmp_z", sink += (uint64_t) aq_cmp_z(QA_, aq_numref(QB_)), sink += (uint64_t) mpq_cmp_z(GQA_, mpq_numref(GQB_)));
+  OP("q_cmp_u64", sink += (uint64_t) aq_cmp_u64(QA_, 12345, 678), sink += (uint64_t) mpq_cmp_ui(GQA_, 12345, 678));
+  OP("q_get_d", sink += aq_get_d(QA_) > 1, sink += mpq_get_d(GQA_) > 1);
+  OP("q_inv", aq_inv(r, QA_), mpq_inv(R, GQA_));
+  OP("q_add_z", aq_add_z(r, QA_, aq_numref(QB_)), (mpq_set_z(S, mpq_numref(GQB_)), mpq_add(R, GQA_, S)));
+  OP("q_mul_z", aq_mul_z(r, QA_, aq_numref(QB_)), (mpq_set_z(S, mpq_numref(GQB_)), mpq_mul(R, GQA_, S)));
+  OP("q_mul_2exp", aq_mul_2exp(r, QA_, 77), mpq_mul_2exp(R, GQA_, 77));
+  Fj(rot, az_set(aq_denref(qb[j]), aq_denref(qa[j]));  aq_canonicalize(qb[j]);  to_mpq(QB[j], qb[j]));
+  OP("q_add_eqd", aq_add(r, QA_, QB_), mpq_add(R, GQA_, GQB_));
+  Fj(rot, az_set_u64(aq_denref(qb[j]), 1);  to_mpq(QB[j], qb[j]));
+  OP("q_add_int", aq_add(r, QA_, QB_), mpq_add(R, GQA_, GQB_));
+  OP("q_mul_int", aq_mul(r, QA_, QB_), mpq_mul(R, GQA_, GQB_));
+  Fj(rot,
+    az_mul(aq_numref(qb[j]), aq_numref(qa[j]), aq_numref(qa[j]));
+    az_mul(aq_denref(qb[j]), aq_denref(qa[j]), aq_numref(qa[j]));
+    to_mpq(QB[j], qb[j]));
+  OP("q_canon", (aq_set(r, QB_), aq_canonicalize(r)), (mpq_set(R, GQB_), mpq_canonicalize(R)));
+  if (n <= 10000) {
+    OP("q_get_str", aq_get_str(str, 10, QA_), mpq_get_str(str, 10, GQA_));
+    aq_get_str(str, 10, qa[0]);
+    OP("q_set_str", aq_set_str(r, str, 10), (mpq_set_str(R, str, 10), mpq_canonicalize(R)));
+  }
+  Fj(rot, aq_clear(qa[j]);  aq_clear(qb[j]);  mpq_clear(QA[j]);  mpq_clear(QB[j]));
+  aq_clears(r, s, NULL);  mpq_clears(R, S, NULL);
+  free(str);
+}
 
 int main(int argc, char ** argv) {
   static const long ns[] = { 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 100, 200, 500,
@@ -230,6 +299,7 @@ int main(int argc, char ** argv) {
         az_clear(x2);  mpz_clear(X2);
       }
     }
+    if (n <= 30000) bench_q(n, &g);
     az_clears(a, b, c, d, e, r, q, s, NULL);
     mpz_clears(A, B, C, D, E, R, Q, S, NULL);
     free(str);

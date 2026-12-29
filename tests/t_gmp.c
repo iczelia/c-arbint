@@ -64,6 +64,184 @@ static void show(const char * what, az_srcptr a, mpz_srcptr m) {
 static az_rand_t g;
 static size_t big;
 
+static void to_mpq(mpq_ptr m, aq_srcptr a) {
+  to_mpz(mpq_numref(m), aq_numref(a));  to_mpz(mpq_denref(m), aq_denref(a));
+}
+
+static int sameq(aq_srcptr a, mpq_srcptr m) {
+  return same(aq_numref(a), mpq_numref(m)) && same(aq_denref(a), mpq_denref(m));
+}
+
+static void showq(aq_srcptr a, mpq_srcptr m) {
+  show("num", aq_numref(a), mpq_numref(m));
+  show("den", aq_denref(a), mpq_denref(m));
+}
+
+#define SAMEQ(a, m, ...) do { t_count++;  if (!sameq((a), (m))) { t_fail++; \
+  if (t_fail < 2000) { fprintf(stderr, "%s:%d: mismatch: ", __FILE__, __LINE__); \
+  fprintf(stderr, __VA_ARGS__);  fputc('\n', stderr); \
+  if (t_fail < 20) showq((a), (m)); } } } while (0)
+
+static int sgn(int c) { return (c > 0) - (c < 0); }
+
+static void rand_q(aq_ptr q, az_ptr f, size_t nl, size_t dl) {
+  uint64_t x = az_rand_u64(&g);
+  t_rand(aq_numref(q), &g, nl, 1);
+  if (x % 7 == 0) az_set_u64(aq_denref(q), 1);
+  else {
+    do t_rand(aq_denref(q), &g, dl, 0); while (!az_sgn(aq_denref(q)));
+  }
+  if ((x >> 8) % 3 == 0) {
+    t_rand(f, &g, 1 + (x >> 16) % 4, 0);
+    if (az_sgn(f)) { az_mul(aq_numref(q), aq_numref(q), f);  az_mul(aq_denref(q), aq_denref(q), f); }
+  }
+  aq_canonicalize(q);
+}
+
+static void test_q(uint64_t iters) {
+  aq_t a, b, c, x;
+  az_t f, z;
+  mpq_t A, B, C, X;
+  mpz_t Z, F;
+  uint64_t it;
+  aq_inits(a, b, c, x, NULL);  az_inits(f, z, NULL);
+  mpq_inits(A, B, C, X, NULL);  mpz_inits(Z, F, NULL);
+  for (it = 0; it < iters; it++) {
+    uint64_t u = az_rand_u64(&g), v = az_rand_u64(&g);
+    size_t m = (u & 3) == 0 ? 1 : (u & 3) == 1 ? 1 + v % 4 : (u & 3) == 2 ? t_size(&g, big / 4) : 1 + v % 12;
+    size_t an = 1 + az_rand_u64(&g) % m, ad = 1 + az_rand_u64(&g) % m;
+    size_t bn = 1 + az_rand_u64(&g) % m, bd = 1 + az_rand_u64(&g) % m;
+    int k = (int) (v % 9);
+    rand_q(a, f, an, ad);  rand_q(b, f, bn, bd);
+    if (k == 1) { az_set(aq_denref(b), aq_denref(a));  aq_canonicalize(b); }
+    if (k == 2) { az_mul(aq_denref(b), aq_denref(b), aq_denref(a));  aq_canonicalize(b); }
+    if (k == 3) { az_set(aq_numref(b), aq_numref(a));  az_add_u64(aq_denref(b), aq_denref(a), v >> 60);  aq_canonicalize(b); }
+    if (k == 4) aq_set(b, a);
+    if (k == 5) aq_neg(b, a);
+    to_mpq(A, a);  to_mpq(B, b);
+    CHECK(mpz_cmp_ui(mpq_denref(A), 0) > 0);
+    mpq_set(C, A);  mpq_canonicalize(C);  CHECK(mpq_equal(A, C));
+    aq_add(x, a, b);  mpq_add(X, A, B);  SAMEQ(x, X, "q add %zu/%zu %zu/%zu k%d", an, ad, bn, bd, k);
+    aq_sub(x, a, b);  mpq_sub(X, A, B);  SAMEQ(x, X, "q sub %zu/%zu %zu/%zu k%d", an, ad, bn, bd, k);
+    aq_mul(x, a, b);  mpq_mul(X, A, B);  SAMEQ(x, X, "q mul %zu/%zu %zu/%zu k%d", an, ad, bn, bd, k);
+    aq_set(c, a);  aq_add(c, c, b);  mpq_add(X, A, B);  SAMEQ(c, X, "q add alias a");
+    aq_set(c, b);  aq_sub(c, a, c);  mpq_sub(X, A, B);  SAMEQ(c, X, "q sub alias b");
+    aq_set(c, a);  aq_mul(c, b, c);  mpq_mul(X, A, B);  SAMEQ(c, X, "q mul alias b");
+    aq_set(c, a);  aq_add(c, c, c);  mpq_add(X, A, A);  SAMEQ(c, X, "q add self");
+    aq_set(c, a);  aq_sub(c, c, c);  CHECK(aq_sgn(c) == 0 && az_cmp_u64(aq_denref(c), 1) == 0);
+    aq_set(c, a);  aq_mul(c, c, c);  mpq_mul(X, A, A);  SAMEQ(c, X, "q mul self");
+    aq_sqr(x, b);  mpq_mul(X, B, B);  SAMEQ(x, X, "q sqr");
+    if (aq_sgn(b)) {
+      aq_div(x, a, b);  mpq_div(X, A, B);  SAMEQ(x, X, "q div %zu/%zu %zu/%zu k%d", an, ad, bn, bd, k);
+      aq_set(c, b);  aq_div(c, a, c);  SAMEQ(c, X, "q div alias b");
+      aq_set(c, a);  aq_div(c, c, b);  SAMEQ(c, X, "q div alias a");
+      aq_inv(x, b);  mpq_inv(X, B);  SAMEQ(x, X, "q inv");
+      aq_set(c, b);  aq_inv(c, c);  SAMEQ(c, X, "q inv alias");
+      az_set(z, aq_numref(b));  aq_div_z(x, a, z);  mpq_set_z(C, mpq_numref(B));  mpq_div(X, A, C);
+      SAMEQ(x, X, "q div_z");
+    }
+    aq_neg(x, a);  mpq_neg(X, A);  SAMEQ(x, X, "q neg");
+    aq_abs(x, a);  mpq_abs(X, A);  SAMEQ(x, X, "q abs");
+    CHECK_MSG(aq_cmp(a, b) == sgn(mpq_cmp(A, B)), "q cmp %zu/%zu %zu/%zu k%d", an, ad, bn, bd, k);
+    CHECK(aq_cmp(b, a) == sgn(mpq_cmp(B, A)));
+    { mpq_t P, Q2;
+      mpq_inits(P, Q2, NULL);
+      mpq_abs(P, A);  mpq_abs(Q2, B);
+      CHECK_MSG(aq_cmpabs(a, b) == sgn(mpq_cmp(P, Q2)), "q cmpabs");
+      mpq_clears(P, Q2, NULL);
+    }
+    CHECK(aq_equal(a, b) == mpq_equal(A, B));
+    t_rand(z, &g, 1 + v % (m + 1), 1);  to_mpz(Z, z);
+    if (k == 6) { az_fdiv_q(z, aq_numref(a), aq_denref(a));  to_mpz(Z, z); }
+    CHECK_MSG(aq_cmp_z(a, z) == sgn(mpq_cmp_z(A, Z)), "q cmp_z");
+    aq_add_z(x, a, z);  mpq_set_z(C, Z);  mpq_add(X, A, C);  SAMEQ(x, X, "q add_z");
+    aq_sub_z(x, a, z);  mpq_sub(X, A, C);  SAMEQ(x, X, "q sub_z");
+    aq_mul_z(x, a, z);  mpq_mul(X, A, C);  SAMEQ(x, X, "q mul_z");
+    aq_set(c, a);  aq_add_z(c, c, aq_numref(c));  mpq_set_z(C, mpq_numref(A));  mpq_add(X, A, C);
+    SAMEQ(c, X, "q add_z alias");
+    aq_mul_i64(x, a, (int64_t) u >> (v % 64));  mpq_set_si(C, (long) ((int64_t) u >> (v % 64)), 1);  mpq_mul(X, A, C);
+    SAMEQ(x, X, "q mul_i64");
+    { unsigned long n = (unsigned long) (u >> (v % 64)), d = (unsigned long) (v >> (u % 64)) | 1;
+      long sn = (long) u >> (v % 64);
+      CHECK_MSG(aq_cmp_u64(a, n, d) == sgn(mpq_cmp_ui(A, n, d)), "q cmp_u64");
+      CHECK_MSG(aq_cmp_i64(a, sn, d) == sgn(mpq_cmp_si(A, sn, d)), "q cmp_i64");
+      aq_set_u64(x, n, d);  mpq_set_ui(X, n, d);  mpq_canonicalize(X);  SAMEQ(x, X, "q set_u64");
+      aq_set_i64(x, sn, d);  mpq_set_si(X, sn, d);  mpq_canonicalize(X);  SAMEQ(x, X, "q set_i64");
+    }
+    aq_mul_2exp(x, a, v % 200);  mpq_mul_2exp(X, A, v % 200);  SAMEQ(x, X, "q mul_2exp");
+    aq_div_2exp(x, a, v % 200);  mpq_div_2exp(X, A, v % 200);  SAMEQ(x, X, "q div_2exp");
+    aq_set(c, a);  aq_div_2exp(c, c, v % 200);  SAMEQ(c, X, "q div_2exp alias");
+    { double d = aq_get_d(a), e = mpq_get_d(A);
+      CHECK_MSG(d == e, "q get_d %zu/%zu %.17g %.17g", an, ad, d, e);
+      if (isfinite(e)) { aq_set_d(x, e);  mpq_set_d(X, e);  SAMEQ(x, X, "q set_d"); }
+      e = ldexp((double) ((int64_t) u >> 11), (int) (v % 2000) - 1100);
+      aq_set_d(x, e);  mpq_set_d(X, e);  SAMEQ(x, X, "q set_d small/large");
+      CHECK_MSG(aq_get_d(x) == e, "q get_d roundtrip %.17g", e);
+    }
+    aq_floor(z, a);  mpz_fdiv_q(Z, mpq_numref(A), mpq_denref(A));  SAME(z, Z, "q floor");
+    aq_ceil(z, a);  mpz_cdiv_q(Z, mpq_numref(A), mpq_denref(A));  SAME(z, Z, "q ceil");
+    aq_trunc(z, a);  mpz_tdiv_q(Z, mpq_numref(A), mpq_denref(A));  SAME(z, Z, "q trunc");
+    if (m < 40) {
+      int base = 2 + (int) (v % 61);
+      char * s = aq_get_str(NULL, base, a), * t = mpq_get_str(NULL, base, A);
+      CHECK_MSG(!strcmp(s, t), "q get_str base %d", base);
+      CHECK(aq_set_str(x, t, base) == 0 && aq_equal(x, a));
+      free(s);  free(t);
+    }
+    if (m < 8) {
+      int e = (int) (v % 7) - 3;
+      if (e >= 0 || aq_sgn(a)) {
+        aq_pow_i64(x, a, e);
+        mpq_set_ui(X, 1, 1);
+        { int i;
+          for (i = 0; i < (e < 0 ? -e : e); i++) mpq_mul(X, X, A);
+          if (e < 0) mpq_inv(X, X);
+        }
+        SAMEQ(x, X, "q pow %d", e);
+      }
+    }
+    aq_set(c, b);  aq_addmul(c, a, b);  mpq_mul(X, A, B);  mpq_add(X, B, X);  SAMEQ(c, X, "q addmul");
+    aq_set(c, b);  aq_submul(c, a, b);  mpq_mul(X, A, B);  mpq_sub(X, B, X);  SAMEQ(c, X, "q submul");
+    az_mul(z, aq_numref(a), f);  az_mul(f, aq_denref(a), f);
+    if (az_sgn(f)) {
+      if (v & 1) az_neg(f, f);
+      to_mpz(mpq_numref(X), z);  to_mpz(mpq_denref(X), f);  mpq_canonicalize(X);
+      aq_set_zz(x, z, f);  SAMEQ(x, X, "q set_zz");
+    }
+  }
+  { unsigned i, j;
+    for (i = 1; i <= 128; i++)
+      for (j = 1; j <= 128; j++) {
+        az_set_u64(z, 1);  az_mul_2exp(z, z, i);  az_sub_u64(z, z, i % 3);
+        az_set_u64(f, 1);  az_mul_2exp(f, f, j - 1);  az_add_u64(f, f, j % 5 ? 1 : 0);
+        aq_set_zz(x, z, f);  to_mpq(X, x);
+        CHECK_MSG(aq_get_d(x) == mpq_get_d(X), "q get_d %u/%u bits", i, j);
+      }
+  }
+  { static const uint64_t m[] = {
+      3, 5, (UINT64_C(1) << 53) - 1, (UINT64_C(1) << 53) + 1,
+      (UINT64_C(1) << 54) - 1, UINT64_C(0x1fffffffffffff) * 3
+    };
+    unsigned i, j, t;
+    for (i = 0; i < sizeof m / sizeof *m; i++)
+      for (j = 100; j <= 700; j += 150)
+        for (t = 0; t < 4; t++) {
+          az_set_u64(f, 1);  az_mul_2exp(f, f, j);  az_add_u64(f, f, 2 * t + 1);
+          az_mul_u64(z, f, m[i]);
+          if (t & 1) az_add_u64(z, z, 1);  else az_sub_u64(z, z, 1);
+          if (t & 2) az_mul_2exp(z, z, j / 3);
+          aq_set_zz(x, z, f);  to_mpq(X, x);
+          CHECK_MSG(aq_get_d(x) == mpq_get_d(X), "q get_d near %u", i);
+          aq_inv(x, x);  to_mpq(X, x);
+          CHECK_MSG(aq_get_d(x) == mpq_get_d(X), "q get_d near inv %u", i);
+        }
+  }
+  CHECK(aq_set_str(x, "12/0", 10) == -1);
+  CHECK(aq_set_str(x, "-12/-18", 10) == 0 && aq_cmp_i64(x, 2, 3) == 0);
+  aq_clears(a, b, c, x, NULL);  az_clears(f, z, NULL);
+  mpq_clears(A, B, C, X, NULL);  mpz_clears(Z, F, NULL);
+}
+
 int main(void) {
   uint64_t seed = t_env("ARB_SEED", 1), iters = t_env("ARB_ITERS", 3000), it;
   az_t a, b, c, d, q, r, x, y;
@@ -468,5 +646,6 @@ int main(void) {
   }
   az_clears(a, b, c, d, q, r, x, y, NULL);
   mpz_clears(A, B, C, D, Q, R, X, Y, U, T, NULL);
+  test_q(iters * 4);
   return t_finish("t_gmp");
 }

@@ -30,9 +30,10 @@ ARB_N = src/n/basic.c src/n/x64.c src/n/mul.c src/n/fft.c src/n/ssa.c src/n/div.
   src/n/sqrt.c src/n/str.c src/n/pow.c
 ARB_Z = src/z/life.c src/z/set.c src/z/arith.c src/z/div.c src/z/bits.c src/z/pow.c \
   src/z/nt.c src/z/comb.c src/z/rand.c src/z/io.c
-ARB_SOURCES = $(ARB_SYS) $(ARB_N) $(ARB_Z)
+ARB_Q = src/q/set.c src/q/arith.c src/q/cmp.c src/q/cf.c
+ARB_SOURCES = $(ARB_SYS) $(ARB_N) $(ARB_Z) $(ARB_Q)
 
-noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h src/n/n.h src/z/z.h \
+noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h src/n/n.h src/z/z.h src/q/q.h \
   src/n/fftc.h src/cc/cc.h src/cc/x86.h src/n/x64-mul.inc src/n/x64-sqr.inc src/n/x64-redc.inc src/n/x64-bdiv.inc
 
 ##  Kernels for instruction sets beyond the baseline, in libraries so that each has its own flags.

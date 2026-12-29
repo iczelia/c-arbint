@@ -15,6 +15,9 @@ v0.1 (unreleased)
 - Add tests and benchmarks against GNU MP (--with-gmp, make bench).
 - Add make check-kernels.
 - az_t is 16 bytes, as mpz_t: sizes are 32-bit, at most 2^31 - 1 limbs.
+- Add rationals (aq_t), with the mpq functions of GNU MP, rational
+  reconstruction, continued fractions, simplest rationals between two bounds,
+  Farey neighbours and enumeration in Calkin-Wilf and height order.
 
 v0.0.4 (13-02-2026)
 - String conversion in bases 2 to 62.

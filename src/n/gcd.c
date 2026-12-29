@@ -48,6 +48,86 @@ limb an_gcd_11(limb u, limb v) {
 #endif
 }
 
+void an_gcd_11x2(lp g, limb a, limb b, limb c, limb d) {
+#if ARB_X64 && ARB_GNU
+  limb e, f, t, s;
+  __asm__(
+    "1:\n\t"
+    "mov %[a], %[e]\n\t"
+    "sub %[b], %[e]\n\t"
+    "jz 2f\n\t"
+    "mov %[c], %[f]\n\t"
+    "sub %[d], %[f]\n\t"
+    "jz 2f\n\t"
+    "tzcnt %[e], %%rcx\n\t"
+    "mov %[b], %[t]\n\t"
+    "sub %[a], %[t]\n\t"
+    "cmovc %[e], %[t]\n\t"
+    "cmovc %[b], %[a]\n\t"
+    "shr %%cl, %[t]\n\t"
+    "mov %[t], %[b]\n\t"
+    "tzcnt %[f], %%rcx\n\t"
+    "mov %[d], %[s]\n\t"
+    "sub %[c], %[s]\n\t"
+    "cmovc %[f], %[s]\n\t"
+    "cmovc %[d], %[c]\n\t"
+    "shr %%cl, %[s]\n\t"
+    "mov %[s], %[d]\n\t"
+    "jmp 1b\n"
+    "2:\n"
+    : [a] "+r" (a), [b] "+r" (b), [c] "+r" (c), [d] "+r" (d),
+      [e] "=&r" (e), [f] "=&r" (f), [t] "=&r" (t), [s] "=&r" (s)
+    :
+    : "rcx", "cc");
+#endif
+  g[0] = an_gcd_11(a, b);  g[1] = an_gcd_11(c, d);
+}
+
+#if ARB_X64 && ARB_GNU
+#define G22STEP(u0, u1, v0, v1) \
+  "mov %[" v0 "], %[t0]\n\t" \
+  "sub %[" u0 "], %[t0]\n\t" \
+  "jz 3f\n\t" \
+  "mov %[" v1 "], %[t1]\n\t" \
+  "sbb %[" u1 "], %[t1]\n\t" \
+  "tzcnt %[t0], %%rcx\n\t" \
+  "mov %[" u0 "], %[s0]\n\t" \
+  "mov %[" u1 "], %[s1]\n\t" \
+  "sub %[" v0 "], %[" u0 "]\n\t" \
+  "sbb %[" v1 "], %[" u1 "]\n\t" \
+  "cmovc %[t0], %[" u0 "]\n\t" \
+  "cmovc %[t1], %[" u1 "]\n\t" \
+  "cmovc %[s0], %[" v0 "]\n\t" \
+  "cmovc %[s1], %[" v1 "]\n\t" \
+  "shrd %%cl, %[" u1 "], %[" u0 "]\n\t" \
+  "shr %%cl, %[" u1 "]\n\t"
+#endif
+
+void an_gcd_22x2(lp g, const limb * x) {
+  limb a0 = x[0], a1 = x[1], b0 = x[2], b1 = x[3];
+  limb c0 = x[4], c1 = x[5], d0 = x[6], d1 = x[7];
+#if ARB_X64 && ARB_GNU
+  limb t0, t1, s0, s1;
+  __asm__(
+    "1:\n\t"
+    G22STEP("a0", "a1", "b0", "b1")
+    G22STEP("c0", "c1", "d0", "d1")
+    "mov %[b1], %[t1]\n\t"
+    "or %[a1], %[t1]\n\t"
+    "jz 3f\n\t"
+    "mov %[d1], %[t1]\n\t"
+    "or %[c1], %[t1]\n\t"
+    "jnz 1b\n"
+    "3:\n"
+    : [a0] "+r" (a0), [a1] "+r" (a1), [b0] "+r" (b0), [b1] "+r" (b1),
+      [c0] "+r" (c0), [c1] "+r" (c1), [d0] "+r" (d0), [d1] "+r" (d1),
+      [t0] "=&r" (t0), [t1] "=&r" (t1), [s0] "=&r" (s0), [s1] "=&r" (s1)
+    :
+    : "rcx", "cc");
+#endif
+  an_gcd_22(g, a1, a0, b1, b0);  an_gcd_22(g + 2, c1, c0, d1, d0);
+}
+
 void an_gcd_22(lp g, limb u1, limb u0, limb v1, limb v0) {
   limb t0, t1;
 #if ARB_X64 && ARB_GNU
@@ -190,11 +270,24 @@ static INLINE int quot2(limb * qp, limb * n1, limb * n0, limb d1, limb d0) {
 }
 #endif
 
+typedef struct { lp p[2];  sz n[2]; } qsum;
+
+static void qs_add(qsum * s, int col, clp q, sz qn) {
+  lp p = s->p[col];
+  sz n = s->n[col];
+  limb c;
+  if (qn > n) { an_zero(p + n, qn - n);  n = qn; }
+  c = an_add(p, p, n, q, qn);
+  if (c) p[n++] = c;
+  s->n[col] = n;
+}
+
 static INLINE int hgcd2_any(limb ah, limb al, limb bh, limb bl, mat1 * M,
-                            unsigned * js) {
-  limb u00, u01, u10, u11, q, r1, r0;
+                            unsigned * js, qsum * qs) {
+  limb u00, u01, u10, u11, q, r1, r0, qa[2] = { 0, 0 };
   unsigned j = js ? *js : 0;
-#define JU(col, q) do { if (js) j = jac_upd(j, (col), (q)); } while (0)
+#define JU(col, q) \
+  do { if (js) j = jac_upd(j, (col), (q));  if (qs) qa[col] += (q); } while (0)
   if (ah < 2 || bh < 2) return 0;
   if (ah > bh || (ah == bh && al > bl)) {
     SUB2(ah, al, ah, al, bh, bl);
@@ -303,17 +396,24 @@ static INLINE int hgcd2_any(limb ah, limb al, limb bh, limb bl, mat1 * M,
 done:
   M->u00 = u00;  M->u01 = u01;  M->u10 = u10;  M->u11 = u11;
   if (js) *js = j;
+  if (qs && qa[0]) qs_add(qs, 0, qa, 1);
+  if (qs && qa[1]) qs_add(qs, 1, qa + 1, 1);
   return 1;
 #undef JU
 }
 
 static int hgcd2(limb ah, limb al, limb bh, limb bl, mat1 * M) {
-  return hgcd2_any(ah, al, bh, bl, M, NULL);
+  return hgcd2_any(ah, al, bh, bl, M, NULL, NULL);
 }
 
 static int hgcd2_jac(limb ah, limb al, limb bh, limb bl, mat1 * M,
                      unsigned * js) {
-  return hgcd2_any(ah, al, bh, bl, M, js);
+  return hgcd2_any(ah, al, bh, bl, M, js, NULL);
+}
+
+static int hgcd2_sum(limb ah, limb al, limb bh, limb bl, mat1 * M,
+                     qsum * qs) {
+  return hgcd2_any(ah, al, bh, bl, M, NULL, qs);
 }
 
 static void tops(clp a, clp b, sz n, limb * ah, limb * al, limb * bh,
@@ -507,15 +607,17 @@ static sz hmat_adjust(const hmat * M, sz n, lp a, lp b, sz p) {
   return n;
 }
 
-typedef struct { hmat * M;  lp g;  sz gn;  unsigned * js; } subdiv_ctx;
+typedef struct {
+  hmat * M;  lp g;  sz gn;  unsigned * js;  qsum * qs;
+} subdiv_ctx;
 
 static void subdiv_report(subdiv_ctx * c, clp g, sz gn, clp q, sz qn, int d) {
   if (g) { an_copy(c->g, g, gn);  c->gn = gn;  return; }
   if (c->js) *c->js = jac_upd(*c->js, d, q[0]);
-  if (c->M) {
-    qn = an_norm(q, qn);
-    if (qn) hmat_update_q(c->M, q, qn, d);
-  }
+  qn = an_norm(q, qn);
+  if (!qn) return;
+  if (c->M) hmat_update_q(c->M, q, qn, d);
+  if (c->qs) qs_add(c->qs, d, q, qn);
 }
 
 static sz subdiv_step(lp a, lp b, sz n, sz s, subdiv_ctx * c) {
@@ -566,7 +668,8 @@ static sz subdiv_step(lp a, lp b, sz n, sz s, subdiv_ctx * c) {
   return an;
 }
 
-static sz hgcd_step(sz n, lp a, lp b, sz s, hmat * M, unsigned * js) {
+static sz hgcd_step(sz n, lp a, lp b, sz s, hmat * M, unsigned * js,
+                    qsum * qs) {
   limb ah, al, bh, bl, mask = a[n - 1] | b[n - 1];
   mat1 M1;
   subdiv_ctx c;
@@ -574,27 +677,28 @@ static sz hgcd_step(sz n, lp a, lp b, sz s, hmat * M, unsigned * js) {
     if (mask < 4) goto subtract;
     ah = a[n - 1];  al = a[n - 2];  bh = b[n - 1];  bl = b[n - 2];
   } else tops(a, b, n, &ah, &al, &bh, &bl);
-  if (js ? hgcd2_jac(ah, al, bh, bl, &M1, js) : hgcd2(ah, al, bh, bl, &M1)) {
+  if (js ? hgcd2_jac(ah, al, bh, bl, &M1, js)
+      : qs ? hgcd2_sum(ah, al, bh, bl, &M1, qs) : hgcd2(ah, al, bh, bl, &M1)) {
     hmat_mul_1(M, &M1);
     return mat_inv_apply(&M1, a, a, b, n);
   }
 subtract:
-  c.M = M;  c.g = NULL;  c.gn = 0;  c.js = js;
+  c.M = M;  c.g = NULL;  c.gn = 0;  c.js = js;  c.qs = qs;
   return subdiv_step(a, b, n, s, &c);
 }
 
 #define HGCD_THRESHOLD 60
 
-static sz hgcd(lp a, lp b, sz n, hmat * M, unsigned * js) {
+static sz hgcd(lp a, lp b, sz n, hmat * M, unsigned * js, qsum * qs) {
   sz s = n / 2 + 1, nn;
   int ok = 0;
   if (n <= s) return 0;
   if (n >= HGCD_THRESHOLD) {
     sz n2 = (3 * n) / 4 + 1, p = n / 2;
-    nn = hgcd(a + p, b + p, n - p, M, js);
+    nn = hgcd(a + p, b + p, n - p, M, js, qs);
     if (nn) { n = hmat_adjust(M, p + nn, a, b, p);  ok = 1; }
     while (n > n2) {
-      nn = hgcd_step(n, a, b, s, M, js);
+      nn = hgcd_step(n, a, b, s, M, js, qs);
       if (!nn) return ok ? n : 0;
       n = nn;  ok = 1;
     }
@@ -604,7 +708,7 @@ static sz hgcd(lp a, lp b, sz n, hmat * M, unsigned * js) {
       p = 2 * s - n + 1;
       TMP_MARK;
       hmat_init(&M1, n - p);
-      nn = hgcd(a + p, b + p, n - p, &M1, js);
+      nn = hgcd(a + p, b + p, n - p, &M1, js, qs);
       if (nn) {
         n = hmat_adjust(&M1, p + nn, a, b, p);
         hmat_mul(M, &M1);
@@ -614,7 +718,7 @@ static sz hgcd(lp a, lp b, sz n, hmat * M, unsigned * js) {
     }
   }
   for (;;) {
-    nn = hgcd_step(n, a, b, s, M, js);
+    nn = hgcd_step(n, a, b, s, M, js, qs);
     if (!nn) return ok ? n : 0;
     n = nn;  ok = 1;
   }
@@ -626,11 +730,11 @@ static sz gcd_dc_step(lp g, sz * gn, lp a, lp b, sz n, unsigned * js) {
   TMP_DECL;
   TMP_MARK;
   hmat_init(&M, n - p);
-  nn = hgcd(a + p, b + p, n - p, &M, js);
+  nn = hgcd(a + p, b + p, n - p, &M, js, NULL);
   if (nn) n = hmat_adjust(&M, p + nn, a, b, p);
   else {
     subdiv_ctx c;
-    c.M = NULL;  c.g = g;  c.gn = 0;  c.js = js;
+    c.M = NULL;  c.g = g;  c.gn = 0;  c.js = js;  c.qs = NULL;
     n = subdiv_step(a, b, n, 0, &c);
     if (!n) *gn = c.gn;
   }
@@ -874,15 +978,16 @@ static sz cof_update(lp sa, lp sb, sz cn, const hmat * M) {
   return rn ? rn : 1;
 }
 
-static int gcdext_dc_step(lp a, sz * an, lp b, sz * bn, lp sa, lp sb, sz * cn) {
-  sz n = *an, p = n / 3, nn;
+static int hgcd_cof(lp a, sz * an, lp b, sz * bn, lp sa, lp sb, sz * cn,
+                    sz p) {
+  sz n = *an, nn;
   hmat M;
   int ok = 0;
   TMP_DECL;
   if (*bn < n) an_zero(b + *bn, n - *bn);
   TMP_MARK;
   hmat_init(&M, n - p);
-  nn = hgcd(a + p, b + p, n - p, &M, NULL);
+  nn = hgcd(a + p, b + p, n - p, &M, NULL, NULL);
   if (nn) {
     n = hmat_adjust(&M, p + nn, a, b, p);
     *cn = cof_update(sa, sb, *cn, &M);
@@ -891,6 +996,211 @@ static int gcdext_dc_step(lp a, sz * an, lp b, sz * bn, lp sa, lp sb, sz * cn) {
   }
   TMP_FREE;
   return ok;
+}
+
+static int gcdext_dc_step(lp a, sz * an, lp b, sz * bn, lp sa, lp sb, sz * cn) {
+  return hgcd_cof(a, an, b, bn, sa, sb, cn, *an / 3);
+}
+
+sz an_lehmer_cof(lp a, lp b, sz n, lp sa, lp sb, sz * cn) {
+  limb ah, al, bh, bl, u[4];
+  mat1 M;
+  tops(a, b, n, &ah, &al, &bh, &bl);
+  if (!hgcd2(ah, al, bh, bl, &M)) return 0;
+  n = mat_inv_apply(&M, a, a, b, n);
+  u[0] = M.u00;  u[1] = M.u01;  u[2] = M.u10;  u[3] = M.u11;
+  an_k.mat22a(sa, sa, sb, *cn, u);
+  *cn += (sa[*cn] | sb[*cn]) != 0;
+  return n;
+}
+
+sz an_hgcd_cof(lp a, lp b, sz n, sz p, lp sa, lp sb, sz * cn) {
+  sz bn = an_norm(b, n);
+  return hgcd_cof(a, &n, b, &bn, sa, sb, cn, p) ? n : 0;
+}
+
+static void mulx(lp r, clp m, sz mn, clp x, sz n) {
+  if (mn >= n) an_mul(r, m, mn, x, n);
+  else an_mul(r, x, n, m, mn);
+}
+
+static sz cone_apply(clp m00, clp m01, clp m10, clp m11, sz mn, lp c, lp d,
+                     sz n) {
+  sz rn = n + mn;
+  lp t0, t1, t2, t3;
+  int ok = 0;
+  TMP_DECL;
+  TMP_MARK;
+  t0 = TMP_LIMBS(4 * rn);  t1 = t0 + rn;  t2 = t1 + rn;  t3 = t2 + rn;
+  mulx(t0, m11, mn, c, n);  mulx(t1, m01, mn, d, n);
+  if (an_cmp(t0, t1, rn) > 0) {
+    mulx(t2, m00, mn, d, n);  mulx(t3, m10, mn, c, n);
+    if (an_cmp(t2, t3, rn) > 0) {
+      an_sub_n(c, t0, t1, n);  an_sub_n(d, t2, t3, n);
+      ok = 1;
+    }
+  }
+  TMP_FREE;
+  if (!ok) return 0;
+  while (!(c[n - 1] | d[n - 1])) n--;
+  return n;
+}
+
+static sz cone_hmat(const hmat * M, lp c, lp d, sz n) {
+  return cone_apply(M->p[0][0], M->p[0][1], M->p[1][0], M->p[1][1], M->n,
+                    c, d, n);
+}
+
+static int cf_quot(lp q, sz * qn, lp r, clp a, sz an, clp b, sz bn) {
+  an_tdiv_qr(q, r, a, an, b, bn);
+  *qn = an_norm(q, an - bn + 1);
+  return an_norm(r, bn) != 0;
+}
+
+static int common_step(lp a, lp b, sz * xn, lp c, lp d, sz * yn, hmat * P) {
+  sz an = an_norm(a, *xn), bn = an_norm(b, *xn), cn = an_norm(c, *yn),
+     dn = an_norm(d, *yn), q1n, q2n, n;
+  int kx = an == bn ? an_cmp(a, b, an) : an > bn ? 1 : -1,
+      ky = cn == dn ? an_cmp(c, d, cn) : cn > dn ? 1 : -1, ok = 0;
+  lp q1, q2, r1, r2;
+  TMP_DECL;
+  if (kx != ky || !kx) return 0;
+  if (kx < 0) {
+    SWAP(lp, a, b);  SWAP(sz, an, bn);  SWAP(lp, c, d);  SWAP(sz, cn, dn);
+  }
+  if (an - bn != cn - dn && an - bn + 1 != cn - dn && an - bn != cn - dn + 1)
+    return 0;
+  TMP_MARK;
+  q1 = TMP_LIMBS(2 * (an + cn + 2));  q2 = q1 + an + 1;  r1 = q2 + cn + 1;
+  r2 = r1 + an + 1;
+  if (cf_quot(q1, &q1n, r1, a, an, b, bn) &&
+      cf_quot(q2, &q2n, r2, c, cn, d, dn) && q1n == q2n &&
+      !an_cmp(q1, q2, q1n)) {
+    an_zero(a, an);  an_copy(a, r1, bn);
+    an_zero(c, cn);  an_copy(c, r2, dn);
+    hmat_update_q(P, q1, q1n, kx > 0);
+    ok = 1;
+  }
+  TMP_FREE;
+  if (!ok) return 0;
+  if (kx < 0) { SWAP(lp, a, b);  SWAP(lp, c, d); }
+  n = *xn;  while (n > 1 && !(a[n - 1] | b[n - 1])) n--;
+  *xn = n;
+  n = *yn;  while (n > 1 && !(c[n - 1] | d[n - 1])) n--;
+  *yn = n;
+  return 1;
+}
+
+static int cf_hgcd(lp a, lp b, sz * xn, lp c, lp d, sz * yn, sz mm,
+                   hmat * P) {
+  sz p = *xn - mm, nn;
+  hmat M1;
+  lp sv;
+  int ok = 0;
+  TMP_DECL;
+  TMP_MARK;
+  sv = TMP_LIMBS(2 * (mm + 1));
+  an_copy(sv, a + p, mm + 1);  an_copy(sv + mm + 1, b + p, mm + 1);
+  hmat_init(&M1, mm);
+  nn = hgcd(a + p, b + p, mm, &M1, NULL, NULL);
+  if (nn) {
+    sz y2 = cone_hmat(&M1, c, d, *yn);
+    if (y2) {
+      *yn = y2;
+      *xn = p ? hmat_adjust(&M1, p + nn, a, b, p) : nn;
+      hmat_mul(P, &M1);
+      ok = 1;
+    } else {
+      an_copy(a + p, sv, mm + 1);  an_copy(b + p, sv + mm + 1, mm + 1);
+    }
+  }
+  TMP_FREE;
+  return ok;
+}
+
+#define CF_HGCD 12
+#define CF_MARGIN 160
+
+static sz nbits2(clp a, clp b, sz n) {
+  return n * LB - arb_clz(a[n - 1] | b[n - 1]);
+}
+
+void an_cf_common(lp a, lp b, sz * xnp, lp c, lp d, sz * ynp, lp * m,
+                  sz * mn) {
+  sz xn = *xnp, yn = *ynp, dbits, k, i;
+  hmat P;
+  lp t;
+  TMP_DECL;
+  TMP_MARK;
+  P.p[0][0] = m[0];  P.p[0][1] = m[1];  P.p[1][0] = m[2];  P.p[1][1] = m[3];
+  P.n = 1;  P.alloc = 0;
+  k = xn + yn;
+  Fi(4, an_zero(m[i], k + 2));
+  m[0][0] = m[3][0] = 1;
+  t = TMP_LIMBS(2 * k + 2);
+  mulx(t, a, xn, d, yn);  mulx(t + k, b, xn, c, yn);
+  if (an_cmp(t, t + k, k) >= 0) an_sub_n(t, t, t + k, k);
+  else an_sub_n(t, t + k, t, k);
+  k = an_norm(t, k);
+  if (!k) { TMP_FREE;  *mn = 1;  return; }
+  dbits = k * LB - arb_clz(t[k - 1]);
+  for (;;) {
+    sd e = (sd) nbits2(a, b, xn) + (sd) nbits2(c, d, yn) - (sd) dbits;
+    sz mm = e > CF_MARGIN ? (sz) (e - CF_MARGIN) / LB : 0;
+    int done = 0;
+    if (mm > xn) mm = xn;
+    while (mm >= CF_HGCD && !(done = cf_hgcd(a, b, &xn, c, d, &yn, mm, &P)))
+      mm /= 2;
+    if (done) continue;
+    if (xn >= 2 && yn >= 2) {
+      limb ah, al, bh, bl;
+      mat1 M1;
+      tops(a, b, xn, &ah, &al, &bh, &bl);
+      if (hgcd2(ah, al, bh, bl, &M1)) {
+        sz y2 = cone_apply(&M1.u00, &M1.u01, &M1.u10, &M1.u11, 1, c, d, yn);
+        if (y2) {
+          yn = y2;
+          xn = mat_inv_apply(&M1, a, a, b, xn);
+          hmat_mul_1(&P, &M1);
+          continue;
+        }
+      }
+    }
+    if (!common_step(a, b, &xn, c, d, &yn, &P)) break;
+  }
+  *xnp = xn;  *ynp = yn;  *mn = P.n;
+  TMP_FREE;
+}
+
+sz an_hgcd_mat(lp a, lp b, sz n, sz p, lp * m, sz * mn) {
+  sz nn, i, j;
+  hmat M;
+  TMP_DECL;
+  TMP_MARK;
+  hmat_init(&M, n - p);
+  nn = hgcd(a + p, b + p, n - p, &M, NULL, NULL);
+  if (nn) {
+    n = p ? hmat_adjust(&M, p + nn, a, b, p) : nn;
+    *mn = M.n;
+    Fi(2, Fj(2, an_copy(m[2 * i + j], M.p[i][j], M.n)));
+  } else n = 0;
+  TMP_FREE;
+  return n;
+}
+
+sz an_hgcd_sum(lp a, lp b, sz n, lp sp, sz * spn, lp sm, sz * smn) {
+  sz p = 2 * n / 3, nn;
+  qsum qs;
+  hmat M;
+  TMP_DECL;
+  TMP_MARK;
+  qs.p[0] = sm;  qs.p[1] = sp;  qs.n[0] = *smn;  qs.n[1] = *spn;
+  hmat_init(&M, n - p);
+  nn = hgcd(a + p, b + p, n - p, &M, NULL, &qs);
+  n = nn ? hmat_adjust(&M, p + nn, a, b, p) : 0;
+  *smn = qs.n[0];  *spn = qs.n[1];
+  TMP_FREE;
+  return n;
 }
 
 #define GCDEXT_TAIL 16
