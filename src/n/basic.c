@@ -429,6 +429,10 @@ static limb st_sumdiff_n(lp s, lp d, clp a, clp b, sz n) {
   an_init();  return an_k.sumdiff_n(s, d, a, b, n);
 }
 
+static void st_msum(u64 * r, const u64 * p, const u64 * c, sz np, u64 e,
+                    sz m, int bell, const u32 * fa, u64 * t) {
+  an_init();  an_k.msum(r, p, c, np, e, m, bell, fa, t);
+}
 static void st_mul_tab(lp r, clp a, sz an, clp b, sz bn) {
   an_init();  an_mul(r, a, an, b, bn);
 }
@@ -441,9 +445,9 @@ an_kern an_k = {
   st_mul_bc, st_sqr_bc, st_divrem_1, st_mod_1, st_mul_big, st_sqr_big,
   st_mul_wrap, st_wrap_size, st_bdiv_rows, st_redc, st_redcl, st_powm_odd,
   st_mmul, st_mat22, st_mat22a, st_popcount, st_hamdist, st_logic, st_copy,
-  st_cmp, st_sumdiff_n, 24, 80, 200, 1800, 32, 100, 300, 1400, 14, 3000, 6000,
-  50, 150, 100, 90, 200, 5, 8, 3, 32, 100, 48, 24, 120, 4, 600, 1000,
-  -1,
+  st_cmp, st_sumdiff_n, st_msum, 24, 80, 200, 1800, 32, 100, 300, 1400, 14,
+  3000, 6000, 50, 150, 100, 90, 200, 5, 8, 3, 32, 100, 48, 24, 120, 4, 600,
+  1000, -1,
   { ST4(ST4(st_mul_tab)), st_mul_tab },
   { ST4(ST4(st_sqr_tab)), ST4(st_sqr_tab), ST4(st_sqr_tab), ST4(st_sqr_tab),
     st_sqr_tab, st_sqr_tab, st_sqr_tab }
@@ -466,6 +470,7 @@ void an_kern_generic(an_kern * k) {
   k->popcount = an_popcount_c;  k->hamdist = an_hamdist_c;
   k->logic = an_logic_c;
   k->copy = an_copy_c;  k->cmp = an_cmp_c;  k->sumdiff_n = an_sumdiff_n_c;
+  k->msum = an_msum_c;
   k->mul2 = 24;  k->mul3 = 80;  k->mul4 = 200;  k->mulfft = 1800;
   k->sqr2 = 32;  k->sqr3 = 100;  k->sqr4 = 300;  k->sqrfft = 1400;
   k->div_dc = 14;  k->div_mu = 3000;  k->div_muh = 6000;  k->divq_sb = 50;

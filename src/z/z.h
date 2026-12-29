@@ -158,5 +158,9 @@ static INLINE void z_view(az_struct * v, clp p, sz n, int neg) {
 void z_addmag(az_ptr r, clp b, sz bn, int neg);
 
 const u32 * z_odd_primes(sz * n);
+/*  The odd primes up to m; arb_free(p, cap * 4) when cap is not 0.  */
+const u32 * z_primes(u64 m, sz * n, sz * cap);
+/*  l = lcm(1, ..., n).  */
+void z_lcm_upto(az_ptr l, u64 n);
 
 #endif

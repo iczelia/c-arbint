@@ -891,6 +891,13 @@ static void primes_free(primes * ps) {
   if (ps->cap) arb_free(ps->p, ps->cap * sizeof (u32));
 }
 
+const u32 * z_primes(u64 m, sz * n, sz * cap) {
+  primes ps;
+  sieve(&ps, m);
+  *n = ps.n;  *cap = ps.cap;
+  return ps.p;
+}
+
 static sz primes_upto(const primes * ps, u64 m) {
   sz lo = 0, hi = ps->n;
   while (lo < hi) {
@@ -1337,6 +1344,36 @@ void az_primorial_u64(az_ptr r, u64 n) {
 }
 
 #define BIN_SMALLK 67
+
+static INLINE void pack_pow(pack * k, limb p, u64 e) {
+  limb acc = 1;
+  while (e--) {
+    if (acc > LMAX / p) { pack_add(k, acc);  acc = 1; }
+    acc *= p;
+  }
+  if (acc > 1) pack_add(k, acc);
+}
+
+void z_lcm_upto(az_ptr l, u64 n) {
+  primes ps;
+  pack a;
+  sz i;
+  u64 e, t;
+  TMP_DECL;
+  if (n < 3) { az_set_u64(l, n ? n : 1);  return; }
+  sieve(&ps, n);
+  TMP_MARK;
+  a.v = TMP_LIMBS(ps.n + 72);  a.n = 0;  a.acc = 1;
+  for (e = 0, t = n; t >>= 1; e++) ;
+  pack_pow(&a, 2, e);
+  Fi(ps.n,
+    limb p = ps.p[i];
+    if ((u64) p * p > n) pack_add(&a, p);
+    else { for (e = 0, t = n; (t /= p); ) e++;  pack_pow(&a, p, e); });
+  z_prod(l, &a);
+  TMP_FREE;
+  primes_free(&ps);
+}
 
 static INLINE limb P3f(limb x) { limb y = x + 1;  return y * (y * y - 1); }
 static INLINE limb P4f(limb x) { limb a = x * (x + 3);  return a * (a + 2); }

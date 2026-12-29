@@ -644,6 +644,7 @@ void an_kern_fft256(an_kern * k) {
   if (!(arb_cpu_flags() & CPU_FMA)) return;
   k->mul_big = an_mul_fft256;  k->sqr_big = an_sqr_fft256;
   k->mul_wrap = an_mul_wrap_fft256;  k->wrap_size = an_wrap_size_fft256;
+  k->msum = an_msum_fma;
   k->mulfft = 600;  k->sqrfft = 680;
   k->redc_wrap = 48;  k->div_mu = 2000;  k->div_muh = 1500;  k->mul8 = 450;
 }

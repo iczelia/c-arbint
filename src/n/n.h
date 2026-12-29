@@ -29,6 +29,7 @@ typedef limb (* an_mod1_fn)(clp a, sz n, limb d);
 
 #define AN_MUL_TAB 16
 #define AN_SQR_TAB 30
+#define AN_MSUM 16
 
 /*  add_n, sub_n: r may be a or b.  mul_1: r may be a.
     lshift: r >= a.  rshift: r <= a.  addmul_1, submul_1: r apart from a.  */
@@ -67,6 +68,14 @@ typedef struct {
   /*  s = a + b, d = a - b.  Returns 2 carry + borrow.
       s or d may be a, not b.  */
   limb (* sumdiff_n)(lp s, lp d, clp a, clp b, sz n);
+  /*  For np <= AN_MSUM primes p in (2^49, 2^50), each above m >= 1:
+      r = c^-1 sum over j <= m of j^e w_j mod p, e >= 1, c = 1 when c is
+      NULL, w_j = (-1)^(m-j) / j! (m-j)!, or with bell w_j = the sum of
+      (-1)^i / j! i! over i <= m - j.  fa[2 j], fa[2 j + 1]: factors of
+      j > 1, 0 when j is prime.  t has room for 2 AN_MSUM (m + 1) words,
+      aligned to 32 bytes.  */
+  void (* msum)(u64 * r, const u64 * p, const u64 * c, sz np, u64 e, sz m,
+                int bell, const u32 * fa, u64 * t);
   sz mul2, mul3, mul4, mulfft;
   sz sqr2, sqr3, sqr4, sqrfft;
   sz div_dc, div_mu, div_muh, divq_sb, inv_newton;
@@ -114,6 +123,10 @@ limb an_lshift_c(lp r, clp a, sz n, unsigned s);
 limb an_rshift_c(lp r, clp a, sz n, unsigned s);
 void an_mul_bc_c(lp r, clp a, sz an, clp b, sz bn);
 void an_sqr_bc_c(lp r, clp a, sz n);
+void an_msum_c(u64 * r, const u64 * p, const u64 * c, sz np, u64 e, sz m,
+               int bell, const u32 * fa, u64 * t);
+void an_msum_fma(u64 * r, const u64 * p, const u64 * c, sz np, u64 e, sz m,
+                 int bell, const u32 * fa, u64 * t);
 limb an_divrem_1_c(lp q, clp a, sz n, limb d);
 limb an_mod_1_c(clp a, sz n, limb d);
 void an_bdiv_rows_c(lp q, lp t, sz qn, clp d, sz dn, limb dm);

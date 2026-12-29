@@ -207,6 +207,22 @@ AZ_API void az_fib_u64(az_ptr r, uint64_t n);
 AZ_API void az_fib2_u64(az_ptr r, az_ptr r1, uint64_t n);
 AZ_API void az_lucnum_u64(az_ptr r, uint64_t n);
 AZ_API void az_lucnum2_u64(az_ptr r, az_ptr r1, uint64_t n);
+/*  floor(c 2^b) for the constants pi, e, log 2, log 10, zeta(3), Catalan's
+    G and Euler's gamma.  */
+AZ_API void az_const_pi(az_ptr r, uint64_t b);
+AZ_API void az_const_e(az_ptr r, uint64_t b);
+AZ_API void az_const_log2(az_ptr r, uint64_t b);
+AZ_API void az_const_log10(az_ptr r, uint64_t b);
+AZ_API void az_const_zeta3(az_ptr r, uint64_t b);
+AZ_API void az_const_catalan(az_ptr r, uint64_t b);
+AZ_API void az_const_euler(az_ptr r, uint64_t b);
+/*  The Euler number E_n: E_2 = -1, E_4 = 5.  */
+AZ_API void az_euler_u64(az_ptr r, uint64_t n);
+/*  The Bell number B_n, the Stirling numbers of the first kind s(n, k)
+    (signed) and of the second kind S(n, k).  */
+AZ_API void az_bell_u64(az_ptr r, uint64_t n);
+AZ_API void az_stirling1_u64(az_ptr r, uint64_t n, uint64_t k);
+AZ_API void az_stirling2_u64(az_ptr r, uint64_t n, uint64_t k);
 
 /*  Bit operations use the two's complement value.  */
 AZ_API void az_and(az_ptr r, az_srcptr a, az_srcptr b);
@@ -337,6 +353,10 @@ AZ_API void aq_next_calkin_wilf(aq_ptr r, aq_srcptr a);
 AZ_API void aq_next_signed_calkin_wilf(aq_ptr r, aq_srcptr a);
 AZ_API void aq_next_minimal(aq_ptr r, aq_srcptr a);
 AZ_API void aq_next_signed_minimal(aq_ptr r, aq_srcptr a);
+/*  1 + 1 / 2 + ... + 1 / n.  */
+AZ_API void aq_harmonic_u64(aq_ptr r, uint64_t n);
+/*  The Bernoulli number B_n, with B_1 = -1/2.  */
+AZ_API void aq_bernoulli_u64(aq_ptr r, uint64_t n);
 /*  The Dedekind sum s(h, k); 0 when k <= 0.  */
 AZ_API void aq_dedekind_sum(aq_ptr r, az_srcptr h, az_srcptr k);
 

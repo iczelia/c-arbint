@@ -27,10 +27,10 @@ CLEANFILES =
 ##  Sources by directory.
 ARB_SYS = src/sys/mem.c src/sys/cpu.c
 ARB_N = src/n/basic.c src/n/x64.c src/n/mul.c src/n/fft.c src/n/ssa.c src/n/div.c src/n/gcd.c \
-  src/n/sqrt.c src/n/str.c src/n/pow.c
+  src/n/sqrt.c src/n/str.c src/n/pow.c src/n/msum.c
 ARB_Z = src/z/life.c src/z/set.c src/z/arith.c src/z/div.c src/z/bits.c src/z/pow.c \
-  src/z/nt.c src/z/comb.c src/z/rand.c src/z/io.c
-ARB_Q = src/q/set.c src/q/arith.c src/q/cmp.c src/q/cf.c
+  src/z/nt.c src/z/comb.c src/z/const.c src/z/rand.c src/z/io.c
+ARB_Q = src/q/set.c src/q/arith.c src/q/cmp.c src/q/cf.c src/q/num.c src/q/stir.c
 ARB_SOURCES = $(ARB_SYS) $(ARB_N) $(ARB_Z) $(ARB_Q)
 
 noinst_HEADERS = src/sys/common.h src/sys/mem.h src/sys/cpu.h src/n/n.h src/z/z.h src/q/q.h \
@@ -49,9 +49,10 @@ endif
 
 if ARB_AVX2
 noinst_LIBRARIES += libisa_avx2.a
-libisa_avx2_a_SOURCES = src/n/avx2.c src/n/fft256.c
+libisa_avx2_a_SOURCES = src/n/avx2.c src/n/fft256.c src/n/msum256.c
 libisa_avx2_a_CFLAGS = $(AM_CFLAGS) $(ARB_AVX2_CFLAGS)
-ARB_ISA_OBJS += src/n/libisa_avx2_a-avx2.$(OBJEXT) src/n/libisa_avx2_a-fft256.$(OBJEXT)
+ARB_ISA_OBJS += src/n/libisa_avx2_a-avx2.$(OBJEXT) src/n/libisa_avx2_a-fft256.$(OBJEXT) \
+  src/n/libisa_avx2_a-msum256.$(OBJEXT)
 endif
 
 lib_LIBRARIES = libarbint.a

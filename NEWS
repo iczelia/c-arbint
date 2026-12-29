@@ -18,6 +18,10 @@ v0.1 (unreleased)
 - Add rationals (aq_t), with the mpq functions of GNU MP, rational
   reconstruction, continued fractions, simplest rationals between two bounds,
   Farey neighbours and enumeration in Calkin-Wilf and height order.
+- Add harmonic, Bernoulli and Euler numbers, and Dedekind sums.
+- Add Bell numbers and Stirling numbers of both kinds.
+- Add the constants pi, e, log 2, log 10, zeta(3), Catalan's G and Euler's
+  gamma to any precision.
 
 v0.0.4 (13-02-2026)
 - String conversion in bases 2 to 62.
