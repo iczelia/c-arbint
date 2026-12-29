@@ -2065,6 +2065,20 @@ static void redcl_x64(lp r, lp t, clp m, sz n, limb minv) {
       : [a0] "+r" (c0), [a1] "+r" (c1), [a2] "+r" (c2), "+a" (x_) \
       : [yy] "rm" (y) : "rdx", "cc"); } while (0)
 
+#if defined(__has_builtin)
+#if __has_builtin(__builtin_subcl)
+#define SUBC(a, b, c, o) __builtin_subcl((a), (b), (c), (o))
+#endif
+#endif
+#ifndef SUBC
+static INLINE limb subc(limb a, limb b, limb c, limb * o) {
+  limb d = a - b;
+  *o = (a < b) | (d < c);
+  return d - c;
+}
+#define SUBC(a, b, c, o) subc((a), (b), (c), (o))
+#endif
+
 static INLINE void mmul_cols(lp r, clp a, clp b, clp m, limb minv, sz n,
                              int sq) {
   limb c0 = 0, c1 = 0, c2 = 0, q[MPOW_MAX], t[MPOW_MAX], u[MPOW_MAX], d0, d1,
@@ -2096,7 +2110,7 @@ static INLINE void mmul_cols(lp r, clp a, clp b, clp m, limb minv, sz n,
   }
   t[n - 1] = c0;
 #pragma GCC unroll 16
-  for (i = 0; i < n; i++) u[i] = __builtin_subcl(t[i], m[i], w, &w);
+  for (i = 0; i < n; i++) u[i] = SUBC(t[i], m[i], w, &w);
   w = w > c1;
 #pragma GCC unroll 16
   for (i = 0; i < n; i++) r[i] = w ? t[i] : u[i];

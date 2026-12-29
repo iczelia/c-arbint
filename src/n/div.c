@@ -828,7 +828,7 @@ static INLINE void dx_hensel(lp q, clp a, sz n, limb d, unsigned z) {
   limb dd = d >> z, hi = arb_binv(dd), b = 0, h = 0;
   sz i;
   for (i = 0; i + 1 < n; i++) DX_BOT(i, a[i + 1]);
-  DX_BOT(i, 0);
+  DX_BOT(i, (limb) 0);
 }
 #endif
 #undef DX_TOP
