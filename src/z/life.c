@@ -16,18 +16,23 @@
 #include "z/z.h"
 #include <stdarg.h>
 
+static sz z_cap(sz n) {
+  if (n > Z_MAXN) arb_fatal("number too large");
+  return n;
+}
+
 void z_realloc(az_ptr x, sz n) {
-  sz c = MAX(n, (sz) x->cap + (sz) x->cap / 2);
+  sz c = MIN(MAX(z_cap(n), (sz) x->cap + (sz) x->cap / 2), Z_MAXN);
   if (c < 4) c = 4;
   x->d = (lp) arb_realloc(x->d, x->cap * sizeof (limb), c * sizeof (limb));
-  x->cap = (size_t) c;
+  x->cap = (uint32_t) c;
 }
 
 lp z_fresh(az_ptr x, sz n) {
-  sz c = MAX(n, 4);
+  sz c = MAX(z_cap(n), 4);
   if (x->d) arb_free(x->d, x->cap * sizeof (limb));
   x->d = arb_alloc_limbs(c);
-  x->cap = (size_t) c;
+  x->cap = (uint32_t) c;
   return x->d;
 }
 
@@ -41,9 +46,9 @@ void az_inits(az_ptr x, ...) {
 }
 
 void az_init2(az_ptr x, size_t bits) {
-  sz n = (sz) ((bits + LB - 1) / LB);
+  sz n = z_cap((sz) ((bits + LB - 1) / LB));
   az_init(x);
-  if (n) { x->d = arb_alloc_limbs(n);  x->cap = (size_t) n; }
+  if (n) { x->d = arb_alloc_limbs(n);  x->cap = (uint32_t) n; }
 }
 
 void az_clear(az_ptr x) {
@@ -60,9 +65,10 @@ void az_clears(az_ptr x, ...) {
 
 void az_reserve(az_ptr x, size_t limbs) {
   if (x->cap < limbs) {
+    z_cap((sz) limbs);
     x->d = (lp) arb_realloc(x->d, x->cap * sizeof (limb),
                             limbs * sizeof (limb));
-    x->cap = limbs;
+    x->cap = (uint32_t) limbs;
   }
 }
 
@@ -72,7 +78,7 @@ void az_shrink(az_ptr x) {
   if (x->cap > (size_t) n) {
     x->d = (lp) arb_realloc(x->d, x->cap * sizeof (limb),
                             (sz) n * sizeof (limb));
-    x->cap = (size_t) n;
+    x->cap = (uint32_t) n;
   }
 }
 

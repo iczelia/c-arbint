@@ -43,13 +43,13 @@ typedef uint32_t az_limb;
 #define AZ_LIMB_BITS 32
 #endif
 
-/*  n is the number of limbs, negative for negative values.
+/*  n is the number of limbs, negative for negative values, at most 2^31 - 1.
     An output may be the same object as an input.
     Do not use an object on one thread while another writes it.  */
 typedef struct {
   az_limb * d;
-  ptrdiff_t n;
-  size_t cap;
+  int32_t n;
+  uint32_t cap;
 } az_struct;
 
 typedef az_struct az_t[1];

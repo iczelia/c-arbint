@@ -132,8 +132,10 @@ typedef struct { i64 v, tag;  az_struct z; } slot;
 #define S_V 0
 #define S_TAG 8
 #define S_Z 16
-#define S_CAP 32
-#define SLOT 40
+#define S_CAP 28
+#define SLOT 32
+
+typedef char cc_slot_size[sizeof (slot) == SLOT ? 1 : -1];
 
 enum { C_BIG, C_INT };
 struct fnrt {

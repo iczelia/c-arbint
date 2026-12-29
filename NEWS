@@ -14,6 +14,7 @@ v0.1 (unreleased)
 - Add arbc, a compiler for small numerical programs on x86-64.
 - Add tests and benchmarks against GNU MP (--with-gmp, make bench).
 - Add make check-kernels.
+- az_t is 16 bytes, as mpz_t: sizes are 32-bit, at most 2^31 - 1 limbs.
 
 v0.0.4 (13-02-2026)
 - String conversion in bases 2 to 62.

@@ -23,6 +23,7 @@
 
 #define ZN(x) ((sz) ((x)->n < 0 ? -(x)->n : (x)->n))
 #define ZNEG(x) ((x)->n < 0)
+#define Z_MAXN ((sz) INT32_MAX)
 
 void z_realloc(az_ptr x, sz n);
 lp z_fresh(az_ptr x, sz n);
