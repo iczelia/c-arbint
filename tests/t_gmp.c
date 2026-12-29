@@ -159,8 +159,10 @@ static void test_q(uint64_t iters) {
     aq_mul_z(x, a, z);  mpq_mul(X, A, C);  SAMEQ(x, X, "q mul_z");
     aq_set(c, a);  aq_add_z(c, c, aq_numref(c));  mpq_set_z(C, mpq_numref(A));  mpq_add(X, A, C);
     SAMEQ(c, X, "q add_z alias");
-    aq_mul_i64(x, a, (int64_t) u >> (v % 64));  mpq_set_si(C, (long) ((int64_t) u >> (v % 64)), 1);  mpq_mul(X, A, C);
-    SAMEQ(x, X, "q mul_i64");
+    { int64_t s = (int64_t) u >> (v % 64);
+      aq_mul_i64(x, a, s);  az_set_i64(z, s);  to_mpz(Z, z);  mpq_set_z(C, Z);  mpq_mul(X, A, C);
+      SAMEQ(x, X, "q mul_i64");
+    }
     { unsigned long n = (unsigned long) (u >> (v % 64)), d = (unsigned long) (v >> (u % 64)) | 1;
       long sn = (long) u >> (v % 64);
       CHECK_MSG(aq_cmp_u64(a, n, d) == sgn(mpq_cmp_ui(A, n, d)), "q cmp_u64");

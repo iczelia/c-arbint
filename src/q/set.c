@@ -99,6 +99,10 @@ void aq_set_u64(aq_ptr r, u64 n, u64 d) {
   u64 g;
   if (!d) ARB_DIV0();
   if (!n) { QN(r)->n = 0;  q_one(QD(r));  return; }
+  if (LB < 64) {
+    az_set_u64(QN(r), n);  az_set_u64(QD(r), d);  q_reduce(QN(r), QD(r));
+    return;
+  }
   g = d == 1 ? 1 : q_gcd11((limb) n, (limb) d);
   az_set_u64(QN(r), n / g);  az_set_u64(QD(r), d / g);
 }
@@ -106,6 +110,10 @@ void aq_set_u64(aq_ptr r, u64 n, u64 d) {
 void aq_set_i64(aq_ptr r, i64 n, u64 d) {
   aq_set_u64(r, n < 0 ? -(u64) n : (u64) n, d);
   if (n < 0) QN(r)->n = -QN(r)->n;
+}
+
+static INLINE int ctz64(u64 x) {
+  return LB == 64 || (u32) x ? arb_ctz((limb) x) : 32 + arb_ctz((limb) (x >> 32));
 }
 
 void aq_set_d(aq_ptr r, double v) {
@@ -123,7 +131,7 @@ void aq_set_d(aq_ptr r, double v) {
     az_set_u64(QN(r), m);  az_mul_2exp(QN(r), QN(r), (u64) e);
     q_one(QD(r));
   } else {
-    t = MIN(arb_ctz(m), -e);
+    t = MIN(ctz64(m), -e);
     m >>= t;  e += t;
     az_set_u64(QN(r), m);
     QD(r)->n = 0;  az_setbit(QD(r), (size_t) -e);
@@ -224,9 +232,9 @@ double aq_get_d(aq_srcptr a) {
   if (e > 1025) return neg ? -HUGE_VAL : HUGE_VAL;
   if (e < -1080) return 0.0;
   k = e < -1020 ? 1074 : 54 - (int) e;
-  if (nn <= 2 && dn <= 2)
+  if (LB == 64 && nn <= 2 && dn <= 2)
     return get_d22(nn > 1 ? np[1] : 0, np[0], dn > 1 ? dp[1] : 0, dp[0], k, neg);
-  if (e > -GETD_E && e < GETD_E && get_dbig(np, nn, dp, dn, neg, &v))
+  if (LB == 64 && e > -GETD_E && e < GETD_E && get_dbig(np, nn, dp, dn, neg, &v))
     return v;
   TMP_MARK;
   if (k >= 0) {

@@ -53,6 +53,9 @@ static int eval(int op, int fn, az_ptr r, az_srcptr a, az_srcptr b,
     if (az_nbits(a) + az_nbits(b) > FOLD_BITS) return 0;
     az_mul(r, a, b);  return 1;
   case O_DIV: if (!az_cmp_i64(b, 0)) return 0;  az_fdiv_q(r, a, b);  return 1;
+  case O_QDIV:
+    if (!az_cmp_i64(b, 0) || !az_divisible_p(a, b)) return 0;
+    az_divexact(r, a, b);  return 1;
   case O_DIVLIN:
     if (!az_cmp_i64(c, 0)) return 0;
     az_mul_i64(r, a, fn);  az_add(r, r, b);  az_fdiv_q(r, r, c);  return 1;
@@ -126,6 +129,8 @@ static int eval(int op, int fn, az_ptr r, az_srcptr a, az_srcptr b,
                       az_set_u64(r, az_popcount(t));  az_clear(t);  return 1; }
     case B_SGN: az_set_i64(r, az_cmp_i64(a, 0) > 0 ? 1 : az_cmp_i64(a, 0) < 0 ?
                            -1 : 0);  return 1;
+    case B_NUM: case B_FLOOR: case B_CEIL: az_set(r, a);  return 1;
+    case B_DEN: az_set_i64(r, 1);  return 1;
     }
     return 0;
   }
@@ -300,6 +305,50 @@ static int mirror(int cmp) {
   return cmp;
 }
 
+static int ratv(func * f, int x) { return ISVAR(x) && f->rat[x]; }
+
+static int ratdef(func * f, const ins * i) {
+  switch (i->op) {
+  case O_QDIV: case O_CALL: return 1;
+  case O_MOV: case O_NEG: case O_POW: return ratv(f, i->a);
+  case O_SWAP: return ratv(f, i->a) || ratv(f, i->d);
+  case O_ADD: case O_SUB: case O_MUL: case O_MOD: case O_SHL:
+    return ratv(f, i->a) || ratv(f, i->b);
+  case O_ADDMUL: case O_SUBMUL:
+    return ratv(f, i->a) || ratv(f, i->b) || ratv(f, i->d);
+  case O_POWM: return ratv(f, i->a) || ratv(f, i->c);
+  case O_BUILTIN:
+    if (i->fn == B_ABS) return ratv(f, i->a);
+    if (i->fn == B_MIN || i->fn == B_MAX)
+      return ratv(f, i->a) || ratv(f, i->b);
+    return 0;
+  }
+  return 0;
+}
+
+static int mark(func * f, int x) {
+  if (!ISVAR(x) || f->rat[x]) return 0;
+  f->rat[x] = 1;
+  return 1;
+}
+
+void cc_rats(func * f) {
+  int i, j, changed;
+  free(f->rat);
+  f->rat = (u8 *) cc_alloc((sz) f->nv + 1);
+  if (!cc_hasrat) return;
+  Fi(f->np, f->rat[i] = 1);
+  do {
+    changed = 0;
+    Fi(f->b.n, Fj(f->b.p[i].c.n,
+      ins * in = &f->b.p[i].c.p[j];
+      if (ratdef(f, in))
+        changed |= mark(f, in->d) | (in->op == O_SWAP && mark(f, in->a));
+      if (in->op == O_DIVMOD && (ratv(f, in->a) || ratv(f, in->b)))
+        changed |= mark(f, in->e)));
+  } while (changed);
+}
+
 static void simplify(func * f) {
   int i, j;
   u64 k;
@@ -319,7 +368,8 @@ static void simplify(func * f) {
       }
       switch (op) {
       case O_ADD: case O_OR: case O_XOR: case O_SHL: case O_SHR:
-        if (isval(in->b, 0)) mkmov(in, in->d, in->a);
+        if (isval(in->b, 0) && !(op == O_SHR && ratv(f, in->a)))
+          mkmov(in, in->d, in->a);
         else if (op == O_XOR && in->a == in->b) mkmov(in, in->d, ZERO);
         else if (op == O_OR && in->a == in->b) mkmov(in, in->d, in->a);
         break;
@@ -338,13 +388,15 @@ static void simplify(func * f) {
         }
         break;
       case O_DIV:
-        if (isval(in->b, 1)) mkmov(in, in->d, in->a);
-        else if (isval(in->b, -1)) { in->op = O_NEG;  in->b = NONE; }
-        else if (pow2(in->b, &k)) {
+        if (isval(in->b, 1) && !ratv(f, in->a)) mkmov(in, in->d, in->a);
+        else if (isval(in->b, -1) && !ratv(f, in->a)) {
+          in->op = O_NEG;  in->b = NONE;
+        } else if (pow2(in->b, &k)) {
           in->op = O_SHR;  in->b = CST(cst_i64((i64) k));
         }
         break;
       case O_MOD:
+        if (ratv(f, in->a)) break;
         if (isval(in->b, 1) || isval(in->b, -1)) mkmov(in, in->d, ZERO);
         else if (pow2(in->b, &k)) {
           az_t m;
@@ -363,6 +415,12 @@ static void simplify(func * f) {
       case O_AND:
         if (isval(in->b, 0)) mkmov(in, in->d, ZERO);
         else if (isval(in->b, -1) || in->a == in->b) mkmov(in, in->d, in->a);
+        break;
+      case O_BUILTIN:
+        if (ratv(f, in->a)) break;
+        if (in->fn == B_NUM || in->fn == B_FLOOR || in->fn == B_CEIL)
+          mkmov(in, in->d, in->a);
+        else if (in->fn == B_DEN) mkmov(in, in->d, ONE);
         break;
       });
     if (b->k == K_BR && ISCST(b->a) && !ISCST(b->b)) {
@@ -722,7 +780,7 @@ static void fuse(func * f) {
 static int traps(const ins * i) {
   switch (i->op) {
   case O_DIVLIN: return !ISCST(i->c) || isval(i->c, 0);
-  case O_DIV: case O_MOD: case O_DIVMOD: case O_POWM:
+  case O_DIV: case O_QDIV: case O_MOD: case O_DIVMOD: case O_POWM:
     return !ISCST(i->op == O_POWM ? i->c : i->b) ||
         isval(i->op == O_POWM ? i->c : i->b, 0) || i->op == O_POWM;
   case O_POW: case O_SHL: case O_SHR: return !ISCST(i->b) ||
@@ -929,6 +987,7 @@ void cc_optimise(func * f, int level) {
   int r, i;
   int * defs = (int *) cc_alloc((sz) (f->nv + 1) * sizeof (int)),
       * uses = (int *) cc_alloc((sz) (f->nv + 1) * sizeof (int));
+  cc_rats(f);
   if (level > 0) {
     for (r = 0; r < 3; r++) {
       constprop(f);  cc_cfg(f);

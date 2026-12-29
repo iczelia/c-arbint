@@ -3,7 +3,7 @@ best = 0;  arg = 0;  big = 0;
 for n in 1..20000 {
   x = n;  s = 0;
   while x != 1 {
-    if x % 2 == 0 { x = x / 2; } else { x = 3 * x + 1; }
+    if x % 2 == 0 { x = x // 2; } else { x = 3 * x + 1; }
     s += 1;
     if x > big { big = x; }
   }
@@ -11,5 +11,5 @@ for n in 1..20000 {
 }
 print arg, best, big;
 x = 2 ** 200 + 1;  s = 0;
-while x != 1 { if x % 2 == 0 { x = x / 2; } else { x = 3 * x + 1; } s += 1; }
+while x != 1 { if x % 2 == 0 { x = x // 2; } else { x = 3 * x + 1; } s += 1; }
 print s;

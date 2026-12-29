@@ -18,6 +18,7 @@
 #include <stdlib.h>
 
 prog * cc_prog;
+int cc_hasrat;
 static prog * P;
 static func * F;
 static int cur, brk;
@@ -40,6 +41,7 @@ static ins * emit(int op, int d, int a, int b) {
   memset(&i, 0, sizeof i);
   i.op = (u8) op;  i.d = d;  i.e = NONE;  i.a = a;  i.b = b;  i.c = NONE;
   i.fn = -1;
+  if (op == O_QDIV) cc_hasrat = 1;
   vpush(F->b.p[cur].c, i);
   return &F->b.p[cur].c.p[F->b.p[cur].c.n - 1];
 }
@@ -494,8 +496,9 @@ void cc_live(func * f) {
 }
 
 static const char * const oname[O_COUNT] = {
-  "nop", "mov", "swap", "add", "sub", "mul", "div", "mod", "pow", "shl", "shr",
-  "and", "or", "xor", "eq", "ne", "lt", "le", "gt", "ge", "neg", "not", "lnot",
+  "nop", "mov", "swap", "add", "sub", "mul", "div", "qdiv", "mod", "pow", "shl",
+  "shr", "and", "or", "xor", "eq", "ne", "lt", "le", "gt", "ge", "neg", "not",
+  "lnot",
   "addmul", "submul", "powm", "divmod",
   "divlin",
   "call", "builtin", "print"

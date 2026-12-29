@@ -177,6 +177,7 @@ static int rtof(int op) {
   case O_SUB: return R_SUB;
   case O_MUL: return R_MUL;
   case O_DIV: return R_DIV;
+  case O_QDIV: return R_QDIV;
   case O_MOD: return R_MOD;
   case O_POW: return R_POW;
   case O_SHL: return R_SHL;
@@ -736,9 +737,9 @@ static void prologue(gen * g) {
     xmov(A, xr(RSI), xm(RBX, ARGP(g)));
     xmov(A, xr(RSI), xm(RSI, 8 * i));
     if (!f->owned[i]) {
-      xldx0(A, xm(RSI, 0));  xstx0(A, xm(RBX, i * SLOT));
-      xldx0(A, xm(RSI, 16));  xstx0(A, xm(RBX, i * SLOT + 16));
-      xmov(A, xr(RAX), xm(RSI, 32));  xmov(A, xm(RBX, i * SLOT + 32), xr(RAX));
+      for (o = 0; o < SLOT; o += 16) {
+        xldx0(A, xm(RSI, o));  xstx0(A, xm(RBX, i * SLOT + o));
+      }
     } else {
       xlea(A, RDI, xm(RBX, i * SLOT));
       rtcall(g, R_MOV);

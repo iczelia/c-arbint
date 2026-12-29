@@ -99,15 +99,17 @@ int cst_small(int k, i64 * v) {
 
 const char * const cc_bname[B_COUNT] = {
   "gcd", "lcm", "isqrt", "abs", "min", "max", "fac", "bin", "fib", "isprime",
-  "nextprime", "bits", "popcount", "sgn"
+  "nextprime", "bits", "popcount", "sgn", "num", "den", "floor", "ceil"
 };
-const u8 cc_barity[B_COUNT] = { 2, 2, 1, 1, 2, 2, 1, 2, 1, 1, 1, 1, 1, 1 };
+const u8 cc_barity[B_COUNT] = {
+  2, 2, 1, 1, 2, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+};
 
 enum {
   T_EOF = 256, T_NUM, T_NAME, T_FN, T_IF, T_ELSE, T_WHILE, T_FOR, T_IN,
       T_RETURN,
   T_PRINT, T_BREAK, T_CONTINUE, T_DOTDOT, T_POW, T_SHL, T_SHR, T_EQ, T_NE, T_LE,
-  T_GE, T_ANDAND, T_OROR, T_OPASSIGN
+  T_GE, T_ANDAND, T_OROR, T_OPASSIGN, T_FDIV
 };
 
 typedef struct { const char * p;  int line, tk, sym, cst, op, tline; } lexer;
@@ -185,14 +187,15 @@ static void next(void) {
 #define OP2(s, t, o) \
   if (!strncmp(p, s, 2)) { L.p += 2;  L.tk = t;  L.op = o;  return; }
   OP3("**=", T_OPASSIGN, O_POW)  OP3("<<=", T_OPASSIGN, O_SHL)
-  OP3(">>=", T_OPASSIGN, O_SHR)
-  OP2("**", T_POW, O_POW)  OP2("<<", T_SHL, O_SHL)  OP2(">>", T_SHR, O_SHR)
+  OP3(">>=", T_OPASSIGN, O_SHR)  OP3("//=", T_OPASSIGN, O_DIV)
+  OP2("**", T_POW, O_POW)  OP2("//", T_FDIV, O_DIV)  OP2("<<", T_SHL, O_SHL)
+  OP2(">>", T_SHR, O_SHR)
   OP2("==", T_EQ, O_EQ)  OP2("!=", T_NE, O_NE)  OP2("<=", T_LE, O_LE)
   OP2(">=", T_GE, O_GE)
   OP2("&&", T_ANDAND, 0)  OP2("||", T_OROR, 0)  OP2("..", T_DOTDOT, 0)
   OP2("+=", T_OPASSIGN, O_ADD)  OP2("-=", T_OPASSIGN, O_SUB)
   OP2("*=", T_OPASSIGN, O_MUL)
-  OP2("/=", T_OPASSIGN, O_DIV)  OP2("%=", T_OPASSIGN, O_MOD)
+  OP2("/=", T_OPASSIGN, O_QDIV)  OP2("%=", T_OPASSIGN, O_MOD)
   OP2("&=", T_OPASSIGN, O_AND)
   OP2("|=", T_OPASSIGN, O_OR)  OP2("^=", T_OPASSIGN, O_XOR)
 #undef OP2
@@ -285,7 +288,8 @@ static int binprec(int tk, int * op) {
   case '+': *op = O_ADD;  return 8;
   case '-': *op = O_SUB;  return 8;
   case '*': *op = O_MUL;  return 9;
-  case '/': *op = O_DIV;  return 9;
+  case '/': *op = O_QDIV;  return 9;
+  case T_FDIV: *op = O_DIV;  return 9;
   case '%': *op = O_MOD;  return 9;
   }
   return 0;

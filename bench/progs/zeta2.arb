@@ -1,0 +1,7 @@
+# Partial sums of zeta(2) and Newton's iteration for the square root of 2, in fractions.
+s = 0;
+for k in 1..40001 { s += 1 / (k * k); }
+print bits(num(s)), bits(den(s)), num(s) % 1000000007, den(s) % 1000000007;
+x = 1;
+for i in 0..21 { x = (x + 2 / x) / 2; }
+print bits(num(x)), bits(den(x)), num(x) % 1000000007;

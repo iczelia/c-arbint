@@ -20,6 +20,7 @@
 #include "sys/common.h"
 
 #include <limits.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -45,7 +46,8 @@ int cst_count(void);
 
 enum {
   O_NOP, O_MOV, O_SWAP,
-  O_ADD, O_SUB, O_MUL, O_DIV, O_MOD, O_POW, O_SHL, O_SHR, O_AND, O_OR, O_XOR,
+  O_ADD, O_SUB, O_MUL, O_DIV, O_QDIV, O_MOD, O_POW, O_SHL, O_SHR, O_AND, O_OR,
+  O_XOR,
   O_EQ, O_NE, O_LT, O_LE, O_GT, O_GE,
   O_NEG, O_NOT, O_LNOT,
   O_ADDMUL, O_SUBMUL, O_POWM, O_DIVMOD, O_DIVLIN,
@@ -57,7 +59,8 @@ enum {
 
 enum {
   B_GCD, B_LCM, B_ISQRT, B_ABS, B_MIN, B_MAX, B_FAC, B_BIN, B_FIB, B_ISPRIME,
-  B_NEXTPRIME, B_BITS, B_POPCOUNT, B_SGN, B_COUNT
+  B_NEXTPRIME, B_BITS, B_POPCOUNT, B_SGN, B_NUM, B_DEN, B_FLOOR, B_CEIL,
+  B_COUNT
 };
 extern const char * const cc_bname[B_COUNT];
 extern const u8 cc_barity[B_COUNT];
@@ -103,7 +106,7 @@ typedef struct func {
   VEC(int) vsym;
   VEC(block) b;
   VEC(int) order;
-  u8 * owned, * proven;
+  u8 * owned, * proven, * rat;
   int lw;
   fnrt * rt;
 } func;
@@ -114,6 +117,7 @@ typedef struct {
 } prog;
 
 extern prog * cc_prog;
+extern int cc_hasrat;
 prog * cc_parse(const char * text);
 void cc_lower(prog * p);
 void cc_cfg(func * f);
@@ -122,20 +126,25 @@ void cc_live(func * f);
 int cc_uses(const ins * i, int * out);
 int cc_defs(const ins * i, int * out);
 int cc_pure(const ins * i);
+void cc_rats(func * f);
 void cc_optimise(func * f, int level);
 void cc_ranges(func * f);
 void cc_dump(FILE * o, func * f);
 
 #define LIVE(set, v) (((set)[(v) >> 6] >> ((v) & 63)) & 1)
 
-typedef struct { i64 v, tag;  az_struct z; } slot;
+enum { TG_WORD, TG_BIG, TG_RAT };
+typedef struct { i64 v, tag;  az_struct z, w; } slot;
 #define S_V 0
 #define S_TAG 8
 #define S_Z 16
-#define S_CAP 28
-#define SLOT 32
+#define S_W 32
+#define SLOT 48
 
-typedef char cc_slot_size[sizeof (slot) == SLOT ? 1 : -1];
+typedef char cc_slot_size[sizeof (slot) == SLOT && SLOT % 16 == 0 &&
+                          offsetof(slot, w) == S_W &&
+                          sizeof (aq_struct) == 2 * sizeof (az_struct) ?
+                          1 : -1];
 
 enum { C_BIG, C_INT };
 struct fnrt {
@@ -158,7 +167,8 @@ extern cc_opts cc_o;
 enum {
   R_MOV, R_ADD, R_SUB, R_MUL, R_DIV, R_MOD, R_POW, R_SHL, R_SHR, R_AND, R_OR,
   R_XOR, R_CMP, R_NEG, R_NOT, R_ADDMUL, R_SUBMUL, R_POWM, R_DIVMOD, R_BUILTIN,
-  R_PRINT, R_FREE, R_OSR, R_TIERUP, R_DEOPT, R_DIVX, R_DIVLIN, R_COUNT
+  R_PRINT, R_FREE, R_OSR, R_TIERUP, R_DEOPT, R_DIVX, R_DIVLIN, R_QDIV,
+  R_COUNT
 };
 extern void * const rt_fns[R_COUNT];
 

@@ -319,10 +319,11 @@ static void s2_sum(az_ptr r, u64 n, u64 k) {
   TMP_FREE;
 }
 
-static void set2(az_ptr r, limb h, limb l) {
-  lp d = z_room(r, 2);
-  d[0] = l;  d[1] = h;
-  z_fix(r, 2, 0);
+static void set2(az_ptr r, u64 h, u64 l) {
+  lp d = z_room(r, 128 / LB);
+  sz i;
+  Fi(64 / LB, d[i] = (limb) (l >> i * LB);  d[i + 64 / LB] = (limb) (h >> i * LB));
+  z_fix(r, 128 / LB, 0);
 }
 
 #define TRI(n, k) ((n) * ((n) + 1) / 2 + (k))
@@ -353,6 +354,7 @@ static void st_get(az_ptr r, const u64 * t, u64 n, u64 k) {
   az_set_u64(r, t[TRI(n, k)]);
 }
 
+#if ARB_Q1
 static u64 s1_row(u64 t, int hi) {
   return t > S1_U64 ? 0 : st1[TRI(S1_U64, hi ? S1_U64 - t : t)];
 }
@@ -390,7 +392,6 @@ static void s2_dp(az_ptr r, u64 n, u64 k) {
   set2(r, h[k], l[k]);
 }
 
-#if ARB_Q1
 static dlimb pw2(u64 b, u64 e) {
   dlimb r = 1, x = b;
   for (; e; e >>= 1, x *= x) if (e & 1) r *= x;
@@ -469,9 +470,9 @@ void az_stirling2_u64(az_ptr r, uint64_t n, uint64_t k) {
   }
 #if ARB_Q1
   if (tiny_ok(n, k)) { s2_tiny(r, n, k);  return; }
+  if (n <= S2_DP) { s2_dp(r, n, k);  return; }
 #endif
-  if (n <= S2_DP) s2_dp(r, n, k);
-  else if ((n - k) * (n - k) <= (n < EUL_N ? EUL_S2 * n / 2 : EUL_S2 * n))
+  if ((n - k) * (n - k) <= (n < EUL_N ? EUL_S2 * n / 2 : EUL_S2 * n))
     eul(r, n, n - k, 0);
   else if (k <= SUM_K) s2_sum(r, n, k);
   else msum(r, n, k, 0, s2_bits(n, k));
@@ -721,8 +722,8 @@ void az_stirling1_u64(az_ptr r, uint64_t n, uint64_t k) {
   if (n <= S1_U64) st_get(r, st1, n, k);
   else if (k == 1) az_fac_u64(r, n - 1);
   else if (k + 1 == n) pair(r, n);
-  else if (n <= S1_TINY) s1_tiny(r, n, k);
 #if ARB_Q1
+  else if (n <= S1_TINY) s1_tiny(r, n, k);
   else if (n <= S1_SMALL) s1_dp(r, n, k);
 #endif
   else if (n - k <= EUL_D || EUL_S1 * (n - k) <= 2 * n) eul(r, n, n - k, 1);

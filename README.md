@@ -39,7 +39,8 @@ cc file.c $(pkg-config --cflags --libs c-arbint)
 
 ## Compiler
 
-arbc compiles a program and runs it. All values are integers of any size.
+arbc compiles a program and runs it. Values are integers of any size and
+exact fractions.
 
 ```sh
 arbc bench/progs/pidigits.arb
@@ -50,10 +51,13 @@ arbc --help
 | | |
 | --- | --- |
 | Statements | assignment, `op=`, `if`, `else`, `while`, `for x in a..b`, `break`, `continue`, `fn`, `return`, `print` |
-| Operators | `+ - * / % ** << >> & \| ^ ~ == != < <= > >= && \|\| !` |
-| Functions | `gcd lcm isqrt abs min max fac bin fib isprime nextprime bits popcount sgn powm` |
+| Operators | `+ - * / // % ** << >> & \| ^ ~ == != < <= > >= && \|\| !` |
+| Functions | `gcd lcm isqrt abs min max fac bin fib isprime nextprime bits popcount sgn powm num den floor ceil` |
 
-Division rounds down. `#` starts a comment.
+`/` divides exactly and gives a fraction when the quotient is not an integer.
+`//` and `%` round the quotient down, also for fractions. `x << k` is
+`x * 2 ** k` and `x >> k` is `x // 2 ** k`. `& | ^ ~` and the integer functions
+refuse fractions. `#` starts a comment.
 
 ## Installation
 

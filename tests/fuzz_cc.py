@@ -48,7 +48,7 @@ class Gen:
                 v = r.choice(vs)
                 return v, v
             return self.lit(self.const())
-        k = r.randrange(27)
+        k = r.randrange(29)
         a, pa = self.expr(vs, d - 1, funcs)
         b, pb = self.expr(vs, d - 1, funcs)
         if k < 3:
@@ -58,12 +58,12 @@ class Gen:
         if k < 7:
             return '(%s * %s)' % (a, b), '(%s * %s)' % (pa, pb)
         if k == 7:
-            return '(%s / (%s | 1))' % (a, b), '(%s // (%s | 1))' % (pa, pb)
+            return '(%s // (%s | 1))' % (a, b), '(%s // (%s | 1))' % (pa, pb)
         if k == 8:
             return '(%s %% (%s | 1))' % (a, b), '(%s %% (%s | 1))' % (pa, pb)
         if k == 9:
             c = r.randint(1, 1 << r.randint(1, 70))
-            return '(%s / %d)' % (a, c), '(%s // %d)' % (pa, c)
+            return '(%s // %d)' % (a, c), '(%s // %d)' % (pa, c)
         if k == 10:
             c = r.randint(1, 1 << r.randint(1, 70))
             return '(%s %% %d)' % (a, c), '(%s %% %d)' % (pa, c)
@@ -117,11 +117,17 @@ class Gen:
         if k == 23:
             return '((%s * %s) %% (%s | 1))' % (a, b, a), '((%s * %s) %% (%s | 1))' % (pa, pb, pa)
         if k == 24:
-            op = r.choice(['/', '%'])
-            pop = '//' if op == '/' else '%'
+            op = r.choice(['//', '%'])
+            pop = op
             m = r.choice(['', ' - 1', ' + %d' % r.randint(1, 99)])
             return ('((%s * %s * %s * %s%s) %s ((%s * %s) | 1))' % (a, a, b, 3**40, m, op, b, a),
                     '((%s * %s * %s * %s%s) %s ((%s * %s) | 1))' % (pa, pa, pb, 3**40, m, pop, pb, pa))
+        if k == 25:
+            return '(%s / (%s | 1))' % (a, b), 'qd(%s, (%s | 1))' % (pa, pb)
+        if k == 26:
+            f = r.choice(['num', 'den', 'floor', 'ceil'])
+            pf = {'num': 'nump', 'den': 'denp', 'floor': 'math.floor', 'ceil': 'math.ceil'}[f]
+            return '%s(%s / (%s | 1))' % (f, a, b), '%s(qd(%s, (%s | 1)))' % (pf, pa, pb)
         return '(%s + %s * %s)' % (a, b, a), '(%s + %s * %s)' % (pa, pb, pa)
 
     def block(self, vs, depth, funcs, ind, loopvars, inloop):
@@ -142,7 +148,9 @@ class Gen:
             v = r.choice(targets)
             e, pe = self.expr(vs, r.randint(1, 3), funcs)
             if r.random() < 0.25:
-                op = r.choice(['+', '-', '*', '^', '&', '|'])
+                op = r.choice(['+', '-', '*', '^', '&', '|', '/'])
+                if op == '/':
+                    return ['%s%s /= %s;' % (I, v, e)], ['%s%s = qd(%s, %s)' % (I, v, v, pe)]
                 return ['%s%s %s= %s;' % (I, v, op, e)], ['%s%s %s= %s' % (I, v, op, pe)]
             return ['%s%s = %s;' % (I, v, e)], ['%s%s = %s' % (I, v, pe)]
         if k < 0.6:
@@ -200,7 +208,9 @@ class Gen:
 
     def program(self):
         r = self.r
-        src, py = [], ['import math, sys', 'sys.setrecursionlimit(100000)',
+        src, py = [], ['import math, sys', 'from fractions import Fraction', 'sys.setrecursionlimit(100000)',
+                       'def qd(a, b):', '  x = Fraction(a) / b', '  return x.numerator if x.denominator == 1 else x',
+                       'def nump(x): return Fraction(x).numerator', 'def denp(x): return Fraction(x).denominator',
                        'def fibp(n):', '  a, b = 0, 1', '  for _ in range(n): a, b = b, a + b', '  return a',
                        'def sgnp(x): return (x > 0) - (x < 0)']
         funcs = []

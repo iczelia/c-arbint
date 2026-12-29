@@ -18,7 +18,7 @@
 
 #define CF_LEHMER 128
 #define CF_WIN 4
-#define CF_CMAX ((u64) 1 << 62)
+#define CF_CMAX ((u64) 1 << (LB - 2))
 
 /*  x >= y >= 0 below 2^62, the leading bits of a pair known to lie in
     [x - o, x + 1 + o) by [y - o, y + 1 + o).  Sets M to the magnitudes of
@@ -406,7 +406,7 @@ static void sk_small(sink * sk, limb q, int neg) {
 
 static void sk_put1(sink * sk, limb q) {
   if (sk->c) { q_set1(sk->c + sk->k++, q, 0);  return; }
-  if (q < (limb) SK_BIG) {
+  if (!(q >> (LB - 3))) {
     sk->v[sk->k % SK_RING] = q;  sk_small(sk, q, sk->k & 1);  sk->k++;
     return;
   }
@@ -496,8 +496,7 @@ static void cf_run(sink * sk, size_t kmax, lp * up, sz * unp, lp * vp,
         P[0] = N[0] * M[0] + N[1] * M[2];  P[1] = N[0] * M[1] + N[1] * M[3];
         P[2] = N[2] * M[0] + N[3] * M[2];  P[3] = N[2] * M[1] + N[3] * M[3];
         if ((P[0] | P[1] | P[2] | P[3]) < CF_CMAX &&
-            N[0] < CF_CMAX >> 31 && N[1] < CF_CMAX >> 31 &&
-            N[2] < CF_CMAX >> 31 && N[3] < CF_CMAX >> 31) {
+            !((N[0] | N[1] | N[2] | N[3]) >> 31)) {
           Fi(4, M[i] = P[i]);
           j += j2;
         }

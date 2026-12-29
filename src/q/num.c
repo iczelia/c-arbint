@@ -275,7 +275,7 @@ typedef struct { u64 p, v;  double pi; } dg;
 
 static INLINE u64 dig32(u64 * x, const dg * g) {
   u64 v = *x << 32, d, c, e;
-#if ARB_DLIMB
+#if ARB_DLIMB && LB == 64
   e = (u64) ((dlimb) v * g->v >> 64);
 #else
   e = (u64) (int64_t) ((double) (int64_t) *x * g->pi);

@@ -9,8 +9,8 @@ while i < n {
   den *= k2;
   num *= k;
   if num > acc { continue; }
-  d = (num * 3 + acc) / den;
-  if d != (num * 4 + acc) / den { continue; }
+  d = (num * 3 + acc) // den;
+  if d != (num * 4 + acc) // den { continue; }
   line = line * 10 + d;
   i += 1;
   if i % 10 == 0 { print line, i;  line = 0; }

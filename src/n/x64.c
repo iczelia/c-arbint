@@ -15,10 +15,10 @@
 
 #include "n/n.h"
 #include "sys/cpu.h"
-#include <emmintrin.h>
-#include <immintrin.h>
 
 #if ARB_X64
+#include <emmintrin.h>
+#include <immintrin.h>
 
 #define AORS_N_X64(name, op) \
 limb name##c(lp r, clp a, clp b, sz n, limb t0) { AORS_N_X64_BODY(op) } \

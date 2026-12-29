@@ -92,8 +92,8 @@ static rng opr(const rng * st, int x) {
   if (ISCST(x)) {
     az_srcptr z = cst_get(CST(x));
     if (az_cmpabs_u64(z, UINT64_MAX) <= 0) {
-      i128 v = (i128) az_get_u64(z);
-      if (az_cmp_i64(z, 0) < 0) v = -v;
+      u64 u = az_get_u64(z);
+      i128 v = az_cmp_i64(z, 0) < 0 ? -(i128) (0 - u) : (i128) u;
       return mk(v, v);
     }
     return az_cmp_i64(z, 0) < 0 ? mk(-RINF, -RINF) : mk(RINF, RINF);
@@ -202,7 +202,8 @@ static rng eval(int op, int fn, rng a, rng b, rng c, int which) {
   return r;
 }
 
-static void refine(rng * st, int cmp, int a, int b, int taken) {
+static void refine(rng * st, const u8 * rat, int cmp, int a, int b,
+                   int taken) {
   rng A = opr(st, a), B = opr(st, b);
   if (!taken) {
     switch (cmp) {
@@ -233,8 +234,8 @@ static void refine(rng * st, int cmp, int a, int b, int taken) {
     }
     break;
   }
-  if (ISVAR(a)) st[a] = A;
-  if (ISVAR(b)) st[b] = B;
+  if (ISVAR(a) && !rat[a]) st[a] = A;
+  if (ISVAR(b) && !rat[b]) st[b] = B;
 }
 
 static void step(func * f, rng * st, ins * in, u8 * fitv, int note) {
@@ -247,6 +248,8 @@ static void step(func * f, rng * st, ins * in, u8 * fitv, int note) {
   r2 = in->op == O_DIVMOD ? eval(in->op, in->fn, a, b, c, 1) : r;
   if (empty(r)) r = top();
   if (empty(r2)) r2 = top();
+  if (ISVAR(in->d) && f->rat[in->d]) r = top();
+  if (in->op == O_DIVMOD && ISVAR(in->e) && f->rat[in->e]) r2 = top();
   if (note) {
     int ok = fits(r) && fits(r2);
     in->f = 0;
@@ -265,7 +268,7 @@ static void step(func * f, rng * st, ins * in, u8 * fitv, int note) {
   if (in->op == O_SWAP) { st[in->a] = top(); }
   if (ISVAR(in->d)) st[in->d] = r;
   if (in->op == O_DIVMOD && ISVAR(in->e)) st[in->e] = r2;
-  (void) f;  (void) k;
+  (void) k;
 }
 
 static void copies(func * f, block * b, rng * st, int x) {
@@ -277,7 +280,7 @@ static void copies(func * f, block * b, rng * st, int x) {
       y = q->d == x ? q->a : q->a == x ? q->d : -1;
     if (y >= 0) {
       Fk(nd, late |= seen[k] == y);
-      if (!late) {
+      if (!late && !f->rat[x] && !f->rat[y]) {
         rng a = st[x], c = st[y];
         st[y] = mk(mx(a.lo, c.lo), mn(a.hi, c.hi));
         if (empty(st[y])) st[y] = c;
@@ -294,7 +297,7 @@ static void out_edge(func * f, int bi, const rng * end, rng * dst, int which) {
   int nv = f->nv;
   memcpy(dst, end, (sz) nv * sizeof (rng));
   if (b->k == K_BR) {
-    refine(dst, b->cmp, b->a, b->b, which == 0);
+    refine(dst, f->rat, b->cmp, b->a, b->b, which == 0);
     if (ISVAR(b->a)) copies(f, b, dst, b->a);
     if (ISVAR(b->b)) copies(f, b, dst, b->b);
   }
@@ -315,6 +318,7 @@ void cc_ranges(func * f) {
      * inl = (u8 *) cc_alloc((sz) (n * n + 1));
   u8 * ldef = (u8 *) cc_alloc((sz) (n * nv + 1));
   int * lst = (int *) cc_alloc((sz) (n + 1) * sizeof (int));
+  cc_rats(f);
   Fi(n, if (f->b.p[i].header) {
     int d[4], m;
     cc_loop(f, i, inl + i * n, lst);

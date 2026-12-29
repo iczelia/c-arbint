@@ -54,6 +54,7 @@ static void * run(void * unused) {
   entry = (void (*)(slot *, slot **)) *P->main->rt->entry;
   entry(&ret, NULL);
   if (ret.z.cap) az_clear(&ret.z);
+  if (ret.w.cap) az_clear(&ret.w);
   return NULL;
 }
 
