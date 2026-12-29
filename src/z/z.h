@@ -20,11 +20,27 @@
 #if ARB_X64
 #include <emmintrin.h>
 #endif
+#if !defined(HAVE_LGAMMA)
+#include <math.h>
+#endif
 
 #define ZN(x) ((sz) ((x)->n < 0 ? -(x)->n : (x)->n))
 #define ZNEG(x) ((x)->n < 0)
 #define Z_MAXN ((sz) INT32_MAX)
 #define Z_COPY 48
+#define Z_LG_MIN 8
+#define Z_LN_SQRT2PI 0.91893853320467274178
+
+#if !defined(HAVE_LGAMMA)
+static INLINE double z_lgamma(double x) {
+  double s = 0, y;
+  while (x < Z_LG_MIN) { s -= log(x);  x += 1; }
+  y = 1 / (x * x);
+  return s + (x - 0.5) * log(x) - x + Z_LN_SQRT2PI +
+         (1.0 / 12 - y * (1.0 / 360 - y * (1.0 / 1260 - y / 1680))) / x;
+}
+#define lgamma z_lgamma
+#endif
 
 void z_realloc(az_ptr x, sz n);
 lp z_fresh(az_ptr x, sz n);

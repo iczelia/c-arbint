@@ -2065,7 +2065,7 @@ static void redcl_x64(lp r, lp t, clp m, sz n, limb minv) {
       : [a0] "+r" (c0), [a1] "+r" (c1), [a2] "+r" (c2), "+a" (x_) \
       : [yy] "rm" (y) : "rdx", "cc"); } while (0)
 
-#if defined(__has_builtin)
+#if defined(__has_builtin) && ULONG_MAX == UINT64_MAX
 #if __has_builtin(__builtin_subcl)
 #define SUBC(a, b, c, o) __builtin_subcl((a), (b), (c), (o))
 #endif

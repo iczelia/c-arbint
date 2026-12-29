@@ -30,6 +30,9 @@ typedef limb (* an_mod1_fn)(clp a, sz n, limb d);
 #define AN_MUL_TAB 16
 #define AN_SQR_TAB 30
 #define AN_MSUM 16
+#define AN_SPAN ((sz) 1 << 31)
+#define AN_RD(p) (*(const limb (*)[AN_SPAN]) (p))
+#define AN_WR(p) (*(limb (*)[AN_SPAN]) (p))
 
 /*  add_n, sub_n: r may be a or b.  mul_1: r may be a.
     lshift: r >= a.  rshift: r <= a.  addmul_1, submul_1: r apart from a.  */
@@ -563,7 +566,7 @@ static INLINE limb an_bmod_1(clp a, sz n, limb d, limb di) {
           "mulq %[d]"
           : "+a" (x), "+d" (c), [b] "+&r" (b), [i] "+&r" (i)
           : [e] "r" (e), [di] "r" (di), [d] "r" (d),
-            "m" (*(const limb (*)[]) a)
+            "m" (AN_RD(a))
           : "cc");
   return c + b;
 #else

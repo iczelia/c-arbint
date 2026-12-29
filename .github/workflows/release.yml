@@ -1,0 +1,585 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to build and publish'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  ARB_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  WASI_SDK: "35"
+  WASI_SDK_SHA256: 92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72
+  WASMTIME: v52.0.1
+  WASMTIME_SHA256: d9ba28a44c5eef07c6ca9290264433087895a601aef48ba7ea37d92922fdca9b
+
+jobs:
+  sources:
+    name: Build sources
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Install the archivers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bzip3 xz-utils zip
+
+      - name: Bootstrap and configure
+        run: ./bootstrap && ./configure
+
+      - name: Check the version
+        id: version
+        run: |
+          pkg=$(sed -n 's/^PACKAGE_VERSION = //p' Makefile)
+          test "v$pkg" = "$ARB_TAG" || \
+            { echo "::error::tag $ARB_TAG but git describe gives $pkg"; exit 1; }
+          echo "version=$pkg" >> "$GITHUB_OUTPUT"
+
+      - name: Build the source packages
+        run: |
+          v=${{ steps.version.outputs.version }}
+          make dist
+          make dist-zip
+          gzip -dk "c-arbint-$v.tar.gz"
+          bzip3 -k "c-arbint-$v.tar"
+          ls -l "c-arbint-$v".*
+
+      - name: Upload the source package artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-arbint-${{ steps.version.outputs.version }}
+          if-no-files-found: error
+          path: |
+            c-arbint-${{ steps.version.outputs.version }}.tar
+            c-arbint-${{ steps.version.outputs.version }}.tar.bz3
+            c-arbint-${{ steps.version.outputs.version }}.tar.gz
+            c-arbint-${{ steps.version.outputs.version }}.tar.xz
+            c-arbint-${{ steps.version.outputs.version }}.zip
+
+  linux:
+    name: Build Linux ${{ matrix.target.name }} glibc
+    needs: [ sources ]
+    runs-on: ${{ matrix.target.runner }}
+    env:
+      VER: ${{ needs.sources.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: x86_64
+            runner: ubuntu-22.04
+          - name: aarch64
+            runner: ubuntu-22.04-arm
+    steps:
+      - name: Download the source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ env.VER }}
+
+      - name: Install GNU MP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgmp-dev
+
+      - name: Extract the source package
+        run: |
+          tar --strip-components=1 -mxf "c-arbint-$VER.tar.gz"
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Configure
+        run: ./configure --with-gmp CFLAGS=-O2
+
+      - name: Make
+        run: make -j4 all
+
+      - name: Full test suite
+        run: VERBOSE=1 make -j4 check
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+      - name: Stage the package
+        run: |
+          pkg=c-arbint-$VER-linux-${{ matrix.target.name }}-gnu
+          make DESTDIR="$PWD/stage" install
+          mv stage/usr/local "$pkg"
+          cp README.md COPYING NEWS "$pkg/"
+          if test -f "$pkg/bin/arbc"; then strip "$pkg/bin/arbc"; fi
+          tar -cJf "$pkg.tar.xz" "$pkg"
+          tar -tvJf "$pkg.tar.xz"
+
+      - name: Upload the Linux package
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-arbint-release-linux-${{ matrix.target.name }}-gnu-${{ env.VER }}
+          if-no-files-found: error
+          path: c-arbint-${{ env.VER }}-linux-${{ matrix.target.name }}-gnu.tar.xz
+
+  linux-musl:
+    name: Build Linux ${{ matrix.target.name }} musl
+    needs: [ sources ]
+    runs-on: ${{ matrix.target.runner }}
+    env:
+      VER: ${{ needs.sources.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: x86_64
+            runner: ubuntu-24.04
+          - name: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Download the source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ env.VER }}
+
+      - name: Extract the source package
+        run: |
+          tar --strip-components=1 -mxf "c-arbint-$VER.tar.gz"
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Build, test and stage in Alpine
+        run: |
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" -e VER \
+            -e "PKG=c-arbint-$VER-linux-${{ matrix.target.name }}-musl" \
+            -e OWNER="$(id -u):$(id -g)" alpine:3.22 sh -ec '
+            apk add build-base gmp-dev gmp-static xz
+            ./configure --with-gmp CFLAGS=-O2 LDFLAGS=-static
+            make -j4 all
+            VERBOSE=1 make -j4 check
+            make DESTDIR="$PWD/stage" install
+            mv stage/usr/local "$PKG"
+            cp README.md COPYING NEWS "$PKG/"
+            if test -f "$PKG/bin/arbc"; then strip "$PKG/bin/arbc"; fi
+            tar -cJf "$PKG.tar.xz" "$PKG"
+            chown -R "$OWNER" .'
+          tar -tvJf "c-arbint-$VER-linux-${{ matrix.target.name }}-musl.tar.xz"
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+      - name: Upload the Linux package
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-arbint-release-linux-${{ matrix.target.name }}-musl-${{ env.VER }}
+          if-no-files-found: error
+          path: c-arbint-${{ env.VER }}-linux-${{ matrix.target.name }}-musl.tar.xz
+
+  linux-cross:
+    name: Build Linux ${{ matrix.target.name }} glibc
+    needs: [ sources ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      VER: ${{ needs.sources.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: i686
+            arch: i386
+            host: i686-linux-gnu
+            qemu: i386
+          - name: armhf
+            arch: armhf
+            host: arm-linux-gnueabihf
+            qemu: arm
+          - name: riscv64
+            arch: riscv64
+            host: riscv64-linux-gnu
+            qemu: riscv64
+    steps:
+      - name: Download the source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ env.VER }}
+
+      - name: Extract the source package
+        run: |
+          tar --strip-components=1 -mxf "c-arbint-$VER.tar.gz"
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Build, test under QEMU and stage in Debian
+        run: |
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" \
+            -e ARCH=${{ matrix.target.arch }} -e HOST=${{ matrix.target.host }} \
+            -e QEMU=qemu-${{ matrix.target.qemu }} \
+            -e "PKG=c-arbint-$VER-linux-${{ matrix.target.name }}-gnu" \
+            -e OWNER="$(id -u):$(id -g)" debian:trixie sh -ec '
+            dpkg --add-architecture "$ARCH"
+            apt-get update
+            apt-get install -y --no-install-recommends build-essential file qemu-user xz-utils \
+              "gcc-$HOST" "libc6-dev-$ARCH-cross" "libgmp-dev:$ARCH"
+            mkdir -p gmp/include gmp/lib
+            ln -sf "/usr/include/$HOST/gmp.h" gmp/include/gmp.h
+            ln -sf "/usr/lib/$HOST/libgmp.a" gmp/lib/libgmp.a
+            ./configure --host="$HOST" CC="$HOST-gcc" --with-gmp="$PWD/gmp" \
+                        CFLAGS=-O2 LDFLAGS=-static
+            make -j4 all
+            VERBOSE=1 make -j4 check LOG_COMPILER="$QEMU"
+            make DESTDIR="$PWD/stage" install
+            mv stage/usr/local "$PKG"
+            cp README.md COPYING NEWS "$PKG/"
+            tar -cJf "$PKG.tar.xz" "$PKG"
+            chown -R "$OWNER" .'
+          tar -tvJf "c-arbint-$VER-linux-${{ matrix.target.name }}-gnu.tar.xz"
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+      - name: Upload the Linux package
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-arbint-release-linux-${{ matrix.target.name }}-gnu-${{ env.VER }}
+          if-no-files-found: error
+          path: c-arbint-${{ env.VER }}-linux-${{ matrix.target.name }}-gnu.tar.xz
+
+  macos:
+    name: Build macOS ${{ matrix.target.name }}
+    needs: [ sources ]
+    runs-on: ${{ matrix.target.runner }}
+    env:
+      VER: ${{ needs.sources.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: arm64
+            runner: macos-latest
+          - name: x86_64
+            runner: macos-26-intel
+    steps:
+      - name: Download the source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ env.VER }}
+
+      - name: Install GNU MP
+        run: brew install gmp
+
+      - name: Extract the source package
+        run: |
+          tar --strip-components=1 -mxf "c-arbint-$VER.tar.gz"
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Configure
+        run: ./configure CC=clang CFLAGS=-O2 --with-gmp="$(brew --prefix gmp)"
+
+      - name: Make
+        run: make -j4 all
+
+      - name: Full test suite
+        run: VERBOSE=1 make -j4 check
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+      - name: Stage the package
+        run: |
+          pkg=c-arbint-$VER-macos-${{ matrix.target.name }}
+          make DESTDIR="$PWD/stage" install
+          mv stage/usr/local "$pkg"
+          cp README.md COPYING NEWS "$pkg/"
+          if test -f "$pkg/bin/arbc"; then strip -S -x "$pkg/bin/arbc"; fi
+          tar -cJf "$pkg.tar.xz" "$pkg"
+          tar -tvJf "$pkg.tar.xz"
+
+      - name: Upload the macOS package
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-arbint-release-macos-${{ matrix.target.name }}-${{ env.VER }}
+          if-no-files-found: error
+          path: c-arbint-${{ env.VER }}-macos-${{ matrix.target.name }}.tar.xz
+
+  windows:
+    name: Build Windows ${{ matrix.target.name }}
+    needs: [ sources ]
+    runs-on: windows-latest
+    env:
+      VER: ${{ needs.sources.outputs.version }}
+    defaults:
+      run:
+        shell: msys2 {0}
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: x86_64
+            msystem: UCRT64
+            prefix: mingw-w64-ucrt-x86_64
+            host: x86_64-w64-mingw32
+          - name: i686
+            msystem: MINGW32
+            prefix: mingw-w64-i686
+            host: i686-w64-mingw32
+    steps:
+      - name: Download the source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ env.VER }}
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          update: true
+          msystem: ${{ matrix.target.msystem }}
+          install: >-
+            make tar gzip zip diffutils coreutils grep sed gawk
+            ${{ matrix.target.prefix }}-gcc ${{ matrix.target.prefix }}-gmp
+
+      - name: Extract the source package
+        run: |
+          tar --strip-components=1 -mxf "c-arbint-$VER.tar.gz"
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Configure
+        run: |
+          ./configure --build="`sh ./build-aux/config.guess`" \
+                      --host=${{ matrix.target.host }} \
+                      CC=${{ matrix.target.host }}-gcc --with-gmp CFLAGS=-O2 LDFLAGS=-static
+
+      - name: Make
+        run: make -j4 all
+
+      - name: Full test suite
+        run: VERBOSE=1 make -j4 check
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+      - name: Stage the package
+        run: |
+          pkg=c-arbint-$VER-windows-${{ matrix.target.name }}
+          make DESTDIR="$PWD/stage" install
+          mv stage/usr/local "$pkg"
+          cp README.md COPYING NEWS "$pkg/"
+          zip -9 -r "$pkg.zip" "$pkg"
+
+      - name: Upload the Windows package
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-arbint-release-windows-${{ matrix.target.name }}-${{ env.VER }}
+          if-no-files-found: error
+          path: c-arbint-${{ env.VER }}-windows-${{ matrix.target.name }}.zip
+
+  wasm:
+    name: Build WebAssembly (WASI)
+    needs: [ sources ]
+    runs-on: ubuntu-latest
+    env:
+      VER: ${{ needs.sources.outputs.version }}
+    steps:
+      - name: Download the source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ env.VER }}
+
+      - name: Install the WASI SDK and Wasmtime
+        run: |
+          sdk=wasi-sdk-$WASI_SDK.0-x86_64-linux
+          wt=wasmtime-$WASMTIME-x86_64-linux
+          curl -fL --retry 5 -o "$RUNNER_TEMP/sdk.tar.gz" \
+            "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK/$sdk.tar.gz"
+          curl -fL --retry 5 -o "$RUNNER_TEMP/wt.tar.xz" \
+            "https://github.com/bytecodealliance/wasmtime/releases/download/$WASMTIME/$wt.tar.xz"
+          echo "$WASI_SDK_SHA256  $RUNNER_TEMP/sdk.tar.gz" | sha256sum -c
+          echo "$WASMTIME_SHA256  $RUNNER_TEMP/wt.tar.xz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/sdk.tar.gz" -C "$HOME"
+          tar -xJf "$RUNNER_TEMP/wt.tar.xz" -C "$HOME"
+          echo "SDK=$HOME/$sdk" >> "$GITHUB_ENV"
+          echo "WT=$HOME/$wt/wasmtime" >> "$GITHUB_ENV"
+
+      - name: Extract the source package
+        run: |
+          tar --strip-components=1 -mxf "c-arbint-$VER.tar.gz"
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Configure
+        run: |
+          ./configure --host=wasm32-wasip1 CC="$SDK/bin/clang" \
+                      AR="$SDK/bin/llvm-ar" RANLIB="$SDK/bin/llvm-ranlib" CFLAGS=-O2
+
+      - name: Make
+        run: make -j4 all
+
+      - name: Full test suite under Wasmtime
+        run: VERBOSE=1 make -j4 check LOG_COMPILER="$WT"
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+      - name: Stage the package
+        run: |
+          pkg=c-arbint-$VER-wasm32-wasi
+          make DESTDIR="$PWD/stage" install
+          mv stage/usr/local "$pkg"
+          cp README.md COPYING NEWS "$pkg/"
+          tar -cJf "$pkg.tar.xz" "$pkg"
+          tar -tvJf "$pkg.tar.xz"
+
+      - name: Upload the WebAssembly package
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-arbint-release-wasm32-wasi-${{ env.VER }}
+          if-no-files-found: error
+          path: c-arbint-${{ env.VER }}-wasm32-wasi.tar.xz
+
+  dos:
+    name: Build MS-DOS i386
+    needs: [ sources ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      VER: ${{ needs.sources.outputs.version }}
+      DJGPP_RELEASE: "v3.4"
+      DJGPP_GCC: "1220"
+      DJGPP_SHA256: 8464f17017d6ab1b2bb2df4ed82357b5bf692e6e2b7fee37e315638f3d505f00
+      FREEDOS_VERSION: "1.4"
+    steps:
+      - name: Download the source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ env.VER }}
+
+      - name: Extract the source package
+        run: |
+          tar --strip-components=1 -mxf "c-arbint-$VER.tar.gz"
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Cache the FreeDOS guest
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/c-arbint-freedos
+          key: freedos-${{ runner.os }}-${{ runner.arch }}-${{ env.FREEDOS_VERSION }}-${{ hashFiles('contrib/dos/install-freedos.sh') }}
+
+      - name: Cache the DJGPP cross-toolchain
+        id: djgpp-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/djgpp
+          key: djgpp-${{ runner.os }}-${{ runner.arch }}-${{ env.DJGPP_RELEASE }}-${{ env.DJGPP_GCC }}
+
+      - name: Install DOS dependencies and the FreeDOS guest
+        run: |
+          #  Required by the prebuilt ar and ranlib.
+          sudo apt-get update
+          sudo apt-get install -y libfl2 mtools qemu-system-x86 unzip zip
+          guest="$HOME/.cache/c-arbint-freedos/$FREEDOS_VERSION"
+          contrib/dos/install-freedos.sh "$guest"
+          echo "FREEDOS_ROOT=$guest/share/c-arbint-dos" >> "$GITHUB_ENV"
+          if test -e /dev/kvm; then sudo chmod 666 /dev/kvm; fi
+
+      - name: Download the DJGPP cross-toolchain
+        if: steps.djgpp-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fL --retry 5 --connect-timeout 30 --max-time 600 \
+            -o "$RUNNER_TEMP/djgpp.tar.bz2" \
+            "https://github.com/andrewwutw/build-djgpp/releases/download/${DJGPP_RELEASE}/djgpp-linux64-gcc${DJGPP_GCC}.tar.bz2"
+          echo "$DJGPP_SHA256  $RUNNER_TEMP/djgpp.tar.bz2" | sha256sum -c
+          tar -xjf "$RUNNER_TEMP/djgpp.tar.bz2" -C "$HOME"
+
+      - name: Set up the DJGPP cross-toolchain
+        run: |
+          "$HOME/djgpp/bin/i586-pc-msdosdjgpp-gcc" --version
+          echo "$HOME/djgpp/bin" >> "$GITHUB_PATH"
+
+      - name: Build for MS-DOS
+        run: |
+          mkdir build-dos
+          ( cd build-dos && ../configure --host=i586-pc-msdosdjgpp \
+                                         CC=i586-pc-msdosdjgpp-gcc CFLAGS=-O2 \
+              && make -j4 all \
+              && make -j4 tests/t_n.exe tests/t_z.exe )
+
+      - name: Run the tests in FreeDOS
+        run: |
+          sh contrib/dos/run-suite.sh build-dos "$FREEDOS_ROOT" \
+             "$RUNNER_TEMP/dos-suite"
+
+      - name: Stage the package
+        run: |
+          pkg=c-arbint-$VER-dos-i386
+          make -C build-dos DESTDIR="$PWD/stage" install
+          mv stage/usr/local "$pkg"
+          cp README.md COPYING NEWS "$pkg/"
+          zip -9 -r "$pkg.zip" "$pkg"
+
+      - name: Upload the DOS package
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-arbint-release-dos-i386-${{ env.VER }}
+          if-no-files-found: error
+          path: c-arbint-${{ env.VER }}-dos-i386.zip
+
+  publish:
+    name: Publish the release
+    needs: [ sources, linux, linux-musl, linux-cross, macos, windows, wasm, dos ]
+    runs-on: ubuntu-latest
+    env:
+      VER: ${{ needs.sources.outputs.version }}
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+
+      - name: Assemble the release
+        run: |
+          mkdir release
+          cp "artifacts/c-arbint-$VER/c-arbint-$VER".* release/
+          cp artifacts/c-arbint-release-*-"$VER"/* release/
+          #  5 source packages and 13 binary packages.
+          test "$(find release -maxdepth 1 -type f | wc -l)" -eq 18
+          ( cd release && sha256sum -- * > SHA256SUMS )
+          ls -l release
+
+      - name: Extract the release notes
+        run: |
+          tar -xOzf "release/c-arbint-$VER.tar.gz" "c-arbint-$VER/NEWS" |
+            awk -v v="v$VER" '$1 == v { f = 1; next } f && /^v[0-9]/ { exit } f' > notes.md
+          test -s notes.md || { echo "::error::no NEWS entry for v$VER"; exit 1; }
+          cat notes.md
+
+      - name: Upload the complete release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-arbint-release-${{ env.VER }}
+          if-no-files-found: error
+          path: release
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.ARB_TAG }}
+          name: c-arbint ${{ env.VER }}
+          body_path: notes.md
+          overwrite_files: true
+          files: release/*

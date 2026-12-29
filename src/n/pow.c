@@ -175,7 +175,7 @@ static INLINE void mredc_s(lp r, clp a, clp b, clp m, limb minv, sz n) {
 }
 #endif
 
-#if ARB_DLIMB
+#if ARB_DLIMB && !(ARB_X64 && LB == 64)
 static INLINE void man_redc(lp r, clp a, clp b, clp m, limb minv) {
   dlimb p = (dlimb) a[0] * b[0], s;
   limb q = (limb) p * minv;
@@ -213,7 +213,7 @@ static INLINE void mredc_2(lp r, clp a, clp b, clp m, limb minv) {
 #define MREDC(r, a, b, m, minv, n) \
   ((n) == 1 ? man_redc((r), (a), (b), (m), (minv)) : \
    mredc_2((r), (a), (b), (m), (minv)))
-#else
+#elif !(ARB_X64 && LB == 64)
 #define MREDC mredc_s
 #endif
 

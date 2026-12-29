@@ -17,6 +17,12 @@
 #include <float.h>
 #include <math.h>
 
+#if LDBL_MANT_DIG == 64 && defined(HAVE_LDEXPL) && defined(HAVE_FLOORL)
+#define POW_LDBL 1
+#else
+#define POW_LDBL 0
+#endif
+
 static void pow_1(az_ptr r, limb v, unsigned s, u64 e, int neg) {
   limb sb[2][16], x0 = v, h = 0, l = 0, y;
   lp x, t, rp;
@@ -284,7 +290,7 @@ static sz root_up_n(lp x, clp a, sz an, u64 k) {
   lp y, p, t, q, d, z;
   TMP_DECL;
   S[0] = 0;
-#if LDBL_MANT_DIG == 64
+#if POW_LDBL
   if (k <= 256) B = 58;
 #endif
   while (R > B) {
@@ -306,7 +312,7 @@ static sz root_up_n(lp x, clp a, sz an, u64 k) {
 #endif
     f = ldexp(pow(ldexp((double) top, (int) (e % k) - 64), 1.0 / (double) k),
               (int) (e / k));
-#if LDBL_MANT_DIG == 64
+#if POW_LDBL
     if (R > 46) {
       long double A = ldexpl((long double) top, (int) e - 64),
      x0 = floorl((long double) f + 0.5L), w = 1, b = x0;

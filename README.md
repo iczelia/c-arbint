@@ -7,6 +7,8 @@ c-arbint is licensed under GNU AGPL version 3 or later. See [COPYING](COPYING).
 Report issues to Kamila Szewczyk <k@iczelia.net>. The project is hosted at
 <https://github.com/iczelia/c-arbint>.
 
+[![Build](https://github.com/iczelia/c-arbint/actions/workflows/build.yml/badge.svg?branch=trunk)](https://github.com/iczelia/c-arbint/actions/workflows/build.yml)
+
 ![AGPLv3](contrib/agplv3.png)
 
 ## Library
@@ -68,7 +70,10 @@ make check
 sudo make install
 ```
 
-The library uses C99. arbc is built on x86-64 systems with `mmap`.
+The library uses C99. arbc is built on x86-64 systems with `mmap`. Each change
+is built and tested on Linux with glibc (x86, x86-64, ARM, AArch64, RISC-V) and
+musl (x86-64, AArch64), macOS, Windows, WebAssembly (WASI) and MS-DOS (DJGPP).
+Releases include prebuilt static libraries for these platforms.
 
 | Configure option | Effect |
 | --- | --- |

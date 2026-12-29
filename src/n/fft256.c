@@ -28,8 +28,18 @@ static const u64 NP[3] =
     { UINT64_C(0x3ffc000000001), UINT64_C(0x3fff300000001),
       UINT64_C(0x3ffed00000001) };
 static const u64 NG[3] = { 11, 5, 7 };
+static const u64 NO[3] =
+    { UINT64_C(0x273b0e6db656f), UINT64_C(0x17f97d81f13b6),
+      UINT64_C(0x17be28104f3d9) };
+#define C01 UINT64_C(0x16964d2d2e6e7)
+#define C012 UINT64_C(0x1fff670d4f2b9)
 
 static u64 mulmod(u64 a, u64 b, u64 p) { return (u64) ((u128) a * b % p); }
+
+static u64 ninv(sz n, u64 p) {
+  u64 r = p - ((p - 1) >> __builtin_ctzll((u64) n));
+  return n & (n - 1) ? mulmod(r, p - (p - 1) / 3, p) : r;
+}
 
 static u64 powmod(u64 b, u64 e, u64 p) {
   u64 r = 1;
@@ -38,12 +48,21 @@ static u64 powmod(u64 b, u64 e, u64 p) {
 }
 
 static double * allocd(sz n) {
-  void * p = NULL;
-  if (posix_memalign(&p, 64, n * sizeof (double))) arb_fatal("out of memory");
-  return (double *) p;
+  u8 * p = (u8 *) malloc(n * sizeof (double) + 63);
+  if (!p) arb_fatal("out of memory");
+  return (double *) (p + (-(uintptr_t) p & 63));
 }
 
 typedef struct { double * w, * wq, * iw, * iwq;  sz n; } roots;
+typedef struct {
+  double * l, * lq, * l2, * l2q, * h, * hq, * hi, * hiq, * h2, * h2q;  sz nl;
+} tw2;
+
+#define TW_FULL ((sz) 1 << 17)
+#define TW_LO ((sz) 256)
+#define R3_FULL ((sz) 1 << 14)
+#define LG_MAX 48
+#define DIG_MAX ((sz) 1 << 18)
 
 static roots * RT[3];
 static int rt_lock;
@@ -73,6 +92,7 @@ static roots * roots_make(int k, sz n) {
 
 static const roots * roots_get(int k, sz n) {
   roots * r = __atomic_load_n(&RT[k], __ATOMIC_ACQUIRE);
+  n = MIN(n, TW_FULL);
   if (r && r->n >= n) return r;
   while (__atomic_exchange_n(&rt_lock, 1, __ATOMIC_ACQUIRE)) ;
   r = RT[k];
@@ -85,6 +105,50 @@ static const roots * roots_get(int k, sz n) {
 }
 
 typedef struct { V p, p2, pinv, c, c1, cs, cs1; } mod;
+
+static tw2 * tw_make(u64 p, u64 w, sz c, sz nl, u64 s) {
+  sz nh = c / nl, i;
+  u64 x = 1, wb = powmod(w, (u64) nl, p);
+  tw2 * t = (tw2 *) malloc(sizeof (tw2));
+  double * d;
+  if (!t) arb_fatal("out of memory");
+  d = allocd(4 * nl + 6 * nh);
+  t->l = d;  t->lq = d + nl;  t->l2 = d + 2 * nl;  t->l2q = d + 3 * nl;
+  t->h = d + 4 * nl;  t->hq = t->h + nh;  t->hi = t->hq + nh;
+  t->hiq = t->hi + nh;  t->h2 = t->hiq + nh;  t->h2q = t->h2 + nh;
+  t->nl = nl;
+  Fi(nl,
+    t->l[i] = (double) x;  t->l2[i] = (double) mulmod(x, x, p);
+    t->lq[i] = t->l[i] / (double) p;  t->l2q[i] = t->l2[i] / (double) p;
+    x = mulmod(x, w, p));
+  x = 1;
+  Fi(nh,
+    t->h[i] = (double) x;  t->hi[i] = (double) mulmod(x, s, p);
+    t->h2[i] = (double) mulmod(x, x, p);
+    t->hq[i] = t->h[i] / (double) p;  t->hiq[i] = t->hi[i] / (double) p;
+    t->h2q[i] = t->h2[i] / (double) p;
+    x = mulmod(x, wb, p));
+  return t;
+}
+
+static tw2 * TWB[3][2][LG_MAX], * TW3[3][2][LG_MAX];
+
+static const tw2 * tw_get(int k, int inv, sz len, int r3) {
+  int lg = __builtin_ctzll((u64) len);
+  tw2 ** s = r3 ? &TW3[k][inv][lg] : &TWB[k][inv][lg], * r;
+  if ((r = __atomic_load_n(s, __ATOMIC_ACQUIRE))) return r;
+  while (__atomic_exchange_n(&rt_lock, 1, __ATOMIC_ACQUIRE)) ;
+  if (!(r = *s)) {
+    u64 p = NP[k], n = r3 ? 3 * (u64) len : (u64) len,
+        w = powmod(NG[k], (p - 1) / n, p);
+    if (inv) w = powmod(w, p - 2, p);
+    r = r3 ? tw_make(p, w, len, len <= R3_FULL ? len : TW_LO, 1)
+           : tw_make(p, w, len / 4, TW_LO, powmod(w, n / 4, p));
+    __atomic_store_n(s, r, __ATOMIC_RELEASE);
+  }
+  __atomic_store_n(&rt_lock, 0, __ATOMIC_RELEASE);
+  return r;
+}
 
 #define BCAST(x) _mm256_set1_pd((double) (x))
 #define LD(p) _mm256_load_pd(p)
@@ -137,6 +201,20 @@ static INLINE void bf_dif1(V * a, V * b, const mod * m) {
 
 static INLINE void bf_dit(V * a, V * b, V w, V wq, const mod * m) {
   V x = *a, t = mulws(*b, w, wq, m);
+  *a = red2(_mm256_add_pd(x, t), m->p2);
+  *b = redn(_mm256_sub_pd(x, t), m->p2);
+}
+
+static INLINE void bf_dif2(V * a, V * b, V l, V lq, V h, V hq,
+                           const mod * m) {
+  V x = *a, y = *b;
+  *a = red2(_mm256_add_pd(x, y), m->p2);
+  *b = mulws(mulws(_mm256_sub_pd(x, y), l, lq, m), h, hq, m);
+}
+
+static INLINE void bf_dit2(V * a, V * b, V l, V lq, V h, V hq,
+                           const mod * m) {
+  V x = *a, t = mulws(mulws(*b, l, lq, m), h, hq, m);
   *a = red2(_mm256_add_pd(x, t), m->p2);
   *b = redn(_mm256_sub_pd(x, t), m->p2);
 }
@@ -246,19 +324,61 @@ static void dit_level4(double * x, sz n, sz len, const roots * R,
     }
 }
 
+#define BIG_LD(T, a)                                                      \
+  V h = BCAST(T->h[a]), hq = BCAST(T->hq[a]), hi = BCAST(T->hi[a]),       \
+    hiq = BCAST(T->hiq[a]), h2 = BCAST(T->h2[a]), h2q = BCAST(T->h2q[a])
+#define BIG_LO(T, b)                                                      \
+  V l = LD(T->l + b), lq = LD(T->lq + b), l2 = LD(T->l2 + b),             \
+    l2q = LD(T->l2q + b)
+
+static void dif_big(double * x, sz n, const tw2 * T, const mod * m) {
+  sz q = n / 4, a, b;
+  for (a = 0; a < q / T->nl; a++) {
+    BIG_LD(T, a);
+    for (b = 0; b < T->nl; b += 4) {
+      double * y = x + a * T->nl + b;
+      V u = LD(y), v = LD(y + q), c = LD(y + 2 * q), d = LD(y + 3 * q);
+      BIG_LO(T, b);
+      bf_dif2(&u, &c, l, lq, h, hq, m);
+      bf_dif2(&v, &d, l, lq, hi, hiq, m);
+      bf_dif2(&u, &v, l2, l2q, h2, h2q, m);
+      bf_dif2(&c, &d, l2, l2q, h2, h2q, m);
+      ST(y, u);  ST(y + q, v);  ST(y + 2 * q, c);  ST(y + 3 * q, d);
+    }
+  }
+}
+
+static void dit_big(double * x, sz n, const tw2 * T, const mod * m) {
+  sz q = n / 4, a, b;
+  for (a = 0; a < q / T->nl; a++) {
+    BIG_LD(T, a);
+    for (b = 0; b < T->nl; b += 4) {
+      double * y = x + a * T->nl + b;
+      V u = LD(y), v = LD(y + q), c = LD(y + 2 * q), d = LD(y + 3 * q);
+      BIG_LO(T, b);
+      bf_dit2(&u, &v, l2, l2q, h2, h2q, m);
+      bf_dit2(&c, &d, l2, l2q, h2, h2q, m);
+      bf_dit2(&u, &c, l, lq, h, hq, m);
+      bf_dit2(&v, &d, l, lq, hi, hiq, m);
+      ST(y, u);  ST(y + q, v);  ST(y + 2 * q, c);  ST(y + 3 * q, d);
+    }
+  }
+}
+
 #define CACHE_LEN ((sz) 1 << 13)
 
-static void dif(double * x, sz n, const roots * R, const mod * m) {
+static void dif(double * x, sz n, const roots * R, const mod * m, int k) {
   sz len;
   if (n > CACHE_LEN) {
     if (n / 2 == CACHE_LEN) {
       dif_level(x, n, n, R, m);
-      dif(x, n / 2, R, m);
-      dif(x + n / 2, n / 2, R, m);
+      dif(x, n / 2, R, m, k);
+      dif(x + n / 2, n / 2, R, m, k);
       return;
     }
-    dif_level4(x, n, n, R, m);
-    for (len = 0; len < 4; len++) dif(x + len * (n / 4), n / 4, R, m);
+    if (n > TW_FULL) dif_big(x, n, tw_get(k, 0, n, 0), m);
+    else dif_level4(x, n, n, R, m);
+    for (len = 0; len < 4; len++) dif(x + len * (n / 4), n / 4, R, m, k);
     return;
   }
   for (len = n; len >= 16; len /= 4) dif_level4(x, n, len, R, m);
@@ -266,18 +386,19 @@ static void dif(double * x, sz n, const roots * R, const mod * m) {
   dif_last2(x, n, R, m);
 }
 
-static void dit(double * x, sz n, const roots * R, const mod * m) {
+static void dit(double * x, sz n, const roots * R, const mod * m, int k) {
   sz len, lens[40];
   int c = 0;
   if (n > CACHE_LEN) {
     if (n / 2 == CACHE_LEN) {
-      dit(x, n / 2, R, m);
-      dit(x + n / 2, n / 2, R, m);
+      dit(x, n / 2, R, m, k);
+      dit(x + n / 2, n / 2, R, m, k);
       dit_level(x, n, n, R, m);
       return;
     }
-    for (len = 0; len < 4; len++) dit(x + len * (n / 4), n / 4, R, m);
-    dit_level4(x, n, n, R, m);
+    for (len = 0; len < 4; len++) dit(x + len * (n / 4), n / 4, R, m, k);
+    if (n > TW_FULL) dit_big(x, n, tw_get(k, 1, n, 0), m);
+    else dit_level4(x, n, n, R, m);
     return;
   }
   dit_first2(x, n, R, m);
@@ -286,83 +407,71 @@ static void dit(double * x, sz n, const roots * R, const mod * m) {
   while (c) dit_level4(x, n, lens[--c], R, m);
 }
 
-typedef struct { double * t, * tq, o, oq;  sz m; } roots3;
-
-static roots3 * RT3[3][48];
-
-static const roots3 * roots3_get(int k, sz m) {
-  int lg = __builtin_ctzll((u64) m);
-  roots3 * r = __atomic_load_n(&RT3[k][lg], __ATOMIC_ACQUIRE);
-  if (r) return r;
-  while (__atomic_exchange_n(&rt_lock, 1, __ATOMIC_ACQUIRE)) ;
-  r = RT3[k][lg];
-  if (!r) {
-    u64 p = NP[k], w = powmod(NG[k], (p - 1) / (3 * (u64) m), p),
-    wi = powmod(w, p - 2, p), x = 1, y = 1, o;
-    sz j;
-    r = (roots3 *) malloc(sizeof (roots3));
-    if (!r) arb_fatal("out of memory");
-    r->t = allocd(4 * m);  r->tq = allocd(4 * m);  r->m = m;
-    for (j = 0; j < m; j++) {
-      r->t[j] = (double) x;  r->t[2 * m + j] = (double) y;
-      r->t[m + j] = (double) mulmod(x, x, p);
-      r->t[3 * m + j] = (double) mulmod(y, y, p);
-      x = mulmod(x, w, p);  y = mulmod(y, wi, p);
-    }
-    for (j = 0; j < 4 * m; j++) r->tq[j] = r->t[j] / (double) p;
-    o = powmod(w, (u64) m, p);
-    r->o = (double) o;  r->oq = (double) o / (double) p;
-    __atomic_store_n(&RT3[k][lg], r, __ATOMIC_RELEASE);
-  }
-  __atomic_store_n(&rt_lock, 0, __ATOMIC_RELEASE);
-  return r;
-}
-
-static void r3_fwd(double * x, sz m, const roots3 * R, const mod * mo) {
-  V o = BCAST(R->o), oq = BCAST(R->oq), p2 = mo->p2;
-  sz j;
-  for (j = 0; j < m; j += 4) {
-    V a = LD(x + j), b = LD(x + m + j), c = LD(x + 2 * m + j), e, t1, t2;
-    e = mulw(_mm256_add_pd(_mm256_sub_pd(b, c), p2), o, oq, mo);
-    t1 = red2(_mm256_add_pd(_mm256_sub_pd(a, c), p2), p2);
-    t2 = red2(_mm256_add_pd(_mm256_sub_pd(a, b), p2), p2);
-    ST(x + j, red2(_mm256_add_pd(a, red2(_mm256_add_pd(b, c), p2)), p2));
-    ST(x + m + j, mulw(_mm256_add_pd(t1, e), LD(R->t + j), LD(R->tq + j), mo));
-    ST(x + 2 * m + j,
-       mulw(_mm256_add_pd(_mm256_sub_pd(t2, e), p2), LD(R->t + m + j),
-            LD(R->tq + m + j), mo));
+static INLINE void r3_fwd_blk(double * x, sz m, const tw2 * T, sz a, V o,
+                              V oq, int two, const mod * mo) {
+  V p2 = mo->p2, h = BCAST(T->h[a]), hq = BCAST(T->hq[a]),
+    h2 = BCAST(T->h2[a]), h2q = BCAST(T->h2q[a]);
+  sz b;
+  for (b = 0; b < T->nl; b += 4) {
+    double * y = x + a * T->nl + b;
+    V u = LD(y), v = LD(y + m), c = LD(y + 2 * m), e, t1, t2, r1, r2;
+    e = mulw(_mm256_add_pd(_mm256_sub_pd(v, c), p2), o, oq, mo);
+    t1 = red2(_mm256_add_pd(_mm256_sub_pd(u, c), p2), p2);
+    t2 = red2(_mm256_add_pd(_mm256_sub_pd(u, v), p2), p2);
+    ST(y, red2(_mm256_add_pd(u, red2(_mm256_add_pd(v, c), p2)), p2));
+    r1 = mulw(_mm256_add_pd(t1, e), LD(T->l + b), LD(T->lq + b), mo);
+    r2 = mulw(_mm256_add_pd(_mm256_sub_pd(t2, e), p2), LD(T->l2 + b),
+              LD(T->l2q + b), mo);
+    if (two) { r1 = mulw(r1, h, hq, mo);  r2 = mulw(r2, h2, h2q, mo); }
+    ST(y + m, r1);  ST(y + 2 * m, r2);
   }
 }
 
-static void r3_inv(double * x, sz m, const roots3 * R, const mod * mo) {
-  V o = BCAST(R->o), oq = BCAST(R->oq), p2 = mo->p2;
-  sz j;
-  for (j = 0; j < m; j += 4) {
-    V z0 = LD(x + j), z1, z2, e, t1, t2;
-    z1 = mulws(LD(x + m + j), LD(R->t + 2 * m + j), LD(R->tq + 2 * m + j), mo);
-    z2 = mulws(LD(x + 2 * m + j), LD(R->t + 3 * m + j), LD(R->tq + 3 * m + j),
-               mo);
+static INLINE void r3_inv_blk(double * x, sz m, const tw2 * T, sz a, V o,
+                              V oq, int two, const mod * mo) {
+  V p2 = mo->p2, h = BCAST(T->h[a]), hq = BCAST(T->hq[a]),
+    h2 = BCAST(T->h2[a]), h2q = BCAST(T->h2q[a]);
+  sz b;
+  for (b = 0; b < T->nl; b += 4) {
+    double * y = x + a * T->nl + b;
+    V z0 = LD(y), z1, z2, e, t1, t2;
+    z1 = mulws(LD(y + m), LD(T->l + b), LD(T->lq + b), mo);
+    z2 = mulws(LD(y + 2 * m), LD(T->l2 + b), LD(T->l2q + b), mo);
+    if (two) { z1 = mulws(z1, h, hq, mo);  z2 = mulws(z2, h2, h2q, mo); }
     e = mulws(_mm256_sub_pd(z1, z2), o, oq, mo);
     t1 = redn(_mm256_sub_pd(z0, z1), p2);
     t2 = redn(_mm256_sub_pd(z0, z2), p2);
-    ST(x + j, red2(_mm256_add_pd(z0, red2(_mm256_add_pd(z1, z2), p2)), p2));
-    ST(x + m + j, redn(_mm256_sub_pd(t1, e), p2));
-    ST(x + 2 * m + j, red2(_mm256_add_pd(t2, e), p2));
+    ST(y, red2(_mm256_add_pd(z0, red2(_mm256_add_pd(z1, z2), p2)), p2));
+    ST(y + m, redn(_mm256_sub_pd(t1, e), p2));
+    ST(y + 2 * m, red2(_mm256_add_pd(t2, e), p2));
   }
 }
 
-static void fwd(double * x, sz n, sz m3, const roots * R, const roots3 * R3,
-                const mod * m) {
-  if (!m3) { dif(x, n, R, m);  return; }
-  r3_fwd(x, m3, R3, m);
-  dif(x, m3, R, m);  dif(x + m3, m3, R, m);  dif(x + 2 * m3, m3, R, m);
+static void r3(double * x, sz m, int k, int inv, const mod * mo) {
+  const tw2 * T = tw_get(k, inv, m, 1);
+  V o = BCAST(NO[k]), oq = BCAST((double) NO[k] / (double) NP[k]);
+  sz a;
+  if (inv) {
+    r3_inv_blk(x, m, T, 0, o, oq, 0, mo);
+    for (a = 1; a < m / T->nl; a++) r3_inv_blk(x, m, T, a, o, oq, 1, mo);
+  } else {
+    r3_fwd_blk(x, m, T, 0, o, oq, 0, mo);
+    for (a = 1; a < m / T->nl; a++) r3_fwd_blk(x, m, T, a, o, oq, 1, mo);
+  }
 }
 
-static void inv(double * x, sz n, sz m3, const roots * R, const roots3 * R3,
-                const mod * m) {
-  if (!m3) { dit(x, n, R, m);  return; }
-  dit(x, m3, R, m);  dit(x + m3, m3, R, m);  dit(x + 2 * m3, m3, R, m);
-  r3_inv(x, m3, R3, m);
+static void fwd(double * x, sz n, sz m3, const roots * R, const mod * m,
+                int k) {
+  if (!m3) { dif(x, n, R, m, k);  return; }
+  r3(x, m3, k, 0, m);
+  dif(x, m3, R, m, k);  dif(x + m3, m3, R, m, k);  dif(x + 2 * m3, m3, R, m, k);
+}
+
+static void inv(double * x, sz n, sz m3, const roots * R, const mod * m,
+                int k) {
+  if (!m3) { dit(x, n, R, m, k);  return; }
+  dit(x, m3, R, m, k);  dit(x + m3, m3, R, m, k);  dit(x + 2 * m3, m3, R, m, k);
+  r3(x, m3, k, 1, m);
 }
 
 static void load_mod(double * f, const double * d, sz n, const mod * m) {
@@ -395,8 +504,7 @@ static INLINE __m256i to_int(V x, V c) {
 
 static void scale_garner(double * f0, double * f1, double * f2, sz n, u64 s) {
   u64 p0 = NP[0], p1 = NP[1], p2 = NP[2];
-  u64 c01 = powmod(p0 % p1, p1 - 2, p1), p0m2 = p0 % p2;
-  u64 c012 = powmod(mulmod(p0 % p2, p1 % p2, p2), p2 - 2, p2);
+  u64 c01 = C01, p0m2 = p0 % p2, c012 = C012;
   u128 P01 = (u128) p0 * p1;
   V w = BCAST(s), wq = BCAST((double) s / (double) p2);
   V vc01 = BCAST(c01), vc01q = BCAST((double) c01 / (double) p1);
@@ -448,9 +556,10 @@ static void scale_garner(double * f0, double * f1, double * f2, sz n, u64 s) {
 
 static sz digits(sz n) { return (n * 64 + 51) / 52; }
 
-static void to52d(double * d, clp a, sz an, sz n) {
+static void to52d(double * d, clp a, sz an, sz n, u64 p) {
   sz nd = digits(an), j = 0, nb = 8 * an;
   const unsigned char * b = (const unsigned char *) a;
+  V p2 = BCAST(2 * p);
   if (nb >= 29) {
     __m256i sh =
         _mm256_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7, 6, 7, 8, 9, 10, 11, 12, 13,
@@ -467,7 +576,8 @@ static void to52d(double * d, clp a, sz an, sz n) {
                               (const __m128i *) (const void *) q);
       x = _mm256_and_si256(_mm256_srlv_epi64(_mm256_shuffle_epi8(x, sh), cnt),
                            mk);
-      ST(d + j, _mm256_sub_pd(_mm256_castsi256_pd(_mm256_or_si256(x, ex)), c));
+      ST(d + j, red2(red2(_mm256_sub_pd(
+                    _mm256_castsi256_pd(_mm256_or_si256(x, ex)), c), p2), p2));
     }
   }
   for (; j < nd; j++) {
@@ -475,7 +585,10 @@ static void to52d(double * d, clp a, sz an, sz n) {
     unsigned s = (unsigned) (bit % 64);
     u64 v = a[k] >> s;
     if (s > 12 && k + 1 < an) v |= a[k + 1] << (64 - s);
-    d[j] = (double) (int64_t) (v & M52);
+    v &= M52;
+    if (v >= 2 * p) v -= 2 * p;
+    if (v >= 2 * p) v -= 2 * p;
+    d[j] = (double) (int64_t) v;
   }
   for (; j < n; j++) d[j] = 0;
 }
@@ -526,49 +639,57 @@ static sz tlen(sz nd, sz * m3) {
   return n;
 }
 
-static void convolve(u64 * const * f, double * g, const double * da,
-                     const double * db, sz n, sz m3, int sqr) {
+static void digs(double * d, const double * dd, clp a, sz an, sz n,
+                 const mod * m, u64 p) {
+  if (dd) load_mod(d, dd, n, m);
+  else to52d(d, a, an, n, p);
+}
+
+static void convolve(u64 * const * f, double * g, clp a, sz an, clp b, sz bn,
+                     sz n, sz m3) {
+  double * da = NULL, * db = NULL;
   int k;
+  TMP_DECL;
+  TMP_MARK;
+  if (n <= DIG_MAX) {
+    to52d(da = (double *) (void *) TMP_LIMBS(n), a, an, n, 0);
+    if (g) to52d(db = (double *) (void *) TMP_LIMBS(n), b, bn, n, 0);
+  }
   for (k = 0; k < 3; k++) {
     const roots * R = roots_get(k, m3 ? m3 : n);
-    const roots3 * R3 = m3 ? roots3_get(k, m3) : NULL;
     double * F = (double *) (void *) f[k];
     mod m;
     u64 p = NP[k];
     mod_init(&m, p);
-    load_mod(F, da, n, &m);
-    fwd(F, n, m3, R, R3, &m);
-    if (sqr) pointwise(F, F, n, &m);
+    digs(F, da, a, an, n, &m, p);
+    fwd(F, n, m3, R, &m, k);
+    if (!g) pointwise(F, F, n, &m);
     else {
-      load_mod(g, db, n, &m);
-      fwd(g, n, m3, R, R3, &m);
+      digs(g, db, b, bn, n, &m, p);
+      fwd(g, n, m3, R, &m, k);
       pointwise(F, g, n, &m);
     }
-    inv(F, n, m3, R, R3, &m);
-    if (k < 2) scale(F, n, powmod((u64) n % p, p - 2, p), p, &m);
+    inv(F, n, m3, R, &m, k);
+    if (k < 2) scale(F, n, ninv(n, p), p, &m);
     else scale_garner((double *) (void *) f[0], (double *) (void *) f[1], F, n,
-                      powmod((u64) n % p, p - 2, p));
+                      ninv(n, p));
   }
+  TMP_FREE;
 }
 
 static void transform_mul(lp r, clp a, sz an, clp b, sz bn, int sqr) {
   sz na = digits(an), nb = digits(bn), nd = na + nb, m3, n = tlen(nd, &m3),
    out = digits(an + bn) + 3;
-  double * da, * db, * g;
-  u64 * f[3], * D;
+  double * g;
+  u64 * f[3];
   TMP_DECL;
   TMP_MARK;
-  da = (double *) (void *) TMP_LIMBS(n);
-  db = sqr ? da : (double *) (void *) TMP_LIMBS(n);
-  f[0] = (u64 *) TMP_LIMBS(n);  f[1] = (u64 *) TMP_LIMBS(n);
+  f[0] = (u64 *) TMP_LIMBS(MAX(n, out));  f[1] = (u64 *) TMP_LIMBS(n);
   f[2] = (u64 *) TMP_LIMBS(n);
   g = sqr ? NULL : (double *) (void *) TMP_LIMBS(n);
-  D = (u64 *) TMP_LIMBS(out);
-  to52d(da, a, an, n);
-  if (!sqr) to52d(db, b, bn, n);
-  convolve(f, g, da, db, n, m3, sqr);
-  crt(D, out, f, n);
-  from52(r, D, an + bn);
+  convolve(f, g, a, an, b, bn, n, m3);
+  crt(f[0], out, f, n);
+  from52(r, f[0], an + bn);
   TMP_FREE;
 }
 
@@ -585,20 +706,15 @@ sz an_wrap_size_fft256(sz m) {
 void an_mul_wrap_fft256(lp r, sz m, clp a, sz an, clp b, sz bn) {
   sz n = m / 13 * 16, m3 = n & (n - 1) ? n / 3 : 0, i;
   int sqr = a == b && an == bn;
-  double * da, * db, * g;
+  double * g;
   u64 * f[3], * D;
   if (m < FFT256_WRAP_MIN) { an_mul_wrap_c(r, m, a, an, b, bn);  return; }
   TMP_DECL;
   TMP_MARK;
-  da = (double *) (void *) TMP_LIMBS(n);
-  db = sqr ? da : (double *) (void *) TMP_LIMBS(n);
-  f[0] = (u64 *) TMP_LIMBS(n);  f[1] = (u64 *) TMP_LIMBS(n);
+  f[0] = D = (u64 *) TMP_LIMBS(n + 3);  f[1] = (u64 *) TMP_LIMBS(n);
   f[2] = (u64 *) TMP_LIMBS(n);
   g = sqr ? NULL : (double *) (void *) TMP_LIMBS(n);
-  D = (u64 *) TMP_LIMBS(n + 3);
-  to52d(da, a, an, n);
-  if (!sqr) to52d(db, b, bn, n);
-  convolve(f, g, da, db, n, m3, sqr);
+  convolve(f, g, a, an, b, bn, n, m3);
   crt(D, n + 3, f, n);
   { u64 c[3], cy;
     sz j;

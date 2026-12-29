@@ -48,6 +48,7 @@ typedef ptrdiff_t sd;
 #define UNLIKELY(x) __builtin_expect(!!(x), 0)
 #define PREFETCH(p) __builtin_prefetch(p)
 #define ALIGNED(n)  __attribute__((__aligned__(n)))
+#define ARB_PRINTF(f, a) __attribute__((__format__(__printf__, f, a)))
 #define ARB_GNU 1
 #else
 #define INLINE
@@ -60,6 +61,7 @@ typedef ptrdiff_t sd;
 #define UNLIKELY(x) (x)
 #define PREFETCH(p) ((void) 0)
 #define ALIGNED(n)
+#define ARB_PRINTF(f, a)
 #define ARB_GNU 0
 #endif
 

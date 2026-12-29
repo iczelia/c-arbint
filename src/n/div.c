@@ -1013,9 +1013,9 @@ static NOINLINE void dx_hensel2(lp q, clp n, sz nn, clp d) {
             "jnz 1b"
             : [w0] "+&r" (w0), [w1] "+&r" (w1), [b] "+&r" (b), [k] "+&r" (k),
               [t] "=&r" (t), [h] "=&r" (h), [qi] "=&r" (qi), "=&a" (ca),
-              "=&d" (cd), "=m" (*(limb (*)[]) q)
+              "=&d" (cd), "=m" (AN_WR(q))
             : [np] "r" (np), [qp] "r" (qp), [di] "m" (di), [d0] "m" (d0),
-              [d1] "m" (d1), "m" (*(const limb (*)[]) n)
+              [d1] "m" (d1), "m" (AN_RD(n))
             : "cc");
   }
 #else

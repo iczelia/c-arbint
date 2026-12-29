@@ -1,0 +1,511 @@
+name: Build
+
+on:
+  push:
+    branches: [ '**' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WASI_SDK: "35"
+  WASI_SDK_SHA256: 92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72
+  WASMTIME: v52.0.1
+  WASMTIME_SHA256: d9ba28a44c5eef07c6ca9290264433087895a601aef48ba7ea37d92922fdca9b
+
+jobs:
+  dist:
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Install GNU MP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgmp-dev
+
+      - name: Bootstrap and configure
+        run: ./bootstrap && ./configure
+
+      - name: Make source package
+        run: make VERSION=${{ github.sha }} dist-gzip
+
+      - name: Upload source package artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-arbint-${{ github.sha }}
+          path: c-arbint-${{ github.sha }}.tar.gz
+
+      - name: Run distcheck
+        run: make -j4 distcheck
+
+  linux:
+    name: Linux x86_64 ${{ matrix.cc }}
+    needs: [ dist ]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [ gcc, clang ]
+    steps:
+      - name: Download source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ github.sha }}
+
+      - name: Install GNU MP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgmp-dev
+
+      - name: Extract source package
+        run: |
+          tar --strip-components=1 -mxf c-arbint-${{ github.sha }}.tar.gz
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Configure
+        run: ./configure CC=${{ matrix.cc }} --with-gmp
+
+      - name: Make
+        run: make -j4 all
+
+      - name: Test suite under each kernel tier
+        run: VERBOSE=1 make -j4 check-kernels
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+  linux-ubsan:
+    name: Linux x86_64 ${{ matrix.cc }} UBSan
+    needs: [ dist ]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [ gcc, clang ]
+    env:
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+      - name: Download source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ github.sha }}
+
+      - name: Install GNU MP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgmp-dev
+
+      - name: Extract source package
+        run: |
+          tar --strip-components=1 -mxf c-arbint-${{ github.sha }}.tar.gz
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      #  ASan stops at the deliberate over-read in asc_part, so UBSan only.
+      - name: Configure
+        run: |
+          ./configure CC=${{ matrix.cc }} --disable-asm --with-gmp \
+            CFLAGS="-O1 -g -fsanitize=undefined -fno-sanitize-recover=undefined" \
+            LDFLAGS=-fsanitize=undefined
+
+      - name: Make
+        run: make -j4 all
+
+      - name: Test suite
+        run: VERBOSE=1 make -j4 check
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+  linux-i386:
+    name: Linux i386 (32-bit)
+    needs: [ dist ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ github.sha }}
+
+      - name: Install the 32-bit toolchain and GNU MP
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y gcc-multilib libgmp-dev:i386
+
+      - name: Extract source package
+        run: |
+          tar --strip-components=1 -mxf c-arbint-${{ github.sha }}.tar.gz
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Configure
+        run: ./configure --host=i686-pc-linux-gnu CC="gcc -m32" --with-gmp
+
+      - name: Make
+        run: make -j4 all
+
+      - name: Confirm the tests are 32-bit
+        run: |
+          make -j4 tests/t_n
+          file tests/t_n
+          file tests/t_n | grep -q 'ELF 32-bit' \
+            || { echo "not a 32-bit build"; exit 1; }
+
+      - name: Test suite
+        run: VERBOSE=1 make -j4 check
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+  linux-aarch64:
+    name: Linux aarch64 ${{ matrix.cc }}
+    needs: [ dist ]
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [ gcc, clang ]
+    steps:
+      - name: Download source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ github.sha }}
+
+      - name: Install GNU MP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgmp-dev
+
+      - name: Extract source package
+        run: |
+          tar --strip-components=1 -mxf c-arbint-${{ github.sha }}.tar.gz
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Configure
+        run: ./configure CC=${{ matrix.cc }} --with-gmp
+
+      - name: Make
+        run: make -j4 all
+
+      - name: Test suite
+        run: VERBOSE=1 make -j4 check
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+  linux-musl:
+    name: Linux musl ${{ matrix.runner }}
+    needs: [ dist ]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ ubuntu-24.04, ubuntu-24.04-arm ]
+    steps:
+      - name: Download source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ github.sha }}
+
+      - name: Extract source package
+        run: |
+          tar --strip-components=1 -mxf c-arbint-${{ github.sha }}.tar.gz
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Build and test in Alpine
+        run: |
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" alpine:3.22 sh -ec '
+            apk add build-base gmp-dev
+            ./configure --with-gmp CFLAGS="-O2 -g"
+            make -j4 all
+            VERBOSE=1 make -j4 check'
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+  linux-cross:
+    name: Linux ${{ matrix.target.arch }} (QEMU)
+    needs: [ dist ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - arch: armhf
+            host: arm-linux-gnueabihf
+            qemu: arm
+          - arch: riscv64
+            host: riscv64-linux-gnu
+            qemu: riscv64
+    steps:
+      - name: Download source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ github.sha }}
+
+      - name: Extract source package
+        run: |
+          tar --strip-components=1 -mxf c-arbint-${{ github.sha }}.tar.gz
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Build and test in Debian under QEMU
+        run: |
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" \
+            -e ARCH=${{ matrix.target.arch }} -e HOST=${{ matrix.target.host }} \
+            -e QEMU=qemu-${{ matrix.target.qemu }} debian:trixie sh -ec '
+            dpkg --add-architecture "$ARCH"
+            apt-get update
+            apt-get install -y --no-install-recommends build-essential file qemu-user \
+              "gcc-$HOST" "libc6-dev-$ARCH-cross" "libgmp-dev:$ARCH"
+            mkdir -p gmp/include gmp/lib
+            ln -sf "/usr/include/$HOST/gmp.h" gmp/include/gmp.h
+            ln -sf "/usr/lib/$HOST/libgmp.a" gmp/lib/libgmp.a
+            ./configure --host="$HOST" CC="$HOST-gcc" --with-gmp="$PWD/gmp" \
+                        CFLAGS="-O2 -g" LDFLAGS=-static
+            make -j4 all
+            make -j4 tests/t_n
+            file tests/t_n
+            VERBOSE=1 make -j4 check LOG_COMPILER="$QEMU"'
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+  wasm:
+    name: WebAssembly (WASI)
+    needs: [ dist ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ github.sha }}
+
+      - name: Install the WASI SDK and Wasmtime
+        run: |
+          sdk=wasi-sdk-$WASI_SDK.0-x86_64-linux
+          wt=wasmtime-$WASMTIME-x86_64-linux
+          curl -fL --retry 5 -o "$RUNNER_TEMP/sdk.tar.gz" \
+            "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK/$sdk.tar.gz"
+          curl -fL --retry 5 -o "$RUNNER_TEMP/wt.tar.xz" \
+            "https://github.com/bytecodealliance/wasmtime/releases/download/$WASMTIME/$wt.tar.xz"
+          echo "$WASI_SDK_SHA256  $RUNNER_TEMP/sdk.tar.gz" | sha256sum -c
+          echo "$WASMTIME_SHA256  $RUNNER_TEMP/wt.tar.xz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/sdk.tar.gz" -C "$HOME"
+          tar -xJf "$RUNNER_TEMP/wt.tar.xz" -C "$HOME"
+          echo "SDK=$HOME/$sdk" >> "$GITHUB_ENV"
+          echo "WT=$HOME/$wt/wasmtime" >> "$GITHUB_ENV"
+
+      - name: Extract source package
+        run: |
+          tar --strip-components=1 -mxf c-arbint-${{ github.sha }}.tar.gz
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Configure
+        run: |
+          ./configure --host=wasm32-wasip1 CC="$SDK/bin/clang" \
+                      AR="$SDK/bin/llvm-ar" RANLIB="$SDK/bin/llvm-ranlib" \
+                      CFLAGS="-O2 -g"
+
+      - name: Make
+        run: make -j4 all
+
+      - name: Test suite under Wasmtime
+        run: VERBOSE=1 make -j4 check LOG_COMPILER="$WT"
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+  macos:
+    name: macOS ${{ matrix.os }}
+    needs: [ dist ]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ macos-latest, macos-26-intel ]
+    steps:
+      - name: Download source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ github.sha }}
+
+      - name: Install GNU MP
+        run: brew install gmp
+
+      - name: Extract source package
+        run: |
+          tar --strip-components=1 -mxf c-arbint-${{ github.sha }}.tar.gz
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Configure
+        run: ./configure CC=clang --with-gmp="$(brew --prefix gmp)"
+
+      - name: Make
+        run: make -j4 all
+
+      - name: Test suite under each kernel tier
+        run: VERBOSE=1 make -j4 check-kernels
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+  windows:
+    name: Windows ${{ matrix.msystem }}
+    needs: [ dist ]
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - msystem: UCRT64
+            prefix: mingw-w64-ucrt-x86_64
+            host: x86_64-w64-mingw32
+          - msystem: MINGW32
+            prefix: mingw-w64-i686
+            host: i686-w64-mingw32
+    steps:
+      - name: Download source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ github.sha }}
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          update: true
+          msystem: ${{ matrix.msystem }}
+          install: >-
+            make tar gzip diffutils coreutils grep sed gawk
+            ${{ matrix.prefix }}-gcc ${{ matrix.prefix }}-gmp
+
+      - name: Extract source package
+        run: |
+          tar --strip-components=1 -mxf c-arbint-${{ github.sha }}.tar.gz
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Configure
+        run: |
+          ./configure --build="`sh ./build-aux/config.guess`" \
+                      --host=${{ matrix.host }} \
+                      CC=${{ matrix.host }}-gcc --with-gmp LDFLAGS=-static
+
+      - name: Make
+        run: make -j4 all
+
+      - name: Test suite under each kernel tier
+        run: VERBOSE=1 make -j4 check-kernels
+
+      - name: Show the test logs
+        if: failure()
+        run: cat test-suite.log tests/*.log 2>&1 || true
+
+  dos:
+    name: MS-DOS i386 (DJGPP, FreeDOS)
+    needs: [ dist ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      DJGPP_RELEASE: "v3.4"
+      DJGPP_GCC: "1220"
+      DJGPP_SHA256: 8464f17017d6ab1b2bb2df4ed82357b5bf692e6e2b7fee37e315638f3d505f00
+      FREEDOS_VERSION: "1.4"
+    steps:
+      - name: Download source package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: c-arbint-${{ github.sha }}
+
+      - name: Extract source package
+        run: |
+          tar --strip-components=1 -mxf c-arbint-${{ github.sha }}.tar.gz
+          sleep 1
+          touch aclocal.m4 configure config.h.in Makefile.in
+
+      - name: Cache the FreeDOS guest
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/c-arbint-freedos
+          key: freedos-${{ runner.os }}-${{ runner.arch }}-${{ env.FREEDOS_VERSION }}-${{ hashFiles('contrib/dos/install-freedos.sh') }}
+
+      - name: Cache the DJGPP cross-toolchain
+        id: djgpp-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/djgpp
+          key: djgpp-${{ runner.os }}-${{ runner.arch }}-${{ env.DJGPP_RELEASE }}-${{ env.DJGPP_GCC }}
+
+      - name: Install DOS dependencies and the FreeDOS guest
+        run: |
+          #  The prebuilt ar and ranlib require the flex runtime.
+          sudo apt-get update
+          sudo apt-get install -y libfl2 mtools qemu-system-x86 unzip
+          guest="$HOME/.cache/c-arbint-freedos/$FREEDOS_VERSION"
+          contrib/dos/install-freedos.sh "$guest"
+          echo "FREEDOS_ROOT=$guest/share/c-arbint-dos" >> "$GITHUB_ENV"
+          if test -e /dev/kvm; then sudo chmod 666 /dev/kvm; fi
+
+      - name: Download the DJGPP cross-toolchain
+        if: steps.djgpp-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fL --retry 5 --connect-timeout 30 --max-time 600 \
+            -o "$RUNNER_TEMP/djgpp.tar.bz2" \
+            "https://github.com/andrewwutw/build-djgpp/releases/download/${DJGPP_RELEASE}/djgpp-linux64-gcc${DJGPP_GCC}.tar.bz2"
+          echo "$DJGPP_SHA256  $RUNNER_TEMP/djgpp.tar.bz2" | sha256sum -c
+          tar -xjf "$RUNNER_TEMP/djgpp.tar.bz2" -C "$HOME"
+
+      - name: Set up the DJGPP cross-toolchain
+        run: |
+          "$HOME/djgpp/bin/i586-pc-msdosdjgpp-gcc" --version
+          echo "$HOME/djgpp/bin" >> "$GITHUB_PATH"
+
+      - name: Build for MS-DOS
+        run: |
+          mkdir build-dos
+          ( cd build-dos && ../configure --host=i586-pc-msdosdjgpp \
+                                         CC=i586-pc-msdosdjgpp-gcc CFLAGS=-O2 \
+              && make -j4 all \
+              && make -j4 tests/t_n.exe tests/t_z.exe )
+
+      - name: Verify the DOS binary format
+        run: |
+          file build-dos/tests/t_n.exe
+          i586-pc-msdosdjgpp-objdump -f build-dos/tests/t_n.exe \
+            | grep -q 'coff-go32-exe'
+
+      - name: Run the tests in FreeDOS
+        run: |
+          sh contrib/dos/run-suite.sh build-dos "$FREEDOS_ROOT" \
+             "$RUNNER_TEMP/dos-suite"
+
+      - name: Upload the DOS transcript
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-arbint-dos-transcript-${{ github.sha }}
+          path: ${{ runner.temp }}/dos-suite/result.log
+          if-no-files-found: ignore

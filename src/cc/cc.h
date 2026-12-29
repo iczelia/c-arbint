@@ -32,8 +32,8 @@
 void cc_grow(void ** p, int * cap, int elt);
 typedef VEC(int) ivec;
 void * cc_alloc(sz n);
-NORETURN void cc_die(const char * fmt, ...);
-NORETURN void cc_err(int line, const char * fmt, ...);
+NORETURN void cc_die(const char * fmt, ...) ARB_PRINTF(1, 2);
+NORETURN void cc_err(int line, const char * fmt, ...) ARB_PRINTF(2, 3);
 
 int sym_intern(const char * s, int n);
 const char * sym_name(int s);

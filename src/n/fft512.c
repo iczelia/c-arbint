@@ -26,8 +26,24 @@ static const u64 NP[3] =
     { UINT64_C(0x3ffc000000001), UINT64_C(0x3fff300000001),
       UINT64_C(0x3ffed00000001) };
 static const u64 NG[3] = { 11, 5, 7 };
+static const u64 NO[3] =
+    { UINT64_C(0x273b0e6db656f), UINT64_C(0x17f97d81f13b6),
+      UINT64_C(0x17be28104f3d9) };
+#define C01 UINT64_C(0x16964d2d2e6e7)
+#define C012 UINT64_C(0x1fff670d4f2b9)
+
+#define TW_FULL ((sz) 1 << 17)
+#define TW_LO ((sz) 256)
+#define R3_FULL ((sz) 1 << 14)
+#define LG_MAX 48
+#define DIG_MAX ((sz) 1 << 18)
 
 static u64 mulmod(u64 a, u64 b, u64 p) { return (u64) ((u128) a * b % p); }
+
+static u64 ninv(sz n, u64 p) {
+  u64 r = p - ((p - 1) >> __builtin_ctzll((u64) n));
+  return n & (n - 1) ? mulmod(r, p - (p - 1) / 3, p) : r;
+}
 
 static u64 powmod(u64 b, u64 e, u64 p) {
   u64 r = 1;
@@ -38,14 +54,17 @@ static u64 powmod(u64 b, u64 e, u64 p) {
 static u64 shoup(u64 w, u64 p) { return (u64) (((u128) w << 52) / p); }
 
 typedef struct { u64 * w, * wp, * iw, * iwp;  sz n; } roots;
+typedef struct {
+  u64 * l, * ls, * l2, * l2s, * h, * hs, * hi, * his, * h2, * h2s;  sz nl;
+} tw2;
 
 static roots * RT[3];
 static int rt_lock;
 
 static u64 * alloc64(sz n) {
-  void * p = NULL;
-  if (posix_memalign(&p, 64, n * sizeof (u64))) arb_fatal("out of memory");
-  return (u64 *) p;
+  u8 * p = (u8 *) malloc(n * sizeof (u64) + 63);
+  if (!p) arb_fatal("out of memory");
+  return (u64 *) (p + (-(uintptr_t) p & 63));
 }
 
 static roots * roots_make(int k, sz n) {
@@ -75,12 +94,55 @@ static roots * roots_make(int k, sz n) {
 
 static const roots * roots_get(int k, sz n) {
   roots * r = __atomic_load_n(&RT[k], __ATOMIC_ACQUIRE);
+  n = MIN(n, TW_FULL);
   if (r && r->n >= n) return r;
   while (__atomic_exchange_n(&rt_lock, 1, __ATOMIC_ACQUIRE)) ;
   r = RT[k];
   if (!r || r->n < n) {
     r = roots_make(k, MAX(n, (sz) 1 << 12));
     __atomic_store_n(&RT[k], r, __ATOMIC_RELEASE);
+  }
+  __atomic_store_n(&rt_lock, 0, __ATOMIC_RELEASE);
+  return r;
+}
+
+static tw2 * tw_make(u64 p, u64 w, sz c, sz nl, u64 s) {
+  sz nh = c / nl, i;
+  u64 x = 1, wb = powmod(w, (u64) nl, p), * d;
+  tw2 * t = (tw2 *) malloc(sizeof (tw2));
+  if (!t) arb_fatal("out of memory");
+  d = alloc64(4 * nl + 6 * nh);
+  t->l = d;  t->ls = d + nl;  t->l2 = d + 2 * nl;  t->l2s = d + 3 * nl;
+  t->h = d + 4 * nl;  t->hs = t->h + nh;  t->hi = t->hs + nh;
+  t->his = t->hi + nh;  t->h2 = t->his + nh;  t->h2s = t->h2 + nh;
+  t->nl = nl;
+  Fi(nl,
+    t->l[i] = x;  t->l2[i] = mulmod(x, x, p);
+    t->ls[i] = shoup(t->l[i], p);  t->l2s[i] = shoup(t->l2[i], p);
+    x = mulmod(x, w, p));
+  x = 1;
+  Fi(nh,
+    t->h[i] = x;  t->hi[i] = mulmod(x, s, p);  t->h2[i] = mulmod(x, x, p);
+    t->hs[i] = shoup(t->h[i], p);  t->his[i] = shoup(t->hi[i], p);
+    t->h2s[i] = shoup(t->h2[i], p);
+    x = mulmod(x, wb, p));
+  return t;
+}
+
+static tw2 * TWB[3][2][LG_MAX], * TW3[3][2][LG_MAX];
+
+static const tw2 * tw_get(int k, int inv, sz len, int r3) {
+  int lg = __builtin_ctzll((u64) len);
+  tw2 ** s = r3 ? &TW3[k][inv][lg] : &TWB[k][inv][lg], * r;
+  if ((r = __atomic_load_n(s, __ATOMIC_ACQUIRE))) return r;
+  while (__atomic_exchange_n(&rt_lock, 1, __ATOMIC_ACQUIRE)) ;
+  if (!(r = *s)) {
+    u64 p = NP[k], n = r3 ? 3 * (u64) len : (u64) len,
+        w = powmod(NG[k], (p - 1) / n, p);
+    if (inv) w = powmod(w, p - 2, p);
+    r = r3 ? tw_make(p, w, len, len <= R3_FULL ? len : TW_LO, 1)
+           : tw_make(p, w, len / 4, TW_LO, powmod(w, n / 4, p));
+    __atomic_store_n(s, r, __ATOMIC_RELEASE);
   }
   __atomic_store_n(&rt_lock, 0, __ATOMIC_RELEASE);
   return r;
@@ -113,6 +175,21 @@ static INLINE void bf_dif1(V * a, V * b, const mod * m) {
 
 static INLINE void bf_dit(V * a, V * b, V w, V wp, const mod * m) {
   V x = *a, t = mulw(*b, w, wp, m);
+  *a = red2(_mm512_add_epi64(x, t), m->p2);
+  *b = red2(_mm512_add_epi64(_mm512_sub_epi64(x, t), m->p2), m->p2);
+}
+
+static INLINE void bf_dif2(V * a, V * b, V l, V ls, V h, V hs,
+                           const mod * m) {
+  V x = *a, y = *b;
+  *a = red2(_mm512_add_epi64(x, y), m->p2);
+  *b = mulw(mulw(_mm512_add_epi64(_mm512_sub_epi64(x, y), m->p2), l, ls, m),
+            h, hs, m);
+}
+
+static INLINE void bf_dit2(V * a, V * b, V l, V ls, V h, V hs,
+                           const mod * m) {
+  V x = *a, t = mulw(mulw(*b, l, ls, m), h, hs, m);
   *a = red2(_mm512_add_epi64(x, t), m->p2);
   *b = red2(_mm512_add_epi64(_mm512_sub_epi64(x, t), m->p2), m->p2);
 }
@@ -291,20 +368,75 @@ static void dit_level4(u64 * x, sz n, sz len, const roots * R, const mod * m) {
     }
 }
 
+#define BIG_LD(T, a)                                                      \
+  V h = BCAST(T->h[a]), hs = BCAST(T->hs[a]), hi = BCAST(T->hi[a]),       \
+    his = BCAST(T->his[a]), h2 = BCAST(T->h2[a]), h2s = BCAST(T->h2s[a])
+#define BIG_LO(T, b)                                                      \
+  V l = _mm512_load_si512(T->l + b), ls = _mm512_load_si512(T->ls + b),   \
+    l2 = _mm512_load_si512(T->l2 + b), l2s = _mm512_load_si512(T->l2s + b)
+
+static void dif_big(u64 * x, const u64 * src, sz n, const tw2 * T,
+                    const mod * m) {
+  sz q = n / 4, a, b;
+  for (a = 0; a < q / T->nl; a++) {
+    BIG_LD(T, a);
+    for (b = 0; b < T->nl; b += 8) {
+      sz j = a * T->nl + b;
+      u64 * y = x + j;
+      V u, v, c, d;
+      BIG_LO(T, b);
+      if (src) {
+        u = ld_raw(src + j, m);  v = ld_raw(src + j + q, m);
+        c = ld_raw(src + j + 2 * q, m);  d = ld_raw(src + j + 3 * q, m);
+      } else {
+        u = _mm512_load_si512(y);  v = _mm512_load_si512(y + q);
+        c = _mm512_load_si512(y + 2 * q);  d = _mm512_load_si512(y + 3 * q);
+      }
+      bf_dif2(&u, &c, l, ls, h, hs, m);
+      bf_dif2(&v, &d, l, ls, hi, his, m);
+      bf_dif2(&u, &v, l2, l2s, h2, h2s, m);
+      bf_dif2(&c, &d, l2, l2s, h2, h2s, m);
+      _mm512_store_si512(y, u);  _mm512_store_si512(y + q, v);
+      _mm512_store_si512(y + 2 * q, c);  _mm512_store_si512(y + 3 * q, d);
+    }
+  }
+}
+
+static void dit_big(u64 * x, sz n, const tw2 * T, const mod * m) {
+  sz q = n / 4, a, b;
+  for (a = 0; a < q / T->nl; a++) {
+    BIG_LD(T, a);
+    for (b = 0; b < T->nl; b += 8) {
+      u64 * y = x + a * T->nl + b;
+      V u = _mm512_load_si512(y), v = _mm512_load_si512(y + q);
+      V c = _mm512_load_si512(y + 2 * q), d = _mm512_load_si512(y + 3 * q);
+      BIG_LO(T, b);
+      bf_dit2(&u, &v, l2, l2s, h2, h2s, m);
+      bf_dit2(&c, &d, l2, l2s, h2, h2s, m);
+      bf_dit2(&u, &c, l, ls, h, hs, m);
+      bf_dit2(&v, &d, l, ls, hi, his, m);
+      _mm512_store_si512(y, u);  _mm512_store_si512(y + q, v);
+      _mm512_store_si512(y + 2 * q, c);  _mm512_store_si512(y + 3 * q, d);
+    }
+  }
+}
+
 #define CACHE_LEN ((sz) 1 << 13)
 
 static void dif(u64 * x, const u64 * src, sz n, const roots * R,
-                const mod * m) {
+                const mod * m, int k) {
   sz len;
   if (n > CACHE_LEN) {
     if (n / 2 == CACHE_LEN) {
       dif_level(x, src, n, n, R, m);
-      dif(x, NULL, n / 2, R, m);
-      dif(x + n / 2, NULL, n / 2, R, m);
+      dif(x, NULL, n / 2, R, m, k);
+      dif(x + n / 2, NULL, n / 2, R, m, k);
       return;
     }
-    dif_level4(x, src, n, n, R, m);
-    for (len = 0; len < 4; len++) dif(x + len * (n / 4), NULL, n / 4, R, m);
+    if (n > TW_FULL) dif_big(x, src, n, tw_get(k, 0, n, 0), m);
+    else dif_level4(x, src, n, n, R, m);
+    for (len = 0; len < 4; len++)
+      dif(x + len * (n / 4), NULL, n / 4, R, m, k);
     return;
   }
   if (src) load_mod(x, src, n, m);
@@ -314,17 +446,18 @@ static void dif(u64 * x, const u64 * src, sz n, const roots * R,
   dif_last3(x, n, R, m);
 }
 
-static void dit(u64 * x, sz n, const roots * R, const mod * m) {
+static void dit(u64 * x, sz n, const roots * R, const mod * m, int k) {
   sz len;
   if (n > CACHE_LEN) {
     if (n / 2 == CACHE_LEN) {
-      dit(x, n / 2, R, m);
-      dit(x + n / 2, n / 2, R, m);
+      dit(x, n / 2, R, m, k);
+      dit(x + n / 2, n / 2, R, m, k);
       dit_level(x, n, n, R, m);
       return;
     }
-    for (len = 0; len < 4; len++) dit(x + len * (n / 4), n / 4, R, m);
-    dit_level4(x, n, n, R, m);
+    for (len = 0; len < 4; len++) dit(x + len * (n / 4), n / 4, R, m, k);
+    if (n > TW_FULL) dit_big(x, n, tw_get(k, 1, n, 0), m);
+    else dit_level4(x, n, n, R, m);
     return;
   }
   dit_first3(x, n, R, m);
@@ -337,97 +470,80 @@ static void dit(u64 * x, sz n, const roots * R, const mod * m) {
   }
 }
 
-typedef struct { u64 * t, * tp, o, op;  sz m; } roots3;
-
-static roots3 * RT3[3][48];
-
-static const roots3 * roots3_get(int k, sz m) {
-  int lg = __builtin_ctzll((u64) m);
-  roots3 * r = __atomic_load_n(&RT3[k][lg], __ATOMIC_ACQUIRE);
-  if (r) return r;
-  while (__atomic_exchange_n(&rt_lock, 1, __ATOMIC_ACQUIRE)) ;
-  r = RT3[k][lg];
-  if (!r) {
-    u64 p = NP[k], w = powmod(NG[k], (p - 1) / (3 * (u64) m), p),
-    wi = powmod(w, p - 2, p), x = 1, y = 1;
-    sz j;
-    r = (roots3 *) malloc(sizeof (roots3));
-    if (!r) arb_fatal("out of memory");
-    r->t = alloc64(4 * m);  r->tp = alloc64(4 * m);  r->m = m;
-    for (j = 0; j < m; j++) {
-      r->t[j] = x;  r->t[2 * m + j] = y;
-      r->t[m + j] = mulmod(x, x, p);  r->t[3 * m + j] = mulmod(y, y, p);
-      x = mulmod(x, w, p);  y = mulmod(y, wi, p);
-    }
-    for (j = 0; j < 4 * m; j++) r->tp[j] = shoup(r->t[j], p);
-    r->o = powmod(w, (u64) m, p);  r->op = shoup(r->o, p);
-    __atomic_store_n(&RT3[k][lg], r, __ATOMIC_RELEASE);
-  }
-  __atomic_store_n(&rt_lock, 0, __ATOMIC_RELEASE);
-  return r;
-}
-
 #define LD(p) _mm512_load_si512(p)
 #define ST(p, v) _mm512_store_si512((p), (v))
 
-static INLINE void r3_step(u64 * x, sz m, sz j, V a, V b, V c, V o, V op,
-                           const roots3 * R, const mod * mo) {
-  V p2 = mo->p2, e, t1, t2;
-  e = mulw(_mm512_add_epi64(_mm512_sub_epi64(b, c), p2), o, op, mo);
-  t1 = red2(_mm512_add_epi64(_mm512_sub_epi64(a, c), p2), p2);
-  t2 = red2(_mm512_add_epi64(_mm512_sub_epi64(a, b), p2), p2);
-  ST(x + j, red2(_mm512_add_epi64(a, red2(_mm512_add_epi64(b, c), p2)), p2));
-  ST(x + m + j, mulw(_mm512_add_epi64(t1, e), LD(R->t + j), LD(R->tp + j), mo));
-  ST(x + 2 * m + j,
-     mulw(_mm512_add_epi64(_mm512_sub_epi64(t2, e), p2), LD(R->t + m + j),
-          LD(R->tp + m + j), mo));
+static INLINE void r3_fwd_blk(u64 * x, const u64 * src, sz m, const tw2 * T,
+                              sz a, V o, V op, int two, const mod * mo) {
+  V p2 = mo->p2, h = BCAST(T->h[a]), hs = BCAST(T->hs[a]),
+    h2 = BCAST(T->h2[a]), h2s = BCAST(T->h2s[a]);
+  sz b;
+  for (b = 0; b < T->nl; b += 8) {
+    sz j = a * T->nl + b;
+    V u, v, c, e, t1, t2, r1, r2;
+    if (src) {
+      u = ld_raw(src + j, mo);  v = ld_raw(src + m + j, mo);
+      c = ld_raw(src + 2 * m + j, mo);
+    } else { u = LD(x + j);  v = LD(x + m + j);  c = LD(x + 2 * m + j); }
+    e = mulw(_mm512_add_epi64(_mm512_sub_epi64(v, c), p2), o, op, mo);
+    t1 = red2(_mm512_add_epi64(_mm512_sub_epi64(u, c), p2), p2);
+    t2 = red2(_mm512_add_epi64(_mm512_sub_epi64(u, v), p2), p2);
+    ST(x + j, red2(_mm512_add_epi64(u, red2(_mm512_add_epi64(v, c), p2)), p2));
+    r1 = mulw(_mm512_add_epi64(t1, e), LD(T->l + b), LD(T->ls + b), mo);
+    r2 = mulw(_mm512_add_epi64(_mm512_sub_epi64(t2, e), p2), LD(T->l2 + b),
+              LD(T->l2s + b), mo);
+    if (two) { r1 = mulw(r1, h, hs, mo);  r2 = mulw(r2, h2, h2s, mo); }
+    ST(x + m + j, r1);  ST(x + 2 * m + j, r2);
+  }
 }
 
-static void r3_fwd(u64 * x, const u64 * src, sz m, const roots3 * R,
-                   const mod * mo) {
-  V o = BCAST(R->o), op = BCAST(R->op);
-  sz j;
-  if (src)
-    for (j = 0; j < m; j += 8)
-      r3_step(x, m, j, ld_raw(src + j, mo), ld_raw(src + m + j, mo),
-              ld_raw(src + 2 * m + j, mo), o, op, R, mo);
-  else
-    for (j = 0; j < m; j += 8)
-      r3_step(x, m, j, LD(x + j), LD(x + m + j), LD(x + 2 * m + j), o, op, R,
-              mo);
-}
-
-static void r3_inv(u64 * x, sz m, const roots3 * R, const mod * mo) {
-  V o = BCAST(R->o), op = BCAST(R->op), p2 = mo->p2;
-  sz j;
-  for (j = 0; j < m; j += 8) {
-    V z0 = LD(x + j), z1, z2, e, t1, t2;
-    z1 = mulw(LD(x + m + j), LD(R->t + 2 * m + j), LD(R->tp + 2 * m + j), mo);
-    z2 = mulw(LD(x + 2 * m + j), LD(R->t + 3 * m + j), LD(R->tp + 3 * m + j),
-              mo);
+static INLINE void r3_inv_blk(u64 * x, sz m, const tw2 * T, sz a, V o, V op,
+                              int two, const mod * mo) {
+  V p2 = mo->p2, h = BCAST(T->h[a]), hs = BCAST(T->hs[a]),
+    h2 = BCAST(T->h2[a]), h2s = BCAST(T->h2s[a]);
+  sz b;
+  for (b = 0; b < T->nl; b += 8) {
+    u64 * y = x + a * T->nl + b;
+    V z0 = LD(y), z1, z2, e, t1, t2;
+    z1 = mulw(LD(y + m), LD(T->l + b), LD(T->ls + b), mo);
+    z2 = mulw(LD(y + 2 * m), LD(T->l2 + b), LD(T->l2s + b), mo);
+    if (two) { z1 = mulw(z1, h, hs, mo);  z2 = mulw(z2, h2, h2s, mo); }
     e = mulw(_mm512_add_epi64(_mm512_sub_epi64(z1, z2), p2), o, op, mo);
     t1 = red2(_mm512_add_epi64(_mm512_sub_epi64(z0, z1), p2), p2);
     t2 = red2(_mm512_add_epi64(_mm512_sub_epi64(z0, z2), p2), p2);
-    ST(x + j,
-       red2(_mm512_add_epi64(z0, red2(_mm512_add_epi64(z1, z2), p2)), p2));
-    ST(x + m + j, red2(_mm512_add_epi64(_mm512_sub_epi64(t1, e), p2), p2));
-    ST(x + 2 * m + j, red2(_mm512_add_epi64(t2, e), p2));
+    ST(y, red2(_mm512_add_epi64(z0, red2(_mm512_add_epi64(z1, z2), p2)), p2));
+    ST(y + m, red2(_mm512_add_epi64(_mm512_sub_epi64(t1, e), p2), p2));
+    ST(y + 2 * m, red2(_mm512_add_epi64(t2, e), p2));
+  }
+}
+
+static void r3(u64 * x, const u64 * src, sz m, int k, int inv,
+               const mod * mo) {
+  const tw2 * T = tw_get(k, inv, m, 1);
+  V o = BCAST(NO[k]), op = BCAST(shoup(NO[k], NP[k]));
+  sz a;
+  if (inv) {
+    r3_inv_blk(x, m, T, 0, o, op, 0, mo);
+    for (a = 1; a < m / T->nl; a++) r3_inv_blk(x, m, T, a, o, op, 1, mo);
+  } else {
+    r3_fwd_blk(x, src, m, T, 0, o, op, 0, mo);
+    for (a = 1; a < m / T->nl; a++)
+      r3_fwd_blk(x, src, m, T, a, o, op, 1, mo);
   }
 }
 
 static void fwd(u64 * x, const u64 * src, sz n, sz m3, const roots * R,
-                const roots3 * R3, const mod * m) {
-  if (!m3) { dif(x, src, n, R, m);  return; }
-  r3_fwd(x, src, m3, R3, m);
-  dif(x, NULL, m3, R, m);  dif(x + m3, NULL, m3, R, m);
-  dif(x + 2 * m3, NULL, m3, R, m);
+                const mod * m, int k) {
+  if (!m3) { dif(x, src, n, R, m, k);  return; }
+  r3(x, src, m3, k, 0, m);
+  dif(x, NULL, m3, R, m, k);  dif(x + m3, NULL, m3, R, m, k);
+  dif(x + 2 * m3, NULL, m3, R, m, k);
 }
 
-static void inv(u64 * x, sz n, sz m3, const roots * R, const roots3 * R3,
-                const mod * m) {
-  if (!m3) { dit(x, n, R, m);  return; }
-  dit(x, m3, R, m);  dit(x + m3, m3, R, m);  dit(x + 2 * m3, m3, R, m);
-  r3_inv(x, m3, R3, m);
+static void inv(u64 * x, sz n, sz m3, const roots * R, const mod * m, int k) {
+  if (!m3) { dit(x, n, R, m, k);  return; }
+  dit(x, m3, R, m, k);  dit(x + m3, m3, R, m, k);  dit(x + 2 * m3, m3, R, m, k);
+  r3(x, NULL, m3, k, 1, m);
 }
 
 static void mod_init(mod * m, u64 p) {
@@ -467,8 +583,7 @@ static void scale(u64 * f, sz n, u64 s, u64 p, const mod * m) {
 
 static void crt(u64 * D, sz nd, u64 * const * f, sz n) {
   u64 p0 = NP[0], p1 = NP[1], p2 = NP[2];
-  u64 c01 = powmod(p0 % p1, p1 - 2, p1), p0m2 = p0 % p2;
-  u64 c012 = powmod(mulmod(p0 % p2, p1 % p2, p2), p2 - 2, p2);
+  u64 c01 = C01, p0m2 = p0 % p2, c012 = C012;
   u128 P01 = (u128) p0 * p1;
   V vp0 = BCAST(p0), vp1 = BCAST(p1), vp2 = BCAST(p2), v2p2 = BCAST(2 * p2);
   V q0 = BCAST((u64) P01 & M52), q1 = BCAST((u64) (P01 >> 52));
@@ -538,41 +653,50 @@ static sz tlen(sz nd, sz * m3) {
   return n;
 }
 
-static void convolve(u64 * const * f, u64 * g, const u64 * da, const u64 * db,
-                     sz n, sz m3, int sqr) {
-  sz k;
+static const u64 * digs(u64 * x, const u64 * d, clp a, sz an, sz n) {
+  if (d) return d;
+  to52_pad(x, a, an, n + 16);
+  return x;
+}
+
+static void convolve(u64 * const * f, u64 * g, clp a, sz an, clp b, sz bn,
+                     sz n, sz m3) {
+  u64 * da = NULL, * db = NULL;
+  int k;
+  TMP_DECL;
+  TMP_MARK;
+  if (n <= DIG_MAX) {
+    to52_pad(da = (u64 *) TMP_LIMBS(n + 16), a, an, n + 16);
+    if (g) to52_pad(db = (u64 *) TMP_LIMBS(n + 16), b, bn, n + 16);
+  }
   for (k = 0; k < 3; k++) {
-    const roots * R = roots_get((int) k, m3 ? m3 : n);
-    const roots3 * R3 = m3 ? roots3_get((int) k, m3) : NULL;
+    const roots * R = roots_get(k, m3 ? m3 : n);
     mod m;
     u64 p = NP[k], s;
     mod_init(&m, p);
-    fwd(f[k], da, n, m3, R, R3, &m);
-    if (sqr) pointwise(f[k], f[k], n, p, &m);
+    fwd(f[k], digs(f[k], da, a, an, n), n, m3, R, &m, k);
+    if (!g) pointwise(f[k], f[k], n, p, &m);
     else {
-      fwd(g, db, n, m3, R, R3, &m);
+      fwd(g, digs(g, db, b, bn, n), n, m3, R, &m, k);
       pointwise(f[k], g, n, p, &m);
     }
-    inv(f[k], n, m3, R, R3, &m);
-    s = mulmod(powmod((u64) n % p, p - 2, p), ((u64) 1 << 52) % p, p);
+    inv(f[k], n, m3, R, &m, k);
+    s = mulmod(ninv(n, p), ((u64) 1 << 52) % p, p);
     scale(f[k], n, s, p, &m);
   }
+  TMP_FREE;
 }
 
 static void transform_mul(lp r, clp a, sz an, clp b, sz bn, int sqr) {
   sz na = digits(an), nb = digits(bn), nd = na + nb, m3, n = tlen(nd, &m3), out;
-  u64 * da, * db, * f[3], * g, * D;
+  u64 * f[3], * g, * D;
   TMP_DECL;
   out = ((nd + 15) & ~(sz) 15) + 16;
   TMP_MARK;
-  da = (u64 *) TMP_LIMBS(n + 16);  db = sqr ? da : (u64 *) TMP_LIMBS(n + 16);
-  f[0] = (u64 *) TMP_LIMBS(n);  f[1] = (u64 *) TMP_LIMBS(n);
-  f[2] = (u64 *) TMP_LIMBS(n);
-  g = sqr ? NULL : (u64 *) TMP_LIMBS(n);
-  D = (u64 *) TMP_LIMBS(MAX(out, n) + 16);
-  to52_pad(da, a, an, n + 16);
-  if (!sqr) to52_pad(db, b, bn, n + 16);
-  convolve(f, g, da, db, n, m3, sqr);
+  f[0] = D = (u64 *) TMP_LIMBS(MAX(out, n) + 16);
+  f[1] = (u64 *) TMP_LIMBS(n + 16);  f[2] = (u64 *) TMP_LIMBS(n + 16);
+  g = sqr ? NULL : (u64 *) TMP_LIMBS(n + 16);
+  convolve(f, g, a, an, b, bn, n, m3);
   crt(D, (nd + 7) & ~(sz) 7, f, n);
   memset(D + ((nd + 7) & ~(sz) 7), 0,
          (MAX(out, n) + 16 - ((nd + 7) & ~(sz) 7)) * sizeof (u64));
@@ -593,18 +717,14 @@ sz an_wrap_size_fft512(sz m) {
 void an_mul_wrap_fft512(lp r, sz m, clp a, sz an, clp b, sz bn) {
   sz n = m / 13 * 16, m3 = n & (n - 1) ? n / 3 : 0, i;
   int sqr = a == b && an == bn;
-  u64 * da, * db, * f[3], * g, * D, cy;
+  u64 * f[3], * g, * D, cy;
   if (m < FFT512_WRAP_MIN) { an_mul_wrap_c(r, m, a, an, b, bn);  return; }
   TMP_DECL;
   TMP_MARK;
-  da = (u64 *) TMP_LIMBS(n + 16);  db = sqr ? da : (u64 *) TMP_LIMBS(n + 16);
-  f[0] = (u64 *) TMP_LIMBS(n);  f[1] = (u64 *) TMP_LIMBS(n);
-  f[2] = (u64 *) TMP_LIMBS(n);
-  g = sqr ? NULL : (u64 *) TMP_LIMBS(n);
-  D = (u64 *) TMP_LIMBS(n + 32);
-  to52_pad(da, a, an, n + 16);
-  if (!sqr) to52_pad(db, b, bn, n + 16);
-  convolve(f, g, da, db, n, m3, sqr);
+  f[0] = D = (u64 *) TMP_LIMBS(n + 32);
+  f[1] = (u64 *) TMP_LIMBS(n + 16);  f[2] = (u64 *) TMP_LIMBS(n + 16);
+  g = sqr ? NULL : (u64 *) TMP_LIMBS(n + 16);
+  convolve(f, g, a, an, b, bn, n, m3);
   crt(D, n + 8, f, n);
   cy = 0;
   for (i = 0; i < 8; i++) {

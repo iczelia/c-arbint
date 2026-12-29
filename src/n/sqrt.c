@@ -294,7 +294,7 @@ static u64 mod48(clp a, sz n) {
             "6:"
             : [s0] "+&r" (s0), [s1] "+&r" (s1), [s2] "+&r" (s2),
               [c0] "+&r" (c0), [p] "+&r" (p), [k] "+&r" (k)
-            : "m" (*(const limb (*)[]) a) : "cc");
+            : "m" (AN_RD(a)) : "cc");
 #undef M48_3
   }
 #else

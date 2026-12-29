@@ -39,6 +39,7 @@ AC_CHECK_HEADERS([sys/mman.h unistd.h])
 AC_CHECK_FUNCS([mmap mprotect munmap clock_gettime])
 AC_SEARCH_LIBS([clock_gettime], [rt])
 AC_SEARCH_LIBS([sqrt], [m])
+AC_CHECK_FUNCS([lgamma ldexpl floorl])
 
 dnl  Scratch memory is per thread.
 AC_CACHE_CHECK([for __thread], [arb_cv_tls],
