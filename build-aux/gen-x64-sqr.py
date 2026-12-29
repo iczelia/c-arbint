@@ -21,52 +21,72 @@
 import sys
 from genwrap import wrap
 
-N = int(sys.argv[1]) if len(sys.argv) > 1 else 30
+N = int(sys.argv[1]) if len(sys.argv) > 1 else 32
+
+BIAS = 16
+
+class base:
+  def __init__(self, e):
+    self.e, self.b = e, BIAS
+  def at(self, k, w=1):
+    if k - self.b < -BIAS or k + w - 1 - self.b >= BIAS:
+      nb = k + BIAS
+      self.e(f'leaq {8 * (nb - self.b)}(%[r]), %[r]')
+      self.b = nb
+    return f'{8 * (k - self.b)}(%[r])'
+
+def ma(j):
+  return f'{8 * (j - BIAS)}(%[a])'
 
 def body(n):
   o = []
   e = o.append
+  R = base(e)
   h = ['%[h0]', '%[h1]']
-  e('movq (%[a]), %%rdx')
+  e(f'leaq {8 * BIAS}(%[a]), %[a]')
+  e(f'leaq {8 * BIAS}(%[r]), %[r]')
+  e(f'movq {ma(0)}, %%rdx')
   e('xorl %k[z], %k[z]')
   for j in range(1, n):
-    e(f'mulxq {8 * j}(%[a]), %[l], {h[j & 1]}')
+    e(f'mulxq {ma(j)}, %[l], {h[j & 1]}')
     if j > 1: e(f'adcxq {h[(j - 1) & 1]}, %[l]')
-    e(f'movq %[l], {8 * j}(%[r])')
+    e(f'movq %[l], {R.at(j)}')
   hl = h[(n - 1) & 1]
   e(f'adcxq %[z], {hl}')
-  e(f'movq {hl}, {8 * n}(%[r])')
+  e(f'movq {hl}, {R.at(n)}')
   for i in range(1, n - 1):
-    e(f'movq {8 * i}(%[a]), %%rdx')
+    e(f'movq {ma(i)}, %%rdx')
+    R.at(2 * i + 1, n - i)
     e('xorl %k[z], %k[z]')
     for j in range(i + 1, n):
-      e(f'mulxq {8 * j}(%[a]), %[l], {h[j & 1]}')
-      e(f'adcxq {8 * (i + j)}(%[r]), %[l]')
+      e(f'mulxq {ma(j)}, %[l], {h[j & 1]}')
+      e(f'adcxq {R.at(i + j)}, %[l]')
       if j > i + 1: e(f'adoxq {h[(j - 1) & 1]}, %[l]')
-      e(f'movq %[l], {8 * (i + j)}(%[r])')
+      e(f'movq %[l], {R.at(i + j)}')
     e(f'adcxq %[z], {hl}')
     e(f'adoxq %[z], {hl}')
-    e(f'movq {hl}, {8 * (i + n)}(%[r])')
+    e(f'movq {hl}, {R.at(i + n)}')
+  R.at(0, 2)
   e('xorl %k[z], %k[z]')
   for i in range(n):
-    e(f'movq {8 * i}(%[a]), %%rdx')
+    e(f'movq {ma(i)}, %%rdx')
     e('mulxq %%rdx, %[l], %[h0]')
     if i == 0:
-      e('movq %[l], (%[r])')
+      e(f'movq %[l], {R.at(0)}')
     else:
-      e(f'movq {16 * i}(%[r]), %[t]')
+      e(f'movq {R.at(2 * i, 2)}, %[t]')
       e('adcxq %[t], %[t]')
       e('adoxq %[l], %[t]')
-      e(f'movq %[t], {16 * i}(%[r])')
+      e(f'movq %[t], {R.at(2 * i)}')
     if i == n - 1:
       e('adcxq %[z], %[h0]')
       e('adoxq %[z], %[h0]')
-      e(f'movq %[h0], {16 * i + 8}(%[r])')
+      e(f'movq %[h0], {R.at(2 * i + 1)}')
     else:
-      e(f'movq {16 * i + 8}(%[r]), %[t]')
+      e(f'movq {R.at(2 * i + 1)}, %[t]')
       e('adcxq %[t], %[t]')
       e('adoxq %[h0], %[t]')
-      e(f'movq %[t], {16 * i + 8}(%[r])')
+      e(f'movq %[t], {R.at(2 * i + 1)}')
   return o
 
 REG_MAX = 5
@@ -145,8 +165,8 @@ for n in range(2, N + 1):
     w('  __asm__ volatile(')
     for ins in body(n):
       w('    "%s\\n\\t"' % ins)
-    w('    : [l] "=&r" (l), [h0] "=&r" (h0), [h1] "=&r" (h1), [z] "=&r" (z), [t] "=&r" (t)')
-    w('    : [r] "r" (r), [a] "r" (a)')
+    w('    : [l] "=&r" (l), [h0] "=&r" (h0), [h1] "=&r" (h1), [z] "=&r" (z), [t] "=&r" (t), [r] "+&r" (r), [a] "+&r" (a)')
+    w('    :')
     w('    : "rdx", "cc", "memory");')
     w('  (void) l;  (void) h0;  (void) h1;  (void) z;  (void) t;')
   w('}')

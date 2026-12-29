@@ -2328,13 +2328,13 @@ void an_kern_x64(an_kern * k) {
     memcpy(k->mul_tab, mul_tab_adx, sizeof k->mul_tab);
     memcpy(k->sqr_tab, sqr_tab_adx, sizeof k->sqr_tab);
     k->mul2 = 22;  k->mul3 = 128;  k->mul4 = 224;
-    k->sqr2 = 31;  k->sqr3 = 200;  k->sqr4 = 300;
+    k->sqr2 = 33;  k->sqr3 = 150;  k->sqr4 = 350;
     k->div_dc = 18;  k->divq_sb = 100;  k->sb_comp = 6;
   }
 }
 
 typedef char an_mul_tab_size[MUL_SMALL_MAX >= AN_MUL_TAB ? 1 : -1];
-typedef char an_sqr_tab_size[SQR_SMALL_MAX == AN_SQR_TAB &&
+typedef char an_sqr_tab_size[SQR_SMALL_MAX >= AN_SQR_TAB &&
                              MUL_SMALL_MAX >= SQR_SMALL_MAX ? 1 : -1];
 
 #else
